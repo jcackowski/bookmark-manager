@@ -1,0 +1,98 @@
+import { readText, type Folder } from '#lib/core/folder.ts';
+import type { Change, Library } from '#lib/core/library.ts';
+import { recordPath, type BookmarkRecord, type FolderRecord, type RecordKind } from '#lib/core/types.ts';
+import { checkBookmark, checkFolder, ID } from '#lib/core/validate.ts';
+
+/**
+ * Reads and saves records in the bookmarks folder. Several pages may use the folder at once (the extension's side
+ * panel and manager tab, or several web-app tabs), so each save runs inside a short exclusive lock and then tells
+ * the other pages which records changed. When two pages save the same record, the newest `updated` wins.
+ */
+
+export interface RecordRef {
+	kind: RecordKind;
+	id: string;
+}
+
+/** How pages sharing one bookmarks folder take turns and hear about each other's saves. */
+export interface Coordinator {
+	/** Runs the task while no other page runs one. */
+	exclusive<T>(task: () => Promise<T>): Promise<T>;
+	/** Tells the other pages these records changed. A page doesn't hear its own announcements. */
+	announce(refs: RecordRef[]): void;
+	/** Calls `onChange` when another page saved records; returns a function that stops listening. */
+	listen(onChange: (refs: RecordRef[]) => void): () => void;
+}
+
+/** A record file that couldn't be read, and why. */
+export interface Unreadable {
+	path: string;
+	reason: string;
+}
+
+const check = (kind: RecordKind, value: unknown, id: string) => (kind === 'folder' ? checkFolder(value, id) : checkBookmark(value, id));
+
+async function readChecked(folder: Folder, ref: RecordRef): Promise<FolderRecord | BookmarkRecord | null> {
+	const text = await readText(folder, recordPath(ref.kind, ref.id));
+	return text === null ? null : check(ref.kind, JSON.parse(text), ref.id);
+}
+
+/** One record as it is in the folder; null when it isn't there or can't be read. */
+export async function readRecord(folder: Folder, ref: RecordRef): Promise<FolderRecord | BookmarkRecord | null> {
+	try {
+		return await readChecked(folder, ref);
+	} catch {
+		return null;
+	}
+}
+
+/** Every record in the folder. Files that fail their check are left where they are and listed. */
+export async function loadLibrary(folder: Folder): Promise<{ library: Library; unreadable: Unreadable[] }> {
+	const folders = new Map<string, FolderRecord>();
+	const bookmarks = new Map<string, BookmarkRecord>();
+	const unreadable: Unreadable[] = [];
+	for (const kind of ['folder', 'bookmark'] as const) {
+		const dir = kind === 'folder' ? 'folders' : 'bookmarks';
+		const entries = await folder.list(dir);
+		await Promise.all(
+			entries.map(async (e) => {
+				const id = e.name.replace(/\.json$/, '');
+				const path = `${dir}/${e.name}`;
+				if (e.kind !== 'file' || !e.name.endsWith('.json') || !ID.test(id)) return;
+				try {
+					const r = await readChecked(folder, { kind, id });
+					if (!r) return;
+					if (kind === 'folder') folders.set(id, r as FolderRecord);
+					else bookmarks.set(id, r as BookmarkRecord);
+				} catch (err) {
+					unreadable.push({ path, reason: (err as Error).message });
+				}
+			})
+		);
+	}
+	unreadable.sort((a, b) => a.path.localeCompare(b.path));
+	return { library: { folders, bookmarks }, unreadable };
+}
+
+/**
+ * Saves a change and tells the other pages. A record already in the folder with a newer `updated` (another page
+ * saved it meanwhile) is kept instead. Returns the records as they now are in the folder.
+ */
+export async function saveChange(folder: Folder, coordinator: Coordinator, change: Change): Promise<Change> {
+	const saved = await coordinator.exclusive(async () => {
+		const out: Change = { folders: [], bookmarks: [] };
+		const one = async <R extends FolderRecord | BookmarkRecord>(kind: RecordKind, r: R): Promise<R> => {
+			const valid = check(kind, r, r.id) as R;
+			const existing = (await readRecord(folder, { kind, id: r.id })) as R | null;
+			if (existing && existing.updated > valid.updated) return existing;
+			await folder.write(recordPath(kind, r.id), JSON.stringify(valid, null, 2));
+			return valid;
+		};
+		for (const f of change.folders) out.folders.push(await one('folder', f));
+		for (const b of change.bookmarks) out.bookmarks.push(await one('bookmark', b));
+		return out;
+	});
+	const refs: RecordRef[] = [...saved.folders.map((f) => ({ kind: 'folder' as const, id: f.id })), ...saved.bookmarks.map((b) => ({ kind: 'bookmark' as const, id: b.id }))];
+	if (refs.length) coordinator.announce(refs);
+	return saved;
+}

@@ -1,29 +1,354 @@
 <script lang="ts">
+	import '@fontsource-variable/atkinson-hyperlegible-next';
+	import '@fontsource-variable/literata';
+	import '#lib/styles/tokens.css';
+	import '#lib/styles/global.css';
+	import { onMount, tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { bookmarksIn, deleteFolder, folderContents, folderPath, liveFolder } from '#lib/core/library.ts';
+	import { search } from '#lib/core/search.ts';
+	import { UNSORTED_ID } from '#lib/core/types.ts';
 	import { getPlatform } from '#lib/platform.ts';
-	import StorageCheck from '#lib/ui/StorageCheck.svelte';
+	import AddBookmarkDialog from '#lib/ui/AddBookmarkDialog.svelte';
+	import BookmarkList from '#lib/ui/BookmarkList.svelte';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import EditPanel from '#lib/ui/EditPanel.svelte';
+	import FolderDialog from '#lib/ui/FolderDialog.svelte';
+	import FolderTree from '#lib/ui/FolderTree.svelte';
+	import { LibraryState, setLibrary } from '#lib/ui/library.svelte.ts';
 
-	/** The app's frame, the same in the web app, the extension's full-tab manager and its side panel. */
+	/**
+	 * The app: folders, the bookmarks in the chosen folder (or matching a search), and the edit panel. Wide windows
+	 * show all three side by side, medium ones two (the edit panel takes the list's place), and narrow ones (the side
+	 * panel, phones) one at a time.
+	 */
 	const platform = getPlatform();
+	const lib = setLibrary(new LibraryState(platform));
+
+	type Pane = 'tree' | 'list' | 'edit';
+	type DialogState = { kind: 'add' } | { kind: 'new-folder' } | { kind: 'edit-folder' } | { kind: 'delete-folder' } | null;
+
+	let width = $state(0);
+	let chosenFolder = $state(UNSORTED_ID);
+	let editing = $state<string | null>(null);
+	let query = $state('');
+	let pane = $state<Pane>('list');
+	let dialog = $state<DialogState>(null);
+	let searchInput: HTMLInputElement | undefined = $state();
+	/** The folders open in the tree. */
+	const expanded = new SvelteSet<string>();
+
+	const columns = $derived(width >= 1000 ? 3 : width >= 680 ? 2 : 1);
+	/** The chosen folder, or Unsorted once it is deleted (here or in another page). */
+	const folderId = $derived(liveFolder(lib.library, chosenFolder) ? chosenFolder : UNSORTED_ID);
+	const searching = $derived(query.trim() !== '');
+	const bookmarks = $derived(searching ? search(lib.library, query) : bookmarksIn(lib.library, folderId));
+	/** The bookmark in the edit panel, until it is deleted. */
+	const edited = $derived.by(() => {
+		const b = editing ? lib.library.bookmarks.get(editing) : undefined;
+		return b && !b.deleted ? b : undefined;
+	});
+
+	const showTree = $derived(columns >= 2 || pane === 'tree');
+	const showList = $derived(columns === 3 || (columns === 2 && !edited) || (columns === 1 && (pane === 'list' || (pane === 'edit' && !edited))));
+	const showEdit = $derived(!!edited && (columns >= 2 || pane === 'edit'));
+
+	onMount(() => {
+		let stop = () => {};
+		lib.open().then((s) => (stop = s));
+		return () => stop();
+	});
+
+	/** Opens the folders around `id`, so a folder chosen elsewhere (a new folder, a move) can be seen. */
+	function reveal(id: string) {
+		let f = lib.library.folders.get(id);
+		while (f?.parentId) {
+			expanded.add(f.parentId);
+			f = lib.library.folders.get(f.parentId);
+		}
+	}
+
+	function chooseFolder(id: string) {
+		chosenFolder = id;
+		query = '';
+	}
+
+	async function edit(id: string) {
+		editing = id;
+		pane = 'edit';
+		await tick();
+		document.getElementById('edit-panel')?.querySelector<HTMLElement>('input')?.focus();
+	}
+
+	async function closeEdit() {
+		const id = editing;
+		editing = null;
+		pane = 'list';
+		await tick();
+		document.querySelector<HTMLElement>(`[data-edit="${id}"]`)?.focus();
+	}
+
+	async function showFolders() {
+		pane = 'tree';
+		await tick();
+		document.querySelector<HTMLElement>('[role="tree"] [tabindex="0"]')?.focus();
+	}
+
+	function onWindowKey(e: KeyboardEvent) {
+		const t = e.target as HTMLElement;
+		if (e.key !== '/' || dialog || t.closest('input, textarea, select, [contenteditable]')) return;
+		e.preventDefault();
+		searchInput?.focus();
+	}
+
+	const contents = $derived(dialog?.kind === 'delete-folder' ? folderContents(lib.library, folderId) : null);
+
+	function deleteMessage(name: string, c: { folders: number; bookmarks: number }): string {
+		const parts = [c.folders && `${c.folders} ${c.folders === 1 ? 'folder' : 'folders'}`, c.bookmarks && `${c.bookmarks} ${c.bookmarks === 1 ? 'bookmark' : 'bookmarks'}`].filter(Boolean);
+		const inside = parts.length ? `, with the ${parts.join(' and ')} inside it,` : '';
+		return `"${name}"${inside} will be deleted from every device it syncs to.`;
+	}
 </script>
 
-<main>
-	<h1>Bookmarks</h1>
-	<p class="where">{platform.kind === 'extension' ? 'Running in the browser extension.' : 'Running as the web app.'}</p>
-	<StorageCheck />
-</main>
+<svelte:window onkeydown={onWindowKey} />
+
+<div class="app" bind:clientWidth={width}>
+	<header class="bar">
+		<h1 class="app-name">Bookmarks</h1>
+		<div class="search" role="search">
+			<label for="search" class="visually-hidden">Search bookmarks</label>
+			<input
+				id="search"
+				type="search"
+				bind:this={searchInput}
+				bind:value={query}
+				placeholder="Search all bookmarks  ( / )"
+				autocomplete="off"
+				oninput={() => columns === 1 && pane !== 'list' && (pane = 'list')}
+				onkeydown={(e) => e.key === 'Escape' && (query = '')}
+				disabled={lib.phase !== 'ready'}
+			/>
+		</div>
+		<button type="button" class="primary" onclick={() => (dialog = { kind: 'add' })} disabled={lib.phase !== 'ready'}>Add bookmark</button>
+	</header>
+
+	{#if lib.phase === 'loading'}
+		<p class="message" role="status">Opening your bookmarks…</p>
+	{:else if lib.phase === 'failed'}
+		<div class="message" role="alert">
+			<p><strong>Your bookmarks couldn't be opened.</strong></p>
+			<p>{lib.failure}</p>
+		</div>
+	{:else}
+		{#if lib.unreadable.length}
+			<p class="notice" role="status">
+				{lib.unreadable.length}
+				{lib.unreadable.length === 1 ? 'saved file' : 'saved files'} couldn't be read and {lib.unreadable.length === 1 ? 'was' : 'were'} left as {lib.unreadable.length === 1 ? 'it is' : 'they are'}.
+			</p>
+		{/if}
+		<div class="panes" style:--columns={columns}>
+			{#if showTree}
+				<nav class="pane tree-pane" aria-labelledby="folders-heading">
+					<h2 id="folders-heading" class="pane-heading">Folders</h2>
+					<FolderTree library={lib.library} selected={folderId} {expanded} onselect={chooseFolder} onactivate={() => columns === 1 && (pane = 'list')} />
+					<div class="folder-actions">
+						<button type="button" onclick={() => (dialog = { kind: 'new-folder' })}>New folder</button>
+						<button type="button" onclick={() => (dialog = { kind: 'edit-folder' })}>Edit folder</button>
+						{#if folderId !== UNSORTED_ID}
+							<button type="button" class="danger" onclick={() => (dialog = { kind: 'delete-folder' })}>Delete folder…</button>
+						{/if}
+					</div>
+				</nav>
+			{/if}
+
+			{#if showList}
+				<section class="pane list-pane" aria-labelledby="list-heading">
+					<div class="list-head">
+						{#if columns === 1}
+							<button type="button" class="back" onclick={showFolders}>Folders</button>
+						{/if}
+						<h2 id="list-heading" class="list-heading">{searching ? 'Search results' : folderPath(lib.library, folderId)}</h2>
+						<p class="count" role="status">
+							{bookmarks.length}
+							{bookmarks.length === 1 ? 'bookmark' : 'bookmarks'}{searching ? ` match "${query.trim()}"` : ''}
+						</p>
+					</div>
+					<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={searching} onedit={edit}>
+						{#snippet empty()}
+							{#if searching}
+								No bookmarks match "{query.trim()}". Search looks at titles, addresses and descriptions in every folder.
+							{:else}
+								Nothing in this folder yet. Use Add bookmark to save a page here.
+							{/if}
+						{/snippet}
+					</BookmarkList>
+				</section>
+			{/if}
+
+			{#if showEdit && edited}
+				<div class="pane edit-pane" id="edit-panel">
+					<EditPanel bookmark={edited} onclose={closeEdit} />
+				</div>
+			{:else if columns === 3}
+				<div class="pane edit-pane placeholder">
+					<p>Choose Edit on a bookmark to change its title, description, address or folder.</p>
+				</div>
+			{/if}
+		</div>
+	{/if}
+</div>
+
+{#if dialog?.kind === 'add'}
+	<AddBookmarkDialog
+		folderId={folderId}
+		ondone={(id) => {
+			query = '';
+			const b = lib.library.bookmarks.get(id);
+			if (b) chosenFolder = b.folderId;
+		}}
+		onclose={() => (dialog = null)}
+	/>
+{:else if dialog?.kind === 'new-folder' || dialog?.kind === 'edit-folder'}
+	<FolderDialog
+		folderId={dialog.kind === 'edit-folder' ? folderId : undefined}
+		ondone={(id) => {
+			chooseFolder(id);
+			reveal(id);
+		}}
+		onclose={() => (dialog = null)}
+	/>
+{:else if dialog?.kind === 'delete-folder' && contents}
+	<ConfirmDialog
+		title="Delete this folder?"
+		message={deleteMessage(liveFolder(lib.library, folderId)?.name ?? '', contents)}
+		confirmLabel="Delete folder"
+		onconfirm={async () => {
+			const id = folderId;
+			await lib.apply((l, now) => deleteFolder(l, id, now));
+			chosenFolder = UNSORTED_ID;
+		}}
+		onclose={() => (dialog = null)}
+	/>
+{/if}
 
 <style>
-	main {
-		max-width: 40rem;
-		padding: var(--space-6) var(--space-4);
+	.app {
+		min-height: 100vh;
+		display: flex;
+		flex-direction: column;
 	}
-	h1 {
-		font-size: 1.5rem;
-		line-height: 1.2;
-		margin: 0 0 var(--space-1);
+	.bar {
+		display: grid;
+		grid-template-columns: auto minmax(0, 36rem) auto;
+		grid-template-areas: 'name search add';
+		justify-content: start;
+		align-items: center;
+		gap: var(--space-2) var(--space-4);
+		padding: var(--space-3) var(--space-4);
+		border-bottom: 1px solid var(--line);
+		background: var(--surface);
 	}
-	.where {
+	.app-name {
+		grid-area: name;
+		font-family: var(--font-read);
+		font-size: 1.25rem;
+		font-weight: 600;
+		margin: 0;
+	}
+	.search {
+		grid-area: search;
+	}
+	.bar > button {
+		grid-area: add;
+	}
+	/* Narrow (the side panel, phones): the name and Add bookmark on one row, search across the next. */
+	@media (max-width: 679px) {
+		.bar {
+			grid-template-columns: 1fr auto;
+			grid-template-areas: 'name add' 'search search';
+			justify-content: stretch;
+		}
+	}
+	.panes {
+		flex: 1;
+		display: grid;
+		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+	}
+	.panes[style*='--columns: 2'] {
+		grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
+	}
+	.panes[style*='--columns: 3'] {
+		grid-template-columns: minmax(14rem, 18rem) minmax(0, 1.4fr) minmax(20rem, 1fr);
+	}
+	.pane {
+		min-width: 0;
+		border-right: 1px solid var(--line);
+	}
+	.pane:last-child {
+		border-right: none;
+	}
+	.tree-pane {
+		padding: var(--space-3) var(--space-2);
+	}
+	.pane-heading {
+		font-size: 0.875rem;
+		font-weight: 600;
 		color: var(--text-2);
-		margin: 0 0 var(--space-6);
+		margin: 0 var(--space-2) var(--space-2);
+	}
+	.folder-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		padding: var(--space-3) var(--space-2) 0;
+		margin-top: var(--space-2);
+		border-top: 1px solid var(--line);
+	}
+	.list-pane {
+		background: var(--surface);
+	}
+	.list-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-1) var(--space-3);
+		padding: var(--space-4) var(--space-4) var(--space-3);
+		border-bottom: 1px solid var(--line);
+	}
+	.list-heading {
+		font-family: var(--font-read);
+		font-size: 1.5rem;
+		font-weight: 600;
+		line-height: 1.2;
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	.count {
+		margin: 0;
+		color: var(--text-2);
+		font-size: 0.875rem;
+	}
+	.back {
+		flex-basis: 100%;
+		justify-self: start;
+		max-width: max-content;
+		margin-bottom: var(--space-2);
+	}
+	.edit-pane {
+		background: var(--surface);
+	}
+	.placeholder p {
+		padding: var(--space-6) var(--space-4);
+		color: var(--text-2);
+		max-width: 24rem;
+	}
+	.message,
+	.notice {
+		padding: var(--space-4);
+		margin: 0;
+	}
+	.notice {
+		border-bottom: 1px solid var(--line);
+		color: var(--text-2);
 	}
 </style>

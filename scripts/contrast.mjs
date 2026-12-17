@@ -37,7 +37,12 @@ const PAIRS = [
 	['control', 'surface', 3, 'control outlines on panels'],
 	['control', 'bg', 3, 'control outlines on the page'],
 	['focus', 'surface', 3, 'focus ring on panels'],
-	['focus', 'bg', 3, 'focus ring on the page']
+	['focus', 'bg', 3, 'focus ring on the page'],
+	['text', 'surface-2', 4.5, 'selected row and hover'],
+	['text-2', 'surface-2', 4.5, 'address on the selected row'],
+	['accent', 'surface-2', 3, 'selected row bar and selected folder'],
+	['focus', 'surface-2', 3, 'focus ring on the selected row'],
+	['danger', 'bg', 4.5, 'error text on the page']
 ];
 
 const rows = [];

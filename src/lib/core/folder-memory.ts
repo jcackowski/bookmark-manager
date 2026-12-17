@@ -46,14 +46,14 @@ export function memoryFolder(initial: Record<string, Uint8Array | string> = {}):
 			const seen = new Map<string, FolderEntry>();
 			for (const f of files.keys()) {
 				if (!f.startsWith(prefix)) continue;
-				const [name, ...rest] = f.slice(prefix.length).split('/');
+				const [name = '', ...rest] = f.slice(prefix.length).split('/');
 				if (seen.has(name)) continue;
 				const isFile = rest.length === 0;
 				seen.set(name, isFile && opts.modified ? { name, kind: 'file', modified: modified.get(f) } : { name, kind: isFile ? 'file' : 'directory' });
 			}
 			for (const d of dirs) {
 				if (!d.startsWith(prefix)) continue;
-				const [name] = d.slice(prefix.length).split('/');
+				const [name = ''] = d.slice(prefix.length).split('/');
 				if (!seen.has(name)) seen.set(name, { name, kind: 'directory' });
 			}
 			return [...seen.values()];

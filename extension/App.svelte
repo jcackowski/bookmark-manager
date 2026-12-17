@@ -1,6 +1,4 @@
 <script lang="ts">
-	import '#lib/styles/tokens.css';
-	import '#lib/styles/global.css';
 	import { setPlatform } from '#lib/platform.ts';
 	import ManagerShell from '#lib/ui/ManagerShell.svelte';
 	import { extensionPlatform } from './platform.ts';
