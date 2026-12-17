@@ -16,6 +16,7 @@
 	import FolderDialog from '#lib/ui/FolderDialog.svelte';
 	import FolderTree from '#lib/ui/FolderTree.svelte';
 	import { LibraryState, setLibrary } from '#lib/ui/library.svelte.ts';
+	import QuickSave from '#lib/ui/QuickSave.svelte';
 
 	/**
 	 * The app: folders, the bookmarks in the chosen folder (or matching a search), and the edit panel. Wide windows
@@ -129,7 +130,15 @@
 				disabled={lib.phase !== 'ready'}
 			/>
 		</div>
-		<button type="button" class="primary" onclick={() => (dialog = { kind: 'add' })} disabled={lib.phase !== 'ready'}>Add bookmark</button>
+		<div class="bar-actions">
+			{#if platform.openManager}
+				<button type="button" onclick={platform.openManager}>Open manager</button>
+			{/if}
+			<!-- Beside a page (the side panel), This page saves it; adding by address is in the manager. -->
+			{#if !platform.beside}
+				<button type="button" class="primary" onclick={() => (dialog = { kind: 'add' })} disabled={lib.phase !== 'ready'}>Add bookmark</button>
+			{/if}
+		</div>
 	</header>
 
 	{#if lib.phase === 'loading'}
@@ -145,6 +154,9 @@
 				{lib.unreadable.length}
 				{lib.unreadable.length === 1 ? 'saved file' : 'saved files'} couldn't be read and {lib.unreadable.length === 1 ? 'was' : 'were'} left as {lib.unreadable.length === 1 ? 'it is' : 'they are'}.
 			</p>
+		{/if}
+		{#if platform.beside}
+			<QuickSave onedit={edit} />
 		{/if}
 		<div class="panes" style:--columns={columns}>
 			{#if showTree}
@@ -258,8 +270,10 @@
 	.search {
 		grid-area: search;
 	}
-	.bar > button {
+	.bar-actions {
 		grid-area: add;
+		display: flex;
+		gap: var(--space-2);
 	}
 	/* Narrow (the side panel, phones): the name and Add bookmark on one row, search across the next. */
 	@media (max-width: 679px) {

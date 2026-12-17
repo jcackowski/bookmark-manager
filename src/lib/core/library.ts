@@ -225,3 +225,41 @@ export function deleteBookmark(lib: Library, id: string, now: string): Change {
 	if (!b || b.deleted) return NO_CHANGE;
 	return { folders: [], bookmarks: [{ ...b, updated: now, deleted: now }] };
 }
+
+/** An address in one standard form, so `https://a.test` and `https://a.test/` count as the same page. */
+export function sameUrlKey(url: string): string {
+	try {
+		return new URL(url).href;
+	} catch {
+		return url;
+	}
+}
+
+/** The live bookmark saved for this address, if there is one. */
+export function findByUrl(lib: Library, url: string): BookmarkRecord | undefined {
+	const key = sameUrlKey(url);
+	for (const b of lib.bookmarks.values()) if (!b.deleted && sameUrlKey(b.url) === key) return b;
+	return undefined;
+}
+
+/**
+ * Saves the page someone is looking at (quick save, the right-click menu, the shortcut). A page already saved isn't
+ * saved twice: `existing` is the bookmark it is saved as, and the change is empty. Saving to Unsorted makes it first
+ * when it is missing.
+ */
+export function savePage(
+	lib: Library,
+	page: { url: string; title: string },
+	folderId: string,
+	now: string,
+	id: string,
+	ownTitle = ''
+): { change: Change; existing?: BookmarkRecord } {
+	const existing = findByUrl(lib, page.url);
+	if (existing) return { change: NO_CHANGE, existing };
+	const unsorted = folderId === UNSORTED_ID ? ensureUnsorted(lib, now) : NO_CHANGE;
+	// A title typed to match the page's own is no title of yours.
+	const title = ownTitle.trim() === page.title.trim() ? '' : ownTitle;
+	const added = addBookmark(applyChange(lib, unsorted), { url: page.url, pageTitle: page.title, title, folderId }, now, id);
+	return { change: { folders: unsorted.folders, bookmarks: added.bookmarks } };
+}

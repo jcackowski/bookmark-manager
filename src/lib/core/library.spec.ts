@@ -15,6 +15,8 @@ import {
 	folderOptions,
 	folderPath,
 	normalizeUrl,
+	findByUrl,
+	savePage,
 	type Change,
 	type Library
 } from '#lib/core/library.ts';
@@ -115,5 +117,37 @@ describe('folderOptions', () => {
 	it('lists folders in tree order with their paths, leaving out a folder and what is inside it', () => {
 		expect(folderOptions(base()).map((o) => o.label)).toEqual(['Unsorted', 'Work', 'Work / Clients', 'Home']);
 		expect(folderOptions(base(), 'work').map((o) => o.id)).toEqual([UNSORTED_ID, 'home']);
+	});
+});
+
+describe('savePage', () => {
+	it('saves a page with its title as the page title, making Unsorted when it is missing', () => {
+		const { change, existing } = savePage(emptyLibrary(), { url: 'https://a.test', title: 'A page' }, UNSORTED_ID, T1, 'x');
+		expect(existing).toBeUndefined();
+		expect(change.folders.map((f) => f.id)).toEqual([UNSORTED_ID]);
+		expect(change.bookmarks[0]).toMatchObject({ id: 'x', url: 'https://a.test', pageTitle: 'A page', title: '', folderId: UNSORTED_ID });
+	});
+
+	it('does not save a page twice, whatever the trailing slash', () => {
+		const lib = base();
+		const { change, existing } = savePage(lib, { url: 'https://a.test', title: 'Again' }, UNSORTED_ID, T2, 'y');
+		expect(existing?.id).toBe('a');
+		expect(change).toEqual({ folders: [], bookmarks: [] });
+		expect(findByUrl(lib, 'https://b.test/')?.id).toBe('b');
+	});
+
+	it('saves again once the old bookmark is deleted', () => {
+		const lib = applyChange(base(), deleteBookmark(base(), 'a', T2));
+		expect(findByUrl(lib, 'https://a.test/')).toBeUndefined();
+		expect(savePage(lib, { url: 'https://a.test/', title: '' }, 'home', T2, 'z').change.bookmarks).toHaveLength(1);
+	});
+
+	it('keeps a title you typed, but not one that only repeats the page title', () => {
+		expect(savePage(base(), { url: 'https://n.test/', title: 'Page' }, 'home', T2, 'n', 'Mine').change.bookmarks[0]?.title).toBe('Mine');
+		expect(savePage(base(), { url: 'https://n.test/', title: 'Page' }, 'home', T2, 'n', ' Page ').change.bookmarks[0]?.title).toBe('');
+	});
+
+	it('refuses pages that are not on the web', () => {
+		expect(() => savePage(base(), { url: 'chrome://extensions/', title: 'Extensions' }, UNSORTED_ID, T2, 'z')).toThrow(/only http and https/);
 	});
 });

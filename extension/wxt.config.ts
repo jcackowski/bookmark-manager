@@ -26,7 +26,12 @@ export default defineConfig({
 		// A fixed public key keeps the extension's ID the same wherever it's loaded unpacked, and with it the
 		// https://<id>.chromiumapp.org/ address that cloud sign-in returns to. The ID is ghdoefnjjcmdgpcmijfnbodhgobfflla.
 		key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3RE2XFnzKuTgcrYVZozkzMsZwwl6wKjXuLY0VMnu5njbwYbsQD1psUCdpzROMtKEEZRqPGI8mZ7giGPFkHb032XN9mgUBF3ZwIxCQ2RKnLTV2DKxtoX/Fk9OTmxWUdu0ROKmXgWxbb2e69SdOt/PafGIP3k972DoHMfE746WWyeyfvM8vv0oc/RZz6w7RGHsMUwC5ixTBlj9EvIUqPROj2xbQYSBIN8DhnUHOWhf43wocJxsOQcBsV1MdJgGX2Lz9USr9+LFAip4t76Xs+1986NLhd2w/kdfcU8OcJmDuWlEk+9s1siH28QEGBa8IhmF8yJgUU0dEDGAEKPWaResXQIDAQAB',
-		permissions: ['sidePanel', 'storage'],
-		action: { default_title: 'Open Bookmarks' }
+		// tabs: the address and title of the page in view, for quick save. contextMenus: Save page and Save link.
+		permissions: ['sidePanel', 'storage', 'tabs', 'contextMenus'],
+		action: { default_title: 'Open Bookmarks' },
+		commands: {
+			'open-side-panel': { suggested_key: { default: 'Alt+Shift+B' }, description: 'Open Bookmarks in the side panel' },
+			'save-page': { suggested_key: { default: 'Alt+Shift+S' }, description: 'Save the current page to Unsorted' }
+		}
 	}
 });
