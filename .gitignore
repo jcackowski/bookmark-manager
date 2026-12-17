@@ -1,0 +1,12 @@
+node_modules/
+/build/
+/.svelte-kit/
+/extension/.output/
+/extension/.wxt/
+/.netlify/
+/.playwright-cli/
+/.scratch/
+.env*.local
+*.log
+.DS_Store
+Thumbs.db
