@@ -17,6 +17,7 @@
 	import FolderTree from '#lib/ui/FolderTree.svelte';
 	import { LibraryState, setLibrary } from '#lib/ui/library.svelte.ts';
 	import QuickSave from '#lib/ui/QuickSave.svelte';
+	import TransferDialog from '#lib/ui/TransferDialog.svelte';
 
 	/**
 	 * The app: folders, the bookmarks in the chosen folder (or matching a search), and the edit panel. Wide windows
@@ -27,7 +28,7 @@
 	const lib = setLibrary(new LibraryState(platform));
 
 	type Pane = 'tree' | 'list' | 'edit';
-	type DialogState = { kind: 'add' } | { kind: 'new-folder' } | { kind: 'edit-folder' } | { kind: 'delete-folder' } | null;
+	type DialogState = { kind: 'add' } | { kind: 'new-folder' } | { kind: 'edit-folder' } | { kind: 'delete-folder' } | { kind: 'transfer' } | null;
 
 	let width = $state(0);
 	let chosenFolder = $state(UNSORTED_ID);
@@ -113,7 +114,7 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
-<div class="app" bind:clientWidth={width}>
+<div class={['app', columns >= 2 && 'side-by-side']} bind:clientWidth={width}>
 	<header class="bar">
 		<h1 class="app-name">Bookmarks</h1>
 		<div class="search" role="search">
@@ -170,6 +171,11 @@
 							<button type="button" class="danger" onclick={() => (dialog = { kind: 'delete-folder' })}>Delete folder…</button>
 						{/if}
 					</div>
+					{#if !platform.beside}
+						<div class="library-actions">
+							<button type="button" onclick={() => (dialog = { kind: 'transfer' })}>Import and export</button>
+						</div>
+					{/if}
 				</nav>
 			{/if}
 
@@ -229,6 +235,15 @@
 		}}
 		onclose={() => (dialog = null)}
 	/>
+{:else if dialog?.kind === 'transfer'}
+	<TransferDialog
+		onimported={(id) => {
+			if (!id) return;
+			chooseFolder(id);
+			expanded.add(id);
+		}}
+		onclose={() => (dialog = null)}
+	/>
 {:else if dialog?.kind === 'delete-folder' && contents}
 	<ConfirmDialog
 		title="Delete this folder?"
@@ -248,6 +263,17 @@
 		min-height: 100vh;
 		display: flex;
 		flex-direction: column;
+	}
+	/* Side by side, the window doesn't scroll: each pane does, under the bar, so the folders stay in view. */
+	.side-by-side {
+		height: 100dvh;
+		min-height: 0;
+	}
+	.side-by-side .panes {
+		min-height: 0;
+	}
+	.side-by-side .pane {
+		overflow-y: auto;
 	}
 	.bar {
 		display: grid;
@@ -317,6 +343,9 @@
 		padding: var(--space-3) var(--space-2) 0;
 		margin-top: var(--space-2);
 		border-top: 1px solid var(--line);
+	}
+	.library-actions {
+		padding: var(--space-3) var(--space-2) 0;
 	}
 	.list-pane {
 		background: var(--surface);

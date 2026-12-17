@@ -1,0 +1,144 @@
+import { bookmarksIn, childFolders, findByUrl, sameUrlKey, type Change, type Library } from '#lib/core/library.ts';
+import { parseNetscape, writeNetscape, type ExportNode, type ParsedFolder } from '#lib/core/netscape.ts';
+import { FORMAT, shownTitle, type BookmarkRecord, type FolderRecord } from '#lib/core/types.ts';
+import { checkBookmark, checkFolder } from '#lib/core/validate.ts';
+
+/**
+ * Export and import: the app's own bookmarks.json (every record as stored, readable, merged back by id) and the
+ * browser bookmark file (.html) that every browser reads and writes.
+ */
+
+export const EXPORT_APP = 'bookmark-manager';
+
+export interface ExportFile {
+	app: typeof EXPORT_APP;
+	format: typeof FORMAT;
+	exported: string;
+	folders: FolderRecord[];
+	bookmarks: BookmarkRecord[];
+}
+
+/** Every live folder and bookmark, folders in tree order and bookmarks by folder, newest first. */
+export function exportJson(lib: Library, now: string): ExportFile {
+	const folders: FolderRecord[] = [];
+	const bookmarks: BookmarkRecord[] = [];
+	const visit = (parent: string | null) => {
+		for (const f of childFolders(lib, parent)) {
+			folders.push(f);
+			bookmarks.push(...bookmarksIn(lib, f.id));
+			visit(f.id);
+		}
+	};
+	visit(null);
+	return { app: EXPORT_APP, format: FORMAT, exported: now, folders, bookmarks };
+}
+
+/** The library as a browser bookmark file; your own title is the one written. */
+export function exportHtml(lib: Library): string {
+	const node = (parent: string | null, name: string): ExportNode => ({
+		name,
+		folders: childFolders(lib, parent).map((f) => node(f.id, f.name)),
+		bookmarks: parent === null ? [] : bookmarksIn(lib, parent).map((b) => ({ url: b.url, title: shownTitle(b), description: b.description, added: b.created }))
+	});
+	return writeNetscape(node(null, 'Bookmarks'));
+}
+
+export interface ImportCounts {
+	folders: number;
+	bookmarks: number;
+	/** Pages already saved (or saved twice in the file), not added again. */
+	alreadySaved: number;
+	/** Entries that aren't web pages (browser-internal addresses, scripts) or can't be stored. */
+	skipped: number;
+}
+
+/**
+ * A browser bookmark file as records: everything goes into one new top-level folder named `rootName`, keeping the
+ * file's folders. Pages already saved, and repeats within the file, are left out. When nothing is left to add, the
+ * change is empty and `rootId` is null, so an import of nothing new makes no folders.
+ */
+export function importHtml(lib: Library, html: string, rootName: string, now: string, newId: () => string): { change: Change; rootId: string | null; counts: ImportCounts } {
+	const tree = parseNetscape(html);
+	const change: Change = { folders: [], bookmarks: [] };
+	const counts: ImportCounts = { folders: 0, bookmarks: 0, alreadySaved: 0, skipped: 0 };
+	const seen = new Set<string>();
+	const topOrder = childFolders(lib, null).reduce((max, f) => Math.max(max, f.order + 1), 0);
+
+	const addFolder = (name: string, parentId: string | null, order: number): string => {
+		const f = checkFolder({ format: FORMAT, id: newId(), name: name.slice(0, 2000), parentId, order, updated: now, deleted: null });
+		change.folders.push(f);
+		return f.id;
+	};
+
+	const fill = (folder: ParsedFolder, folderId: string) => {
+		let order = 0;
+		for (const item of folder.children) {
+			if (item.kind === 'folder') {
+				counts.folders++;
+				fill(item, addFolder(item.name, folderId, order++));
+				continue;
+			}
+			const key = sameUrlKey(item.url);
+			if (seen.has(key) || findByUrl(lib, item.url)) {
+				counts.alreadySaved++;
+				continue;
+			}
+			const created = item.addDate ? new Date(item.addDate * 1000).toISOString() : now;
+			try {
+				change.bookmarks.push(
+					checkBookmark({ format: FORMAT, id: newId(), url: item.url, pageTitle: item.title.slice(0, 2000), title: '', description: item.description.slice(0, 10_000), folderId, tags: [], created, updated: now, deleted: null })
+				);
+				seen.add(key);
+				counts.bookmarks++;
+			} catch {
+				counts.skipped++;
+			}
+		}
+	};
+
+	const rootId = addFolder(rootName, null, topOrder);
+	fill(tree, rootId);
+	if (counts.bookmarks === 0) return { change: { folders: [], bookmarks: [] }, rootId: null, counts };
+	return { change, rootId, counts };
+}
+
+/**
+ * A bookmarks.json from this app as records to merge: each one is saved unless the library has a newer copy (the
+ * store keeps the newer one), so importing a backup never undoes later edits or deletions.
+ */
+export function readExport(text: string): { change: Change; invalid: number } {
+	let data: unknown;
+	try {
+		data = JSON.parse(text);
+	} catch {
+		throw new Error("This file isn't valid JSON.");
+	}
+	const o = data as Partial<ExportFile> | null;
+	if (!o || typeof o !== 'object' || o.app !== EXPORT_APP) throw new Error("This isn't a bookmarks.json exported from this app.");
+	if (o.format !== FORMAT) throw new Error('This bookmarks.json was made by another version of the app.');
+	const change: Change = { folders: [], bookmarks: [] };
+	let invalid = 0;
+	for (const f of Array.isArray(o.folders) ? o.folders : []) {
+		try {
+			change.folders.push(checkFolder(f));
+		} catch {
+			invalid++;
+		}
+	}
+	for (const b of Array.isArray(o.bookmarks) ? o.bookmarks : []) {
+		try {
+			change.bookmarks.push(checkBookmark(b));
+		} catch {
+			invalid++;
+		}
+	}
+	return { change, invalid };
+}
+
+/** How many records of a merge were taken, as against kept because the library's copy was newer. */
+export function mergedCounts(sent: Change, saved: Change): { folders: number; bookmarks: number; keptNewer: number } {
+	const taken = <R extends { updated: string }>(a: R[], b: R[]) => a.filter((r, i) => b[i]?.updated === r.updated).length;
+	const folders = taken(sent.folders, saved.folders);
+	const bookmarks = taken(sent.bookmarks, saved.bookmarks);
+	return { folders, bookmarks, keptNewer: sent.folders.length + sent.bookmarks.length - folders - bookmarks };
+}
