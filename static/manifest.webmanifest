@@ -1,0 +1,12 @@
+{
+	"name": "Bookmarks",
+	"short_name": "Bookmarks",
+	"description": "Your bookmarks, in folders, kept on your own device.",
+	"id": "/",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#eef1f4",
+	"theme_color": "#eef1f4",
+	"icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

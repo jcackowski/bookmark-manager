@@ -1,0 +1,3 @@
+# Private app: no crawling or indexing.
+User-agent: *
+Disallow: /

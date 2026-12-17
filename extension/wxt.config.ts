@@ -1,0 +1,32 @@
+import { defineConfig } from 'wxt';
+import pkg from '../package.json' with { type: 'json' };
+
+/**
+ * The browser extension, built from this folder with the shared code in ../src/lib (imported as #lib/...).
+ * Chrome and Edge for now; Firefox is a target to keep the code ready for, not yet built or tested.
+ */
+export default defineConfig({
+	modules: ['@wxt-dev/module-svelte'],
+	svelte: {
+		vite: {
+			// Runes mode for this project's components, as in the web app.
+			compilerOptions: {
+				runes: ({ filename }: { filename?: string }) => (filename?.split(/[/\\]/).includes('node_modules') ? undefined : true)
+			}
+		}
+	},
+	// Explicit imports only, so shared code reads the same in both builds.
+	imports: false,
+	targetBrowsers: ['chrome', 'edge', 'firefox'],
+	dev: { server: { port: 5214 } },
+	manifest: {
+		name: 'Bookmarks',
+		version: pkg.version,
+		description: 'Your bookmarks, in folders, kept on your own device.',
+		// A fixed public key keeps the extension's ID the same wherever it's loaded unpacked, and with it the
+		// https://<id>.chromiumapp.org/ address that cloud sign-in returns to. The ID is ghdoefnjjcmdgpcmijfnbodhgobfflla.
+		key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3RE2XFnzKuTgcrYVZozkzMsZwwl6wKjXuLY0VMnu5njbwYbsQD1psUCdpzROMtKEEZRqPGI8mZ7giGPFkHb032XN9mgUBF3ZwIxCQ2RKnLTV2DKxtoX/Fk9OTmxWUdu0ROKmXgWxbb2e69SdOt/PafGIP3k972DoHMfE746WWyeyfvM8vv0oc/RZz6w7RGHsMUwC5ixTBlj9EvIUqPROj2xbQYSBIN8DhnUHOWhf43wocJxsOQcBsV1MdJgGX2Lz9USr9+LFAip4t76Xs+1986NLhd2w/kdfcU8OcJmDuWlEk+9s1siH28QEGBa8IhmF8yJgUU0dEDGAEKPWaResXQIDAQAB',
+		permissions: ['sidePanel', 'storage'],
+		action: { default_title: 'Open Bookmarks' }
+	}
+});

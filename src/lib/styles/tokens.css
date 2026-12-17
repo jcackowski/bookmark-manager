@@ -1,0 +1,26 @@
+/*
+ * Colours, one light-dark() pair per token. scripts/contrast.mjs reads this file and checks the pairs the UI
+ * uses against WCAG 2.2 AA, so keep each colour token as a 6-digit hex or a light-dark() of two.
+ */
+:root {
+	color-scheme: light dark;
+
+	--bg: light-dark(#eef1f4, #12171d);
+	--surface: light-dark(#ffffff, #1b222b);
+	--text: light-dark(#17202b, #e4e9ef);
+	--text-2: light-dark(#4a5663, #a5b0bc);
+	--accent: light-dark(#1d5c8f, #82b6e3);
+	--accent-text: light-dark(#ffffff, #0d1a26);
+	--control: light-dark(#76828f, #6f7c8a);
+	--focus: light-dark(#1d5c8f, #82b6e3);
+	--danger: light-dark(#a8262f, #f08a8f);
+	--ok: light-dark(#1f6b3a, #7fcf98);
+
+	--font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--radius: 6px;
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 0.75rem;
+	--space-4: 1rem;
+	--space-6: 1.5rem;
+}

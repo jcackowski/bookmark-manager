@@ -1,0 +1,52 @@
+import { defineConfig } from 'vitest/config';
+import adapter from '@sveltejs/adapter-static';
+import { sveltekit } from '@sveltejs/kit/vite';
+
+/** Dev server port. `npm run start` previews the static build on 5212. */
+const DEV_PORT = 5210;
+
+export default defineConfig({
+	server: { host: '127.0.0.1', port: DEV_PORT, strictPort: true },
+	plugins: [
+		sveltekit({
+			compilerOptions: {
+				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
+				runes: ({ filename }) => (filename.split(/[/\\]/).includes('node_modules') ? undefined : true)
+			},
+			// A single-page app whose shell is index.html, so a static host serves it at /. Nothing is prerendered.
+			adapter: adapter({ fallback: 'index.html' }),
+			// Scripts and data only from this site for now; cloud sync adds its hosts to connect-src in phase 5.
+			csp: {
+				mode: 'hash',
+				directives: {
+					'default-src': ['self'],
+					'script-src': ['self'],
+					// Components may set inline style attributes; styles can't send data anywhere.
+					'style-src': ['self', 'unsafe-inline'],
+					'img-src': ['self', 'data:'],
+					'font-src': ['self'],
+					'connect-src': ['self'],
+					'manifest-src': ['self'],
+					'worker-src': ['self'],
+					'object-src': ['none'],
+					'base-uri': ['self'],
+					'form-action': ['none']
+				}
+			}
+		})
+	],
+	test: {
+		expect: { requireAssertions: true },
+		projects: [
+			{
+				extends: './vite.config.ts',
+				test: {
+					name: 'unit',
+					environment: 'node',
+					include: ['src/**/*.{test,spec}.{js,ts}', 'extension/**/*.{test,spec}.{js,ts}'],
+					exclude: ['**/node_modules/**', 'extension/.output/**', 'extension/.wxt/**']
+				}
+			}
+		]
+	}
+});

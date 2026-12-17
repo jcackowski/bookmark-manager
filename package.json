@@ -1,0 +1,34 @@
+{
+	"name": "bookmark-manager",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"start": "vite preview --host 127.0.0.1 --port 5212 --strictPort",
+		"dev:ext": "wxt extension",
+		"build:ext": "wxt build extension",
+		"prepare": "svelte-kit sync && wxt prepare extension || echo ''",
+		"check": "svelte-kit sync && wxt prepare extension && svelte-check --tsconfig ./tsconfig.json && svelte-check --tsconfig ./extension/tsconfig.json && tsc -p src/service-worker && node scripts/contrast.mjs --quiet",
+		"test:unit": "vitest",
+		"test": "npm run test:unit -- --run"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "^3.5.3",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@types/node": "^26.6.12",
+		"@wxt-dev/module-svelte": "^2.0.5",
+		"svelte": "^5.61.1",
+		"svelte-check": "^4.8.1",
+		"typescript": "^6.0.3",
+		"vite": "^8.4.4",
+		"vitest": "^5.1.2",
+		"wxt": "^0.21.5"
+	}
+}
