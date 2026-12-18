@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Check from '@lucide/svelte/icons/check';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
 	import { onDestroy, untrack } from 'svelte';
@@ -7,6 +8,7 @@
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 	import FolderPicker from '#lib/ui/FolderPicker.svelte';
 	import Tip from '#lib/ui/Tip.svelte';
+	import { getToast } from '#lib/ui/toast.svelte.ts';
 
 	/**
 	 * Edits one bookmark: your own title, your notes, its address and its folder. There's no Save: the title and notes
@@ -16,9 +18,12 @@
 	let { bookmark, onclose, ontrash, headingLevel = 2 }: { bookmark: BookmarkRecord; onclose: () => void; ontrash: () => void; headingLevel?: 2 | 3 } = $props();
 
 	const lib = getLibrary();
+	const toasts = getToast();
 	const id = $props.id();
 	/** How long typing must pause before the title and notes save. */
 	const PAUSE = 500;
+	/** How long "Saved" shows in the header after a save. */
+	const SAVED_FOR = 2000;
 
 	type Fields = { title: string; notes: string; url: string; folderId: string };
 	type Field = keyof Fields;
@@ -28,9 +33,11 @@
 	let fields = $state(fieldsOf(untrack(() => bookmark)));
 	/** The bookmark as last seen: a field that still matches it hasn't been edited here. */
 	let seen = untrack(() => bookmark);
-	let error = $state('');
+	/** Why the address couldn't be saved, shown under it until it can be. */
+	let urlError = $state('');
 	let saved = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let savedTimer: ReturnType<typeof setTimeout> | undefined;
 	const options = $derived(folderOptions(lib.library));
 
 	// When the bookmark changes (a save from here or another page), the fields you haven't edited follow it. Another
@@ -41,7 +48,7 @@
 			if (b.id !== seen.id) {
 				void save(FIELDS);
 				fields = fieldsOf(b);
-				error = '';
+				urlError = '';
 				saved = false;
 			} else {
 				for (const k of FIELDS) if (fields[k] === seen[k]) fields[k] = b[k];
@@ -50,30 +57,54 @@
 		});
 	});
 
-	onDestroy(() => void save(FIELDS));
+	onDestroy(() => {
+		clearTimeout(savedTimer);
+		void save(FIELDS);
+	});
 
-	/** Saves the fields given that differ from the bookmark. True when there was nothing to save or it saved. */
+	/**
+	 * Saves the fields given that differ from the bookmark. The address goes on its own, so one that can't be saved
+	 * doesn't hold back the others. True when there was nothing to save or it all saved.
+	 */
 	async function save(which: Field[]): Promise<boolean> {
 		clearTimeout(timer);
+		const others = await saveSome(which.filter((k) => k !== 'url'));
+		return which.includes('url') ? (await saveSome(['url'])) && others : others;
+	}
+
+	async function saveSome(which: Field[]): Promise<boolean> {
 		const target = seen.id;
+		const isUrl = which.length === 1 && which[0] === 'url';
 		const input: Partial<Fields> = {};
 		for (const k of which) if (fields[k] !== seen[k]) input[k] = fields[k];
-		if (!Object.keys(input).length) return true;
+		if (!Object.keys(input).length) {
+			// Back to the saved address: nothing is wrong with it any more.
+			if (isUrl && target === seen.id) urlError = '';
+			return true;
+		}
 		try {
 			await lib.apply((l, now) => editBookmark(l, target, input, now));
 			if (target === seen.id) {
-				error = '';
-				saved = true;
+				if (isUrl) urlError = '';
+				showSaved();
 			}
 			return true;
 		} catch (err) {
-			if (target === seen.id) error = (err as Error).message;
+			const message = (err as Error).message;
+			// Under the address while this bookmark is open; otherwise (closed, or another one opened) where it's seen.
+			if (isUrl && target === seen.id) urlError = message;
+			else toasts.show(isUrl ? `The address wasn't saved: ${message}` : message);
 			return false;
 		}
 	}
 
+	function showSaved() {
+		saved = true;
+		clearTimeout(savedTimer);
+		savedTimer = setTimeout(() => (saved = false), SAVED_FOR);
+	}
+
 	function typed() {
-		saved = false;
 		clearTimeout(timer);
 		timer = setTimeout(() => void save(['title', 'notes']), PAUSE);
 	}
@@ -81,13 +112,16 @@
 	/** Saves everything first; with an address that can't be saved, stays open on it. */
 	async function close() {
 		if (await save(FIELDS)) onclose();
-		else document.getElementById(`${id}-url`)?.focus();
+		else if (urlError) document.getElementById(`${id}-url`)?.focus();
 	}
 </script>
 
 <section class="panel" aria-labelledby="{id}-heading">
 	<div class="head">
 		<svelte:element this={`h${headingLevel}`} id="{id}-heading" class="heading">Edit bookmark</svelte:element>
+		<!-- In the header, which is always the close button's height, so it comes and goes without moving anything. -->
+		<span class={['saved', saved && 'shown']} aria-hidden="true"><Check />Saved</span>
+		<span class="visually-hidden" role="status">{saved ? 'Saved' : ''}</span>
 		<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
 	</div>
 	<form onsubmit={(e) => e.preventDefault()} novalidate>
@@ -105,14 +139,15 @@
 			<input
 				id="{id}-url"
 				bind:value={fields.url}
-				oninput={() => (saved = false)}
 				onchange={() => void save(['url'])}
 				type="url"
 				inputmode="url"
 				autocomplete="off"
-				aria-invalid={error ? 'true' : undefined}
-				aria-describedby={error ? `${id}-status` : undefined}
+				aria-invalid={urlError ? 'true' : undefined}
+				aria-describedby={urlError ? `${id}-url-error` : undefined}
 			/>
+			<!-- A line kept for it, so the fields below don't move when it shows. -->
+			<p id="{id}-url-error" class="url-error error" role="alert">{urlError}</p>
 		</div>
 		<div class="field">
 			<label for="{id}-folder">Folder</label>
@@ -126,9 +161,6 @@
 				}}
 			/>
 		</div>
-		<p id="{id}-status" class="status" role="status">
-			{#if error}<span class="error">{error}</span>{:else if saved}Saved.{/if}
-		</p>
 		<div class="actions">
 			<button type="button" class="danger" onclick={ontrash}><Trash2 />Move to Trash</button>
 		</div>
@@ -151,11 +183,26 @@
 		font-size: var(--step-2);
 		font-weight: 600;
 		margin: 0;
+		flex: 1;
+		min-width: 0;
 	}
-	.status {
-		min-height: 1lh;
-		margin: 0 0 var(--space-2);
+	.saved {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
 		color: var(--ok);
+		font-size: var(--step--1);
+		opacity: 0;
+		transition: opacity 300ms var(--ease-out);
+	}
+	.saved.shown {
+		opacity: 1;
+		transition-duration: 150ms;
+	}
+	.url-error {
+		min-height: 1lh;
+		margin: var(--space-1) 0 0;
+		font-size: var(--step--1);
 	}
 	.actions {
 		display: flex;
