@@ -54,6 +54,7 @@
 			{/if}
 			<button type="button" onclick={() => sync.disconnect()} disabled={sync.phase === 'syncing' || sync.phase === 'connecting'}><Unplug />Disconnect</button>
 		</div>
+		<p class="hint">Disconnecting keeps your bookmarks on this device and in your {service}.</p>
 	{/if}
 	{#if sync.message}
 		<p class={sync.phase === 'error' || sync.phase === 'expired' ? 'error' : 'hint'} role={sync.phase === 'error' || sync.phase === 'expired' ? 'alert' : undefined}>{sync.message}</p>
