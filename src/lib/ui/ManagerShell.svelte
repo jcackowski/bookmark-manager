@@ -8,6 +8,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import Search from '@lucide/svelte/icons/search';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import BookmarkIcon from '@lucide/svelte/icons/bookmark';
 	import Flame from '@lucide/svelte/icons/flame';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
@@ -44,6 +45,7 @@
 		topToManual,
 		andThen,
 		topmostFolders,
+		allBookmarks,
 		trashBookmark,
 		trashContents,
 		trashBookmarks,
@@ -71,6 +73,7 @@
 	} from '#lib/ui/actions.ts';
 	import AddBookmarkDialog from '#lib/ui/AddBookmarkDialog.svelte';
 	import BookmarkList from '#lib/ui/BookmarkList.svelte';
+	import { ALL_SORTS, AllSortState } from '#lib/ui/all-sort.svelte.ts';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import { DragState, dropZone, type DragPayload, type DropTarget } from '#lib/ui/drag.svelte.ts';
 	import DragLayer from '#lib/ui/DragLayer.svelte';
@@ -130,8 +133,10 @@
 
 	let width = $state(0);
 	let chosenFolder = $state(UNSORTED_ID);
-	/** What the main pane shows: the chosen folder, Trash or Settings. A search shows its results over any of them. */
-	let view = $state<'folder' | 'trash' | 'settings'>('folder');
+	/** What the main pane shows: All bookmarks, the chosen folder, Trash or Settings. A search shows its results over any of them. */
+	let view = $state<'all' | 'folder' | 'trash' | 'settings'>('all');
+	/** How All bookmarks is sorted on this device. */
+	const allSort = new AllSortState();
 	let editing = $state<string | null>(null);
 	let query = $state('');
 	let pane = $state<Pane>('list');
@@ -149,21 +154,26 @@
 	/** The chosen folder, or Unsorted once it is deleted (here or in another page). */
 	const folderId = $derived(liveFolder(lib.library, chosenFolder) ? chosenFolder : UNSORTED_ID);
 	const searching = $derived(query.trim() !== '');
-	const inTrash = $derived(view === 'trash' && !searching);
-	const inSettings = $derived(view === 'settings' && !searching);
+	/** The view in effect: a folder that's gone (deleted here or on another device) leaves All bookmarks showing. */
+	const shown = $derived(view === 'folder' && !liveFolder(lib.library, chosenFolder) ? 'all' : view);
+	const inAll = $derived(shown === 'all' && !searching);
+	const inFolder = $derived(shown === 'folder' && !searching);
+	const inTrash = $derived(shown === 'trash' && !searching);
+	const inSettings = $derived(shown === 'settings' && !searching);
 	/** The main pane's heading: a folder's path, or only its name in a narrow window, where there's room for little. */
 	const heading = $derived(
-		searching ? 'Search results' : inTrash ? 'Trash' : inSettings ? 'Settings' : columns === 1 ? (liveFolder(lib.library, folderId)?.name ?? '') : folderPath(lib.library, folderId)
+		searching ? 'Search results' : inAll ? 'All bookmarks' : inTrash ? 'Trash' : inSettings ? 'Settings' : columns === 1 ? (liveFolder(lib.library, folderId)?.name ?? '') : folderPath(lib.library, folderId)
 	);
 	const unsortedCount = $derived(bookmarksIn(lib.library, UNSORTED_ID).length);
 	const trashCount = $derived.by(() => {
 		const t = trashContents(lib.library);
 		return t.folders.length + t.bookmarks.length;
 	});
-	const bookmarks = $derived(searching ? search(lib.library, query) : bookmarksIn(lib.library, folderId));
-	/** The open folder's sort, and whether its list is in manual order (so bookmarks can be reordered in it). */
-	const sort = $derived<Sort>(liveFolder(lib.library, folderId)?.sort ?? 'date-desc');
-	const manual = $derived(!searching && sort === 'manual');
+	const allCount = $derived(allBookmarks(lib.library, 'manual').length);
+	const bookmarks = $derived(searching ? search(lib.library, query) : inAll ? allBookmarks(lib.library, allSort.sort) : bookmarksIn(lib.library, folderId));
+	/** The list's sort, and whether it's a folder in manual order (so bookmarks can be reordered in it). */
+	const sort = $derived<Sort>(inAll ? allSort.sort : (liveFolder(lib.library, folderId)?.sort ?? 'date-desc'));
+	const manual = $derived(inFolder && sort === 'manual');
 	/** The bookmark in the edit panel, until it is deleted or moved to Trash. */
 	const edited = $derived.by(() => {
 		const b = editing ? lib.library.bookmarks.get(editing) : undefined;
@@ -250,8 +260,8 @@
 		query = '';
 	}
 
-	/** Opens a place from the sidebar's top (Unsorted, Trash, Settings); in a narrow window the drawer closes. */
-	function openPlace(place: 'unsorted' | 'trash' | 'settings') {
+	/** Opens a place from the sidebar's top (All bookmarks, Unsorted, Trash, Settings); in a narrow window the drawer closes. */
+	function openPlace(place: 'all' | 'unsorted' | 'trash' | 'settings') {
 		if (place === 'unsorted') chooseFolder(UNSORTED_ID);
 		else {
 			if (selection.kind === 'bookmark') selection.clear();
@@ -417,7 +427,8 @@
 
 	function sortMenu(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		const trigger = e.currentTarget;
-		menu.open({ label: 'Sort bookmarks', items: sortItems(sort, setFolderSort), at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
+		const items = inAll ? sortItems(sort, (s) => allSort.set(s), ALL_SORTS) : sortItems(sort, setFolderSort);
+		menu.open({ label: 'Sort bookmarks', items, at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
 	}
 
 	/** The way to put bookmarks in order when the folder has another sort: say so, and offer to switch. */
@@ -467,7 +478,7 @@
 
 	/** Moves a bookmark one place up or down in the folder's manual order (Move up and down, Alt+Up and Down). */
 	async function reorderBookmark(id: string, delta: -1 | 1) {
-		if (searching) return;
+		if (!inFolder) return;
 		if (!manual) {
 			offerManual();
 			return;
@@ -497,8 +508,8 @@
 	function resolveDrop(p: DragPayload, hit: { kind: 'folder' | 'bookmark'; id: string; rect: DOMRect; y: number }): DropTarget | null {
 		const at = { kind: hit.kind, id: hit.id, rect: hit.rect };
 		if (p.kind === 'bookmark') {
-			if (hit.kind === 'folder') return !searching && hit.id === folderId ? null : { ...at, where: 'inside' };
-			if (searching || p.ids.includes(hit.id)) return null;
+			if (hit.kind === 'folder') return inFolder && hit.id === folderId ? null : { ...at, where: 'inside' };
+			if (!inFolder || p.ids.includes(hit.id)) return null;
 			const where = dropZone(hit.rect, hit.y, { edges: true, inside: false })!;
 			return manual ? { ...at, where } : { ...at, where, blocked: 'manual' };
 		}
@@ -742,10 +753,14 @@
 							expanded.add(id);
 						}} />
 					{:else}
-						<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={searching} menuFor={menuBookmark} {selection} {drag} onedit={edit} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
+						<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
 							{#snippet empty()}
 								{#if searching}
 									No bookmarks match "{query.trim()}". Search looks at titles, addresses and notes in every folder.
+								{:else if inAll && platform.beside}
+									No bookmarks yet. Use Save page above to save the page you're reading.
+								{:else if inAll}
+									No bookmarks yet. Use Add to save a page.
 								{:else if platform.beside}
 									Nothing in this folder yet. Use Save page above to save the page you're reading.
 								{:else}
@@ -815,12 +830,13 @@
 		>
 	</div>
 	<div class="places">
+		<PlaceEntry icon={BookmarkIcon} name="All bookmarks" count={allCount} noun={['bookmark', 'bookmarks']} current={inAll} onclick={() => openPlace('all')} />
 		<PlaceEntry
 			icon={Inbox}
 			name="Unsorted"
 			count={unsortedCount}
 			noun={['bookmark', 'bookmarks']}
-			current={!inTrash && !inSettings && !searching && folderId === UNSORTED_ID}
+			current={inFolder && folderId === UNSORTED_ID}
 			menuOpen={menuFolder === UNSORTED_ID}
 			dropId={UNSORTED_ID}
 			onclick={() => openPlace('unsorted')}
@@ -848,7 +864,7 @@
 	</div>
 	<FolderTree
 		library={lib.library}
-		selected={inTrash || inSettings ? '' : folderId}
+		selected={shown === 'folder' ? folderId : ''}
 		{expanded}
 		{selection}
 		{drag}
@@ -900,10 +916,11 @@
 
 {#if dialog?.kind === 'add'}
 	<AddBookmarkDialog
-		folderId={folderId}
+		folderId={inAll ? UNSORTED_ID : folderId}
 		ondone={(id) => {
+			// All bookmarks already shows it, at the top when newest first; from a folder, go where it was saved.
 			const b = lib.library.bookmarks.get(id);
-			if (b) chooseFolder(b.folderId);
+			if (b && !inAll) chooseFolder(b.folderId);
 		}}
 		onclose={() => (dialog = null)}
 	/>

@@ -141,6 +141,14 @@ export function bookmarksIn(lib: Library, folderId: string): BookmarkRecord[] {
 	return sortBookmarks(list, existingFolder(lib, folderId)?.sort ?? 'date-desc');
 }
 
+/** Every bookmark that isn't deleted or in Trash, whatever its folder, in the given sort. */
+export function allBookmarks(lib: Library, sort: Sort): BookmarkRecord[] {
+	return sortBookmarks(
+		[...lib.bookmarks.values()].filter((b) => !b.deleted && !bookmarkInTrash(lib, b)),
+		sort
+	);
+}
+
 /** The folder's name with the names of the folders it is inside: "Work / Clients". */
 export function folderPath(lib: Library, id: string): string {
 	const names: string[] = [];

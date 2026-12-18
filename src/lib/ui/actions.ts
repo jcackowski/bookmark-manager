@@ -28,9 +28,9 @@ export const SORT_LABELS: Record<Sort, string> = {
 	'name-desc': 'Name, Z to A'
 };
 
-/** The five sorts as radio items, the current one ticked. */
-export function sortItems(current: Sort, set: (sort: Sort) => void): MenuEntry[] {
-	return SORTS.map((s) => ({ label: SORT_LABELS[s], checked: current === s, run: () => set(s) }));
+/** The sorts as radio items (all five unless `sorts` names fewer), the current one ticked. */
+export function sortItems(current: Sort, set: (sort: Sort) => void, sorts: readonly Sort[] = SORTS): MenuEntry[] {
+	return sorts.map((s) => ({ label: SORT_LABELS[s], checked: current === s, run: () => set(s) }));
 }
 
 /** The top-level folder sorts as radio items, the current one ticked. */

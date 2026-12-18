@@ -16,6 +16,7 @@ import {
 	trashBookmarks,
 	trashFolders,
 	addBookmark,
+	allBookmarks,
 	addFolder,
 	applyChange,
 	bookmarkInTrash,
@@ -235,6 +236,28 @@ describe('sort', () => {
 
 	it('makes no change when the sort is already the one chosen', () => {
 		expect(setSort(named(), UNSORTED_ID, 'date-desc', T3)).toEqual({ folders: [], bookmarks: [] });
+	});
+});
+
+describe('allBookmarks', () => {
+	const lib = () =>
+		[
+			(l: Library) => addBookmark(l, { url: 'https://c.test/', pageTitle: 'C', folderId: 'home' }, T3, 'c'),
+			(l: Library) => addBookmark(l, { url: 'https://d.test/', pageTitle: 'D', folderId: UNSORTED_ID }, '2026-12-17T15:00:00.000Z', 'd'),
+			(l: Library) => addBookmark(l, { url: 'https://e.test/', pageTitle: 'E', folderId: 'home' }, '2026-12-17T16:00:00.000Z', 'e')
+		].reduce((l, edit) => applyChange(l, edit(l)), base());
+
+	it("lists every folder's bookmarks in the given sort", () => {
+		expect(ids(allBookmarks(lib(), 'date-asc'))).toEqual(['a', 'b', 'c', 'd', 'e']);
+		expect(ids(allBookmarks(lib(), 'name-desc'))).toEqual(['b', 'e', 'd', 'c', 'a']); // b has no title: its address, https://b.test/, is what sorts
+	});
+
+	it('leaves out bookmarks that are trashed, deleted, or in a trashed folder', () => {
+		let l = lib();
+		l = applyChange(l, trashBookmark(l, 'c', T3));
+		l = applyChange(l, deleteBookmark(l, 'd', T3));
+		l = applyChange(l, trashFolder(l, 'clients', T3));
+		expect(ids(allBookmarks(l, 'date-desc'))).toEqual(['e', 'b']);
 	});
 });
 
