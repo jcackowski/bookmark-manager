@@ -1,4 +1,5 @@
 import { createJson, findByName, readJson } from '#lib/core/drive.ts';
+import { authUrl } from '#lib/core/google-auth.ts';
 import { accessToken, googleClient, signIn, signOut, storedTokens } from '../../google.ts';
 
 /** A plain page for trying sign-in and Drive by hand. It never shows tokens, only whether they exist. */
@@ -12,6 +13,7 @@ const say = (line: string) => {
 const client = googleClient();
 say(`Browser: ${navigator.userAgent.includes('Edg/') ? 'Microsoft Edge' : 'Chrome or another Chromium browser'}`);
 say(`Redirect address: ${client?.redirectUri ?? '(no client)'}`);
+if (client) say(`Sign-in asks for: prompt=${new URL(authUrl(client, 'x', 'x')).searchParams.get('prompt')}`);
 say(client ? `Client: ${client.clientId.slice(0, 12)}… (secret ${client.clientSecret ? 'present' : 'missing'})` : 'No Google client in this build: set WXT_GOOGLE_CLIENT_ID and WXT_GOOGLE_CLIENT_SECRET.');
 const t = await storedTokens();
 say(t ? `Signed in: refresh token stored, access token ${Date.now() < t.expires ? 'valid' : 'lapsed'}.` : 'Not signed in.');

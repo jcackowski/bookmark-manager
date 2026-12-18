@@ -24,9 +24,14 @@ async function postToken(body: URLSearchParams): Promise<Record<string, unknown>
 export async function signIn(client: GoogleClient): Promise<Tokens> {
 	const { verifier, challenge } = await pkce();
 	const state = crypto.randomUUID();
-	// The browser rejects when the window is closed or access is refused; either way nothing was granted.
-	const redirected = await browser.identity.launchWebAuthFlow({ url: authUrl(client, challenge, state), interactive: true }).catch(() => undefined);
-	if (!redirected) throw new Error('Sign-in was cancelled, or Google access wasn’t allowed.');
+	// The browser rejects when the window is closed, access is refused or the window can't open; its reason is kept.
+	let redirected: string | undefined;
+	try {
+		redirected = await browser.identity.launchWebAuthFlow({ url: authUrl(client, challenge, state), interactive: true });
+	} catch (e) {
+		throw new Error(`Sign-in didn't finish (the browser said: ${(e as Error).message || e}).`);
+	}
+	if (!redirected) throw new Error('Sign-in was cancelled.');
 	const code = codeFrom(redirected, state);
 	const tokens = tokensFrom(await postToken(codeRequest(client, code, verifier)), Date.now());
 	await browser.storage.local.set({ [STORE_KEY]: tokens });
