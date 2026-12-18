@@ -5,12 +5,17 @@
 	import { shownTitle, shownUrl, type BookmarkRecord } from '#lib/core/types.ts';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
+	import type { SelectionState } from '#lib/ui/selection.svelte.ts';
 
 	/**
 	 * A list of bookmarks. Each title opens its page in a new tab, and a click elsewhere on the row opens it in the edit
 	 * panel. Each row's menu (`onmenu`) opens from its "…" button (shown on hover or focus with a mouse, always on
 	 * touch), right-click, Shift+F10 or the menu key, or a long press. `showFolder` adds each bookmark's folder, for
 	 * search results from every folder.
+	 *
+	 * Bookmarks are chosen for batch actions in `selection`: with each row's checkbox (shown on hover or focus with a
+	 * mouse, and on every row once anything is chosen), Ctrl or Cmd+click, Shift+click for a range, Ctrl+A for all,
+	 * and Escape to let go. In select mode (from the menu's Select, for touch) a tap anywhere on a row chooses it.
 	 */
 	let {
 		library,
@@ -18,6 +23,7 @@
 		selected,
 		showFolder = false,
 		menuFor,
+		selection,
 		onedit,
 		onmenu,
 		empty
@@ -28,6 +34,7 @@
 		showFolder?: boolean;
 		/** The bookmark whose menu is open, if any. */
 		menuFor: string | null;
+		selection: SelectionState;
 		onedit: (id: string) => void;
 		/** Opens a bookmark's menu; focus goes back to `trigger` (the row's "…" button) when it closes. */
 		onmenu: (id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
@@ -35,21 +42,71 @@
 	} = $props();
 
 	const menuButton = (row: HTMLElement) => row.querySelector<HTMLElement>('[data-menu-button]')!;
+	const picking = $derived(selection.active('bookmark'));
+	const order = $derived(bookmarks.map((b) => b.id));
+
+	/** Chooses or lets go of a bookmark: Shift adds the range from the last one chosen. */
+	function pick(e: MouseEvent, id: string) {
+		if (e.shiftKey) selection.extend('bookmark', order, id);
+		else selection.toggle('bookmark', id);
+	}
+
+	function onRowClick(e: MouseEvent, id: string) {
+		const target = e.target as HTMLElement;
+		if (target.closest('button, input, .pick')) return;
+		const link = target.closest('a');
+		// In select mode a tap on the title chooses the row too, rather than opening the page.
+		if (link && !selection.mode) return;
+		if (link) e.preventDefault();
+		if (selection.mode && selection.kind === 'bookmark') selection.toggle('bookmark', id);
+		else if (e.shiftKey || e.ctrlKey || e.metaKey) pick(e, id);
+		else {
+			if (selection.kind === 'bookmark') selection.clear();
+			onedit(id);
+		}
+	}
+
+	function onListKey(e: KeyboardEvent) {
+		if ((e.target as HTMLElement).closest('input:not([type="checkbox"]), textarea')) return;
+		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+			e.preventDefault();
+			selection.set('bookmark', order);
+		} else if (e.key === 'Escape' && picking) {
+			e.preventDefault();
+			selection.clear();
+		}
+	}
 </script>
 
 {#if bookmarks.length === 0}
 	<div class="empty">{@render empty()}</div>
 {:else}
-	<ul class="list">
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<ul class={['list', picking && 'picking']} onkeydown={onListKey}>
 		{#each bookmarks as b (b.id)}
 			{@const title = shownTitle(b)}
 			<!-- The row's click is a shortcut to Edit; the keyboard route is Edit in the row's menu. -->
+			{@const picked = selection.has('bookmark', b.id)}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<li
-				class={{ selected: b.id === selected, 'menu-open': b.id === menuFor }}
-				onclick={(e) => !(e.target as HTMLElement).closest('a, button') && onedit(b.id)}
+				class={{ selected: b.id === selected, picked, 'menu-open': b.id === menuFor }}
+				onclick={(e) => onRowClick(e, b.id)}
+				onmousedown={(e) => e.shiftKey && e.preventDefault()}
 				{@attach menuTrigger((at, keyboard, row) => onmenu(b.id, at, menuButton(row), keyboard))}
 			>
+				<!-- The label widens the checkbox's target to the row's height. -->
+				<label class="pick">
+					<input
+						type="checkbox"
+						aria-label="Select {title}"
+						checked={picked}
+						onclick={(e) => {
+							pick(e, b.id);
+							// The box shows the chosen state, which a Shift-click range can differ from.
+							e.currentTarget.checked = selection.has('bookmark', b.id);
+						}}
+					/>
+				</label>
 				<div class="text">
 					<a class="title" href={b.url} target="_blank" rel="noopener noreferrer">{title}</a>
 					<p class="meta">
@@ -96,6 +153,40 @@
 	li.selected {
 		background: var(--surface-2);
 		box-shadow: inset 3px 0 0 var(--accent);
+	}
+	li.picked {
+		background: var(--surface-2);
+	}
+	.pick {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 1.5rem;
+		min-height: 1.5rem;
+		margin: 0 calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-2));
+		cursor: pointer;
+	}
+	/* With a mouse, the checkbox shows on hover or focus, and on every row once anything is chosen. */
+	@media (hover: hover) and (pointer: fine) {
+		.pick {
+			opacity: 0;
+		}
+		li:hover .pick,
+		li:focus-within .pick,
+		.picking .pick {
+			opacity: 1;
+		}
+	}
+	/* On touch, checkboxes show only while choosing: select mode starts from a row's menu. */
+	@media not ((hover: hover) and (pointer: fine)) {
+		.list:not(.picking) .pick {
+			display: none;
+		}
+		.pick {
+			width: var(--target);
+			min-height: var(--target);
+			margin-top: calc(-1 * var(--space-2));
+		}
 	}
 	.text {
 		flex: 1;

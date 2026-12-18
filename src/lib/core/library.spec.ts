@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+	moveBookmarks,
+	moveFolders,
+	restoreBookmarks,
+	restoreFolders,
+	topmostFolders,
+	trashBookmarks,
+	trashFolders,
 	addBookmark,
 	addFolder,
 	applyChange,
@@ -130,7 +137,8 @@ describe('bookmarks', () => {
 describe('folderOptions', () => {
 	it('lists folders in tree order with their paths, leaving out a folder and what is inside it', () => {
 		expect(folderOptions(base()).map((o) => o.label)).toEqual(['Unsorted', 'Work', 'Work / Clients', 'Home']);
-		expect(folderOptions(base(), 'work').map((o) => o.id)).toEqual([UNSORTED_ID, 'home']);
+		expect(folderOptions(base(), ['work']).map((o) => o.id)).toEqual([UNSORTED_ID, 'home']);
+		expect(folderOptions(base(), ['clients', 'home']).map((o) => o.id)).toEqual([UNSORTED_ID, 'work']);
 	});
 });
 
@@ -310,5 +318,49 @@ describe('trash', () => {
 		let lib = base();
 		lib = applyChange(lib, trashFolder(lib, 'clients', T2));
 		expect(ids(deleteFolder(lib, 'work', T3).folders).sort()).toEqual(['clients', 'work']);
+	});
+});
+
+describe('batches', () => {
+	const more = () => {
+		const lib = base();
+		return applyChange(lib, addBookmark(lib, { url: 'https://c.test/', folderId: 'home' }, T2, 'c'));
+	};
+
+	it('acts only on the topmost chosen folders, leaving out Unsorted', () => {
+		expect(topmostFolders(base(), ['clients', 'work', UNSORTED_ID, 'home'])).toEqual(['work', 'home']);
+	});
+
+	it('trashes several folders and bookmarks as one change, and restores them all', () => {
+		let lib = more();
+		const trashed = trashFolders(lib, ['clients', 'home'], T3);
+		expect(ids(trashed.folders).sort()).toEqual(['clients', 'home']);
+		lib = applyChange(lib, trashed);
+		expect(ids(childFolders(lib, null))).toEqual(['unsorted', 'work']);
+		lib = applyChange(lib, restoreFolders(lib, ['clients', 'home'], T3));
+		expect(ids(childFolders(lib, null))).toEqual(['unsorted', 'work', 'home']);
+
+		const gone = trashBookmarks(lib, ['a', 'c', 'missing'], T3);
+		expect(ids(gone.bookmarks).sort()).toEqual(['a', 'c']);
+		lib = applyChange(lib, gone);
+		expect(trashBookmarks(lib, ['a'], T3)).toEqual({ folders: [], bookmarks: [] });
+		lib = applyChange(lib, restoreBookmarks(lib, ['a', 'c'], T3));
+		expect(ids(bookmarksIn(lib, 'clients'))).toEqual(['a']);
+		expect(ids(bookmarksIn(lib, 'home'))).toEqual(['c']);
+	});
+
+	it('moves several bookmarks, skipping those already there', () => {
+		const lib = more();
+		const moved = moveBookmarks(lib, ['a', 'b', 'c'], 'home', T3);
+		expect(ids(moved.bookmarks).sort()).toEqual(['a', 'b']);
+		expect(ids(bookmarksIn(applyChange(lib, moved), 'home')).sort()).toEqual(['a', 'b', 'c']);
+		expect(() => moveBookmarks(lib, ['a'], 'nowhere', T3)).toThrow(/no longer exists/);
+	});
+
+	it('moves several folders to the end of a new parent, and refuses a move inside one of them', () => {
+		const lib = more();
+		const moved = applyChange(lib, moveFolders(lib, ['clients', 'home'], null, T3));
+		expect(ids(childFolders(moved, null))).toEqual(['unsorted', 'work', 'home', 'clients']);
+		expect(() => moveFolders(lib, ['work', 'home'], 'clients', T3)).toThrow(/inside itself/);
 	});
 });

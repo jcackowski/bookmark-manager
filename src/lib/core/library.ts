@@ -142,13 +142,13 @@ export function folderPath(lib: Library, id: string): string {
 
 /**
  * Every live folder in tree order, with its path as a label, for choosing a folder from a list. `except` leaves out
- * a folder and everything inside it (the places a folder can't be moved into).
+ * folders and everything inside them (the places those folders can't be moved into).
  */
-export function folderOptions(lib: Library, except?: string): { id: string; label: string }[] {
+export function folderOptions(lib: Library, except: readonly string[] = []): { id: string; label: string }[] {
 	const out: { id: string; label: string }[] = [];
 	const visit = (parent: string | null) => {
 		for (const f of childFolders(lib, parent)) {
-			if (f.id === except) continue;
+			if (except.includes(f.id)) continue;
 			out.push({ id: f.id, label: folderPath(lib, f.id) });
 			visit(f.id);
 		}
@@ -502,4 +502,76 @@ export function savePage(
 	const title = ownTitle.trim() === page.title.trim() ? '' : ownTitle;
 	const added = addBookmark(applyChange(lib, unsorted), { url: page.url, pageTitle: page.title, title, folderId }, now, id);
 	return { change: { folders: unsorted.folders, bookmarks: added.bookmarks } };
+}
+
+/**
+ * Several edits of one kind as one change, so a batch is one write and one sync. Each step sees the library as the
+ * steps before it left it, and a record changed twice appears once, as it ended up.
+ */
+function each(lib: Library, ids: readonly string[], step: (l: Library, id: string) => Change): Change {
+	let current = lib;
+	const folders = new Map<string, FolderRecord>();
+	const bookmarks = new Map<string, BookmarkRecord>();
+	for (const id of ids) {
+		const c = step(current, id);
+		current = applyChange(current, c);
+		for (const f of c.folders) folders.set(f.id, f);
+		for (const b of c.bookmarks) bookmarks.set(b.id, b);
+	}
+	return { folders: [...folders.values()], bookmarks: [...bookmarks.values()] };
+}
+
+/**
+ * The folders among `ids` that aren't inside another of them, in tree order: what a batch acts on, since a folder's
+ * contents go along with it. Unsorted and folders that are gone or in Trash are left out.
+ */
+export function topmostFolders(lib: Library, ids: Iterable<string>): string[] {
+	const chosen = new Set(ids);
+	const inside = (f: FolderRecord) => {
+		for (let p = parentOf(lib, f); p !== null; p = parentOf(lib, lib.folders.get(p)!)) if (chosen.has(p)) return true;
+		return false;
+	};
+	return folderOptions(lib)
+		.map((o) => lib.folders.get(o.id)!)
+		.filter((f) => chosen.has(f.id) && f.id !== UNSORTED_ID && !inside(f))
+		.map((f) => f.id);
+}
+
+/** Moves folders to Trash, each with everything inside it. */
+export function trashFolders(lib: Library, ids: readonly string[], now: string): Change {
+	return each(lib, topmostFolders(lib, ids), (l, id) => trashFolder(l, id, now));
+}
+
+export function restoreFolders(lib: Library, ids: readonly string[], now: string): Change {
+	return each(lib, ids, (l, id) => restoreFolder(l, id, now));
+}
+
+/**
+ * Moves folders inside `parentId` (null for the top level), at its end in their tree order. Fails, changing nothing,
+ * if any would go inside itself.
+ */
+export function moveFolders(lib: Library, ids: readonly string[], parentId: string | null, now: string): Change {
+	return each(lib, topmostFolders(lib, ids), (l, id) => (parentOf(l, l.folders.get(id)!) === parentId ? NO_CHANGE : editFolder(l, id, { parentId }, now)));
+}
+
+/** The live bookmarks among `ids`, in the order given. */
+function liveBookmarkIds(lib: Library, ids: readonly string[]): string[] {
+	return ids.filter((id) => {
+		const b = lib.bookmarks.get(id);
+		return b && !b.deleted && !bookmarkInTrash(lib, b);
+	});
+}
+
+export function trashBookmarks(lib: Library, ids: readonly string[], now: string): Change {
+	return each(lib, liveBookmarkIds(lib, ids), (l, id) => trashBookmark(l, id, now));
+}
+
+export function restoreBookmarks(lib: Library, ids: readonly string[], now: string): Change {
+	return each(lib, ids, (l, id) => restoreBookmark(l, id, now));
+}
+
+/** Moves bookmarks into a folder. Each keeps its place in the order, so newest first stays true there too. */
+export function moveBookmarks(lib: Library, ids: readonly string[], folderId: string, now: string): Change {
+	if (!liveFolder(lib, folderId)) throw new Error('The folder to move them into no longer exists.');
+	return each(lib, liveBookmarkIds(lib, ids), (l, id) => (homeOf(l, l.bookmarks.get(id)!) === folderId ? NO_CHANGE : editBookmark(l, id, { folderId }, now)));
 }

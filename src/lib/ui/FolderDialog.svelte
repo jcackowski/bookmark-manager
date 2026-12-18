@@ -18,7 +18,7 @@
 	let name = $state(existing?.name ?? '');
 	let parent = $state(untrack(() => parentId ?? ''));
 	let error = $state('');
-	const options = $derived(folderOptions(lib.library, folderId));
+	const options = $derived(folderOptions(lib.library));
 
 	async function save(e: SubmitEvent, close: () => void) {
 		e.preventDefault();

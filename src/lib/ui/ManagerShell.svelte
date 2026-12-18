@@ -11,11 +11,29 @@
 	import '#lib/styles/global.css';
 	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { bookmarkInTrash, bookmarksIn, folderPath, liveFolder, restoreBookmark, restoreFolder, setSort, trashBookmark, trashFolder, type Change, type Library } from '#lib/core/library.ts';
+	import {
+		bookmarkInTrash,
+		bookmarksIn,
+		folderOptions,
+		folderPath,
+		liveFolder,
+		restoreBookmark,
+		restoreBookmarks,
+		restoreFolder,
+		restoreFolders,
+		setSort,
+		topmostFolders,
+		trashBookmark,
+		trashBookmarks,
+		trashFolder,
+		trashFolders,
+		type Change,
+		type Library
+	} from '#lib/core/library.ts';
 	import { search } from '#lib/core/search.ts';
 	import { shownTitle, UNSORTED_ID, type BookmarkRecord, type Sort } from '#lib/core/types.ts';
 	import { getPlatform } from '#lib/platform.ts';
-	import { bookmarkActions, folderActions, widthActions, type BookmarkHandlers, type FolderHandlers } from '#lib/ui/actions.ts';
+	import { batchActions, bookmarkActions, folderActions, widthActions, type BatchHandlers, type BookmarkHandlers, type FolderHandlers } from '#lib/ui/actions.ts';
 	import AddBookmarkDialog from '#lib/ui/AddBookmarkDialog.svelte';
 	import BookmarkList from '#lib/ui/BookmarkList.svelte';
 	import EditPanel from '#lib/ui/EditPanel.svelte';
@@ -27,6 +45,8 @@
 	import MoveDialog from '#lib/ui/MoveDialog.svelte';
 	import type { Anchor } from '#lib/ui/place.ts';
 	import QuickSave from '#lib/ui/QuickSave.svelte';
+	import SelectionBar from '#lib/ui/SelectionBar.svelte';
+	import { SelectionState, type SelectionKind } from '#lib/ui/selection.svelte.ts';
 	import ResizeHandle from '#lib/ui/ResizeHandle.svelte';
 	import { fitWidth, maxWidth, SIDEBAR_MIN, SidebarState } from '#lib/ui/sidebar.svelte.ts';
 	import SyncPanel from '#lib/ui/SyncPanel.svelte';
@@ -47,13 +67,14 @@
 	const menu = setMenu(new MenuState());
 	const toasts = setToast(new ToastState());
 	const sidebar = new SidebarState();
+	const selection = new SelectionState();
 
 	type Pane = 'list' | 'edit';
 	type DialogState =
 		| { kind: 'add' }
 		| { kind: 'new-folder'; parentId: string | null }
 		| { kind: 'rename-folder'; id: string }
-		| { kind: 'move'; what: 'folder' | 'bookmark'; id: string }
+		| { kind: 'move'; what: SelectionKind; ids: string[] }
 		| { kind: 'transfer' }
 		| null;
 
@@ -81,6 +102,11 @@
 	/** Which folder or bookmark has its menu open, from the trigger's place in the tree or list. */
 	const menuFolder = $derived(menu.current?.trigger.closest<HTMLElement>('[role="treeitem"]')?.dataset.id ?? null);
 	const menuBookmark = $derived(menu.current?.trigger.dataset.bookmark ?? null);
+	/** The chosen bookmarks still in the list, in its order, and the chosen folders that can still move. */
+	const chosenBookmarks = $derived(selection.kind === 'bookmark' ? bookmarks.filter((b) => selection.ids.has(b.id)).map((b) => b.id) : []);
+	const chosenFolders = $derived(selection.kind === 'folder' ? topmostFolders(lib.library, selection.ids) : []);
+	/** How many folders are ticked: what the bar shows, though a batch acts only on the topmost (the rest go along). */
+	const tickedFolders = $derived(selection.kind === 'folder' ? [...selection.ids].filter((id) => id !== UNSORTED_ID && liveFolder(lib.library, id)).length : 0);
 
 	const narrow = $derived(columns === 1);
 	/** The folders as a pane beside the list; narrow windows have the drawer instead. */
@@ -120,6 +146,7 @@
 	}
 
 	function chooseFolder(id: string) {
+		if (id !== chosenFolder && selection.kind === 'bookmark') selection.clear();
 		chosenFolder = id;
 		query = '';
 	}
@@ -193,7 +220,8 @@
 	const folderHandlers: FolderHandlers = {
 		newFolder: (parentId) => (dialog = { kind: 'new-folder', parentId }),
 		rename: (id) => (dialog = { kind: 'rename-folder', id }),
-		move: (id) => (dialog = { kind: 'move', what: 'folder', id }),
+		move: (id) => (dialog = { kind: 'move', what: 'folder', ids: [id] }),
+		select: (id) => selection.start('folder', id),
 		sort: (id: string, sort: Sort) => void attempt((l, now) => setSort(l, id, sort, now)),
 		trash: async (id) => {
 			const name = liveFolder(lib.library, id)?.name ?? '';
@@ -220,18 +248,57 @@
 				() => toasts.show("The link couldn't be copied. Open the bookmark to copy its address.")
 			),
 		edit,
-		move: (id) => (dialog = { kind: 'move', what: 'bookmark', id }),
+		move: (id) => (dialog = { kind: 'move', what: 'bookmark', ids: [id] }),
+		select: (id) => selection.start('bookmark', id),
 		trash: trashBookmarkAndTell
 	};
 
+	/** The batch actions for the chosen folders or bookmarks, from the selection bar or a chosen item's menu. */
+	function batch(kind: SelectionKind): BatchHandlers {
+		const ids = () => (kind === 'folder' ? chosenFolders : chosenBookmarks);
+		const noun = (n: number) => `${n} ${kind === 'folder' ? (n === 1 ? 'folder' : 'folders') : n === 1 ? 'bookmark' : 'bookmarks'}`;
+		return {
+			move: () => (dialog = { kind: 'move', what: kind, ids: ids() }),
+			clear: () => selection.clear(),
+			trash: async () => {
+				const chosen = ids();
+				const index = kind === 'bookmark' ? bookmarks.findIndex((b) => b.id === chosen[0]) : 0;
+				const trash = kind === 'folder' ? trashFolders : trashBookmarks;
+				const restore = kind === 'folder' ? restoreFolders : restoreBookmarks;
+				if (!chosen.length || !(await attempt((l, now) => trash(l, chosen, now)))) return;
+				selection.clear();
+				toasts.show(`Moved ${noun(chosen.length)} to Trash.`, { label: 'Undo', run: () => void attempt((l, now) => restore(l, chosen, now)) });
+				refocus(kind === 'folder' ? 'tree' : 'list', Math.max(index, 0));
+			}
+		};
+	}
+	const folderBatch = batch('folder');
+	const bookmarkBatch = batch('bookmark');
+
 	function folderMenu(id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) {
 		const f = liveFolder(lib.library, id);
-		if (f) menu.open({ label: `Actions for ${f.name}`, items: folderActions(f, folderHandlers), at, trigger, keyboard });
+		if (!f) return;
+		if (selection.has('folder', id) && tickedFolders > 1) {
+			menu.open({ label: `Actions for ${tickedFolders} folders`, items: batchActions(tickedFolders, 'folder', folderBatch), at, trigger, keyboard });
+		} else menu.open({ label: `Actions for ${f.name}`, items: folderActions(f, folderHandlers), at, trigger, keyboard });
 	}
 
 	function bookmarkMenu(id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) {
 		const b = lib.library.bookmarks.get(id);
-		if (b) menu.open({ label: `Actions for ${shownTitle(b)}`, items: bookmarkActions(b, bookmarkHandlers), at, trigger, keyboard });
+		if (!b) return;
+		if (selection.has('bookmark', id) && chosenBookmarks.length > 1) {
+			menu.open({ label: `Actions for ${chosenBookmarks.length} bookmarks`, items: batchActions(chosenBookmarks.length, 'bookmark', bookmarkBatch), at, trigger, keyboard });
+		} else menu.open({ label: `Actions for ${shownTitle(b)}`, items: bookmarkActions(b, bookmarkHandlers), at, trigger, keyboard });
+	}
+
+	/** After a move from the dialog: open the folders around where things went, and say where. */
+	function moved(what: SelectionKind, ids: string[], into: string | null) {
+		if (what === 'folder') ids.forEach(reveal);
+		else if (into) reveal(into);
+		if (selection.kind === what) selection.clear();
+		if (ids.length > 1) {
+			toasts.show(`Moved ${ids.length} ${what === 'folder' ? 'folders' : 'bookmarks'} to ${into ? folderPath(lib.library, into) : 'the top level'}.`);
+		}
 	}
 </script>
 
@@ -262,7 +329,10 @@
 				bind:value={query}
 				placeholder="Search all bookmarks  ( / )"
 				autocomplete="off"
-				oninput={() => columns === 1 && pane !== 'list' && (pane = 'list')}
+				oninput={() => {
+					if (selection.kind === 'bookmark') selection.clear();
+					if (columns === 1 && pane !== 'list') pane = 'list';
+				}}
 				onkeydown={(e) => e.key === 'Escape' && (query = '')}
 				disabled={lib.phase !== 'ready'}
 			/>
@@ -323,8 +393,20 @@
 							{bookmarks.length}
 							{bookmarks.length === 1 ? 'bookmark' : 'bookmarks'}{searching ? ` match "${query.trim()}"` : ''}
 						</p>
+						{#if selection.active('bookmark')}
+							<div class="selection">
+								<SelectionBar
+									kind="bookmark"
+									count={chosenBookmarks.length}
+									onmove={bookmarkBatch.move}
+									ontrash={bookmarkBatch.trash}
+									onall={() => selection.set('bookmark', bookmarks.map((b) => b.id))}
+									ondone={() => selection.clear()}
+								/>
+							</div>
+						{/if}
 					</div>
-					<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={searching} menuFor={menuBookmark} onedit={edit} onmenu={bookmarkMenu}>
+					<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={searching} menuFor={menuBookmark} {selection} onedit={edit} onmenu={bookmarkMenu}>
 						{#snippet empty()}
 							{#if searching}
 								No bookmarks match "{query.trim()}". Search looks at titles, addresses and descriptions in every folder.
@@ -357,10 +439,23 @@
 			{/if}
 		</div>
 	</div>
+	{#if selection.active('folder')}
+		<div class="selection tree-selection">
+			<SelectionBar
+				kind="folder"
+				count={tickedFolders}
+				onmove={folderBatch.move}
+				ontrash={folderBatch.trash}
+				onall={() => selection.set('folder', folderOptions(lib.library).map((o) => o.id).filter((id) => id !== UNSORTED_ID))}
+				ondone={() => selection.clear()}
+			/>
+		</div>
+	{/if}
 	<FolderTree
 		library={lib.library}
 		selected={folderId}
 		{expanded}
+		{selection}
 		menuFor={menuFolder}
 		onselect={chooseFolder}
 		onactivate={() => {
@@ -393,7 +488,7 @@
 		tabindex="-1"
 		inert={!drawerShown}
 		onkeydown={(e) => {
-			if (e.key !== 'Escape' || menu.current) return;
+			if (e.key !== 'Escape' || e.defaultPrevented || menu.current) return;
 			e.preventDefault();
 			closeDrawer('button');
 		}}
@@ -435,11 +530,8 @@
 	{@const moving = dialog}
 	<MoveDialog
 		kind={moving.what}
-		id={moving.id}
-		ondone={(into) => {
-			if (moving.what === 'folder') reveal(moving.id);
-			else if (into) reveal(into);
-		}}
+		ids={moving.ids}
+		ondone={(into) => moved(moving.what, moving.ids, into)}
 		onclose={() => (dialog = null)}
 	/>
 {/if}
@@ -597,6 +689,14 @@
 		margin: 0;
 		color: var(--text-2);
 		font-size: var(--step--1);
+	}
+	.selection {
+		flex-basis: 100%;
+	}
+	.tree-selection {
+		margin: 0 0 var(--space-1);
+		padding: 0 0 var(--space-1) var(--space-2);
+		border-bottom: 1px solid var(--line);
 	}
 	.edit-pane {
 		background: var(--surface);

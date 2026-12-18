@@ -4,8 +4,10 @@ import ExternalLink from '@lucide/svelte/icons/external-link';
 import FolderInput from '@lucide/svelte/icons/folder-input';
 import FolderPlus from '@lucide/svelte/icons/folder-plus';
 import Pencil from '@lucide/svelte/icons/pencil';
+import SquareCheck from '@lucide/svelte/icons/square-check';
 import SquarePen from '@lucide/svelte/icons/square-pen';
 import Trash2 from '@lucide/svelte/icons/trash-2';
+import X from '@lucide/svelte/icons/x';
 import { SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type Sort } from '#lib/core/types.ts';
 import type { MenuEntry } from '#lib/ui/menu.svelte.ts';
 import { fitWidth, maxWidth, SIDEBAR_DEFAULT, SIDEBAR_MIN } from '#lib/ui/sidebar.svelte.ts';
@@ -28,6 +30,7 @@ export interface FolderHandlers {
 	rename(id: string): void;
 	move(id: string): void;
 	sort(id: string, sort: Sort): void;
+	select(id: string): void;
 	trash(id: string): void;
 }
 
@@ -40,7 +43,12 @@ export function folderActions(f: FolderRecord, h: FolderHandlers): MenuEntry[] {
 	];
 	// Unsorted stays put: new bookmarks go there.
 	if (f.id !== UNSORTED_ID) {
-		entries.push({ label: 'Move to…', icon: FolderInput, run: () => h.move(f.id) }, 'separator', { label: 'Move to Trash', icon: Trash2, danger: true, run: () => h.trash(f.id) });
+		entries.push(
+			{ label: 'Move to…', icon: FolderInput, run: () => h.move(f.id) },
+			{ label: 'Select', icon: SquareCheck, run: () => h.select(f.id) },
+			'separator',
+			{ label: 'Move to Trash', icon: Trash2, danger: true, run: () => h.trash(f.id) }
+		);
 	}
 	return entries;
 }
@@ -50,6 +58,7 @@ export interface BookmarkHandlers {
 	copyLink(b: BookmarkRecord): void;
 	edit(id: string): void;
 	move(id: string): void;
+	select(id: string): void;
 	trash(id: string): void;
 }
 
@@ -59,6 +68,7 @@ export function bookmarkActions(b: BookmarkRecord, h: BookmarkHandlers): MenuEnt
 		{ label: 'Copy link', icon: Copy, run: () => h.copyLink(b) },
 		{ label: 'Edit', icon: SquarePen, run: () => h.edit(b.id) },
 		{ label: 'Move to…', icon: FolderInput, run: () => h.move(b.id) },
+		{ label: 'Select', icon: SquareCheck, run: () => h.select(b.id) },
 		'separator',
 		{ label: 'Move to Trash', icon: Trash2, danger: true, run: () => h.trash(b.id) }
 	];
@@ -72,4 +82,21 @@ export function widthActions(current: number, windowWidth: number, set: (width: 
 		['Wide', maxWidth(windowWidth)]
 	];
 	return choices.map(([label, w]) => ({ label, checked: current === fitWidth(w, windowWidth), run: () => set(w) }));
+}
+
+export interface BatchHandlers {
+	move(): void;
+	clear(): void;
+	trash(): void;
+}
+
+/** The menu for a chosen folder or bookmark when several are chosen: it acts on all of them. */
+export function batchActions(count: number, kind: 'folder' | 'bookmark', h: BatchHandlers): MenuEntry[] {
+	const noun = `${count} ${kind === 'folder' ? 'folders' : 'bookmarks'}`;
+	return [
+		{ label: `Move ${noun} to…`, icon: FolderInput, run: h.move },
+		{ label: 'Clear selection', icon: X, run: h.clear },
+		'separator',
+		{ label: `Move ${noun} to Trash`, icon: Trash2, danger: true, run: h.trash }
+	];
 }
