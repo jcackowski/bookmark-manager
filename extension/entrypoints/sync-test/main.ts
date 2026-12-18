@@ -21,10 +21,15 @@ say(t ? `Signed in: refresh token stored, access token ${Date.now() < t.expires 
 function step(id: string, run: () => Promise<string>) {
 	document.getElementById(id)!.addEventListener('click', async () => {
 		if (!client) return say('No Google client in this build.');
+		// One step at a time: the browser allows only one sign-in window per extension.
+		const buttons = [...document.querySelectorAll('button')];
+		for (const b of buttons) b.disabled = true;
 		try {
 			say(await run());
 		} catch (e) {
 			say(`FAILED: ${(e as Error).message}`);
+		} finally {
+			for (const b of buttons) b.disabled = false;
 		}
 	});
 }
