@@ -109,7 +109,7 @@
 		border-top: 1px solid var(--line);
 	}
 	.sub {
-		font-size: 1rem;
+		font-size: var(--step-0);
 		margin: 0 0 var(--space-1);
 	}
 	.hint {

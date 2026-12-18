@@ -67,7 +67,7 @@
 	}
 	.title {
 		font-family: var(--font-read);
-		font-size: 1.0625rem;
+		font-size: var(--step-1);
 		font-weight: 500;
 		line-height: 1.35;
 		color: var(--text);
@@ -82,9 +82,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0 var(--space-3);
-		margin: var(--space-1) 0 0;
+		margin: 0;
 		color: var(--text-2);
-		font-size: 0.875rem;
+		font-size: var(--step--1);
 	}
 	/* One line; the full address is in the edit panel and the link itself. */
 	.url {
@@ -95,7 +95,7 @@
 	}
 	.description {
 		margin: var(--space-1) 0 0;
-		font-size: 0.9375rem;
+		font-size: var(--step-0);
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
@@ -104,9 +104,6 @@
 	}
 	.edit {
 		flex: none;
-		min-height: 2.5rem;
-		min-width: 2.75rem;
-		padding: 0 var(--space-3);
 	}
 	.empty {
 		padding: var(--space-6) var(--space-4);

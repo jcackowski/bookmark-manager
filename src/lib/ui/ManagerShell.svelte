@@ -1,6 +1,8 @@
 <script lang="ts">
 	import '@fontsource-variable/atkinson-hyperlegible-next';
 	import '@fontsource-variable/literata';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Search from '@lucide/svelte/icons/search';
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/global.css';
 	import { onMount, tick } from 'svelte';
@@ -129,6 +131,7 @@
 		<h1 class="app-name">Bookmarks</h1>
 		<div class="search" role="search">
 			<label for="search" class="visually-hidden">Search bookmarks</label>
+			<Search class="search-icon" />
 			<input
 				id="search"
 				type="search"
@@ -147,7 +150,7 @@
 			{/if}
 			<!-- Beside a page (the side panel), This page saves it; adding by address is in the manager. -->
 			{#if !platform.beside}
-				<button type="button" class="primary" onclick={() => (dialog = { kind: 'add' })} disabled={lib.phase !== 'ready'}>Add bookmark</button>
+				<button type="button" class="primary" onclick={() => (dialog = { kind: 'add' })} disabled={lib.phase !== 'ready'}><Plus />Add bookmark</button>
 			{/if}
 		</div>
 	</header>
@@ -295,19 +298,31 @@
 		justify-content: start;
 		align-items: center;
 		gap: var(--space-2) var(--space-4);
-		padding: var(--space-3) var(--space-4);
+		padding: var(--space-2) var(--space-4);
 		border-bottom: 1px solid var(--line);
 		background: var(--surface);
 	}
 	.app-name {
 		grid-area: name;
 		font-family: var(--font-read);
-		font-size: 1.25rem;
+		font-size: var(--step-2);
 		font-weight: 600;
 		margin: 0;
 	}
 	.search {
 		grid-area: search;
+		position: relative;
+	}
+	.search :global(.search-icon) {
+		position: absolute;
+		left: var(--space-3);
+		top: 50%;
+		translate: 0 -50%;
+		color: var(--text-2);
+		pointer-events: none;
+	}
+	.search input {
+		padding-left: calc(var(--space-3) + var(--icon) + var(--space-2));
 	}
 	.bar-actions {
 		grid-area: add;
@@ -344,7 +359,7 @@
 		padding: var(--space-3) var(--space-2);
 	}
 	.pane-heading {
-		font-size: 0.875rem;
+		font-size: var(--step--1);
 		font-weight: 600;
 		color: var(--text-2);
 		margin: 0 var(--space-2) var(--space-2);
@@ -368,12 +383,12 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: var(--space-1) var(--space-3);
-		padding: var(--space-4) var(--space-4) var(--space-3);
+		padding: var(--space-3) var(--space-4);
 		border-bottom: 1px solid var(--line);
 	}
 	.list-heading {
 		font-family: var(--font-read);
-		font-size: 1.5rem;
+		font-size: var(--step-2);
 		font-weight: 600;
 		line-height: 1.2;
 		margin: 0;
@@ -382,7 +397,7 @@
 	.count {
 		margin: 0;
 		color: var(--text-2);
-		font-size: 0.875rem;
+		font-size: var(--step--1);
 	}
 	.back {
 		flex-basis: 100%;

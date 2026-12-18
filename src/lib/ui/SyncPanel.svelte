@@ -57,7 +57,7 @@
 		border-top: 1px solid var(--line);
 	}
 	.pane-heading {
-		font-size: 0.875rem;
+		font-size: var(--step--1);
 		font-weight: 600;
 		color: var(--text-2);
 		margin: 0 0 var(--space-2);

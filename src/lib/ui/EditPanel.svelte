@@ -91,12 +91,12 @@
 	}
 	.heading {
 		font-family: var(--font-read);
-		font-size: 1.25rem;
+		font-size: var(--step-2);
 		font-weight: 600;
 		margin: 0 0 var(--space-4);
 	}
 	.status {
-		min-height: 1.5rem;
+		min-height: 1lh;
 		margin: 0 0 var(--space-2);
 		color: var(--ok);
 	}

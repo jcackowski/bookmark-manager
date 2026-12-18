@@ -23,9 +23,43 @@
 	/* Bookmark titles and the folder heading. */
 	--font-read: 'Literata Variable', Georgia, serif;
 	--radius: 6px;
+	/* Menus and other floating panels. */
+	--radius-float: 8px;
+	--shadow-float: 0 10px 30px rgb(0 0 0 / 0.15), 0 0 0 1px rgb(0 0 0 / 0.04);
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;
 	--space-3: 0.75rem;
 	--space-4: 1rem;
 	--space-6: 1.5rem;
+
+	/* Motion: things appearing, and drawers sliding in. */
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+	/*
+	 * Type and size follow the pointer. Touch (and anything that isn't a mouse) gets 44px targets and 16px text;
+	 * a mouse gets the compact set below. WCAG 2.2 AA's target minimum is 24px, so both pass.
+	 */
+	/* Meta lines, counts, section labels. */
+	--step--1: 0.875rem;
+	/* Body text, buttons, inputs, folder names. */
+	--step-0: 1rem;
+	/* Bookmark titles. */
+	--step-1: 1.0625rem;
+	/* The folder heading over the list, dialog and panel headings. */
+	--step-2: 1.25rem;
+	/* Tree rows, buttons and inputs. */
+	--target: 2.75rem;
+	--icon: 1.25rem;
+}
+
+@media (pointer: fine) {
+	:root {
+		--step--1: 0.8125rem;
+		--step-0: 0.875rem;
+		--step-1: 0.9375rem;
+		--step-2: 1.125rem;
+		--target: 2rem;
+		--icon: 1.125rem;
+	}
 }

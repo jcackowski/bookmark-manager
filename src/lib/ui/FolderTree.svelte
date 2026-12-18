@@ -1,7 +1,10 @@
 <script lang="ts">
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import FolderIcon from '@lucide/svelte/icons/folder';
+	import Inbox from '@lucide/svelte/icons/inbox';
 	import type { SvelteSet } from 'svelte/reactivity';
 	import { bookmarksIn, childFolders, type Library } from '#lib/core/library.ts';
-	import type { FolderRecord } from '#lib/core/types.ts';
+	import { UNSORTED_ID, type FolderRecord } from '#lib/core/types.ts';
 
 	/**
 	 * The folders as a tree (the WAI-ARIA tree pattern): one tab stop, arrow keys to move, Right and Left to open and
@@ -116,12 +119,11 @@
 		>
 			{#if row.hasChildren}
 				<!-- Clicking the arrow opens or closes the folder; keyboard users use Right and Left. -->
-				<span class="twisty" aria-hidden="true" onclick={(e) => toggle(e, row.folder.id)}>
-					<svg viewBox="0 0 16 16" width="16" height="16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" /></svg>
-				</span>
+				<span class="twisty" aria-hidden="true" onclick={(e) => toggle(e, row.folder.id)}><ChevronRight /></span>
 			{:else}
 				<span class="twisty" aria-hidden="true"></span>
 			{/if}
+			{#if row.folder.id === UNSORTED_ID}<Inbox class="icon" />{:else}<FolderIcon class="icon" />{/if}
 			<span class="name">{row.folder.name}</span>
 			<span class="count"><span class="visually-hidden">, </span>{row.count}<span class="visually-hidden"> {row.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>
 		</li>
@@ -137,9 +139,9 @@
 	li {
 		display: flex;
 		align-items: center;
-		gap: var(--space-1);
-		min-height: 2.75rem;
-		padding: 0 var(--space-3) 0 calc(var(--space-2) + var(--depth) * 1.25rem);
+		gap: var(--space-2);
+		min-height: var(--target);
+		padding: 0 var(--space-3) 0 calc(var(--space-1) + var(--depth) * var(--icon));
 		border-radius: var(--radius);
 		cursor: pointer;
 		outline-offset: -2px;
@@ -155,16 +157,25 @@
 	.twisty {
 		display: inline-grid;
 		place-items: center;
-		width: 1.5rem;
-		height: 2.75rem;
+		width: var(--icon);
+		height: var(--target);
+		margin-right: calc(-1 * var(--space-1));
 		flex: none;
 		color: var(--text-2);
 	}
-	.twisty svg {
-		transition: transform 120ms ease-out;
+	.twisty :global(svg) {
+		width: 1rem;
+		height: 1rem;
+		transition: transform 120ms var(--ease-out);
 	}
-	li[aria-expanded='true'] > .twisty svg {
+	li[aria-expanded='true'] > .twisty :global(svg) {
 		transform: rotate(90deg);
+	}
+	li :global(.icon) {
+		color: var(--text-2);
+	}
+	li[aria-selected='true'] :global(.icon) {
+		color: var(--text);
 	}
 	.name {
 		flex: 1;
@@ -173,7 +184,7 @@
 	}
 	.count {
 		color: var(--text-2);
-		font-size: 0.875rem;
+		font-size: var(--step--1);
 		font-variant-numeric: tabular-nums;
 	}
 </style>
