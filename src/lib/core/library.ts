@@ -411,6 +411,16 @@ export function emptyTrash(lib: Library, now: string): Change {
 	return purge(lib, trashContents(lib), now);
 }
 
+/**
+ * Deletes these Trash entries (folders or bookmarks as Trash shows them) for good, with everything inside the folders
+ * among them. Ids that aren't Trash entries are skipped. The change's size says what goes, for the confirmation.
+ */
+export function deleteFromTrash(lib: Library, ids: readonly string[], now: string): Change {
+	const chosen = new Set(ids);
+	const { folders, bookmarks } = trashContents(lib);
+	return purge(lib, { folders: folders.filter((f) => chosen.has(f.id)), bookmarks: bookmarks.filter((b) => chosen.has(b.id)) }, now);
+}
+
 /** Deletes for good whatever has been in Trash for TRASH_DAYS or more. Any device does this when it opens the library. */
 export function expireTrash(lib: Library, now: string): Change {
 	const { folders, bookmarks } = trashContents(lib);

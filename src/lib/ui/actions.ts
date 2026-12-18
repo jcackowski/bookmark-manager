@@ -6,6 +6,7 @@ import ExternalLink from '@lucide/svelte/icons/external-link';
 import FolderInput from '@lucide/svelte/icons/folder-input';
 import FolderPlus from '@lucide/svelte/icons/folder-plus';
 import Pencil from '@lucide/svelte/icons/pencil';
+import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 import SquareCheck from '@lucide/svelte/icons/square-check';
 import SquarePen from '@lucide/svelte/icons/square-pen';
 import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -128,4 +129,14 @@ export function batchActions(count: number, kind: 'folder' | 'bookmark', h: Batc
 		'separator',
 		{ label: `Move ${noun} to Trash`, icon: Trash2, danger: true, run: h.trash }
 	];
+}
+
+export interface TrashHandlers {
+	restore(): void;
+	remove(): void;
+}
+
+/** The menu for something in Trash. Deleting for good asks first. */
+export function trashActions(h: TrashHandlers): MenuEntry[] {
+	return [{ label: 'Restore', icon: RotateCcw, run: h.restore }, 'separator', { label: 'Delete for good…', icon: Trash2, danger: true, run: h.remove }];
 }

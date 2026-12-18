@@ -13,6 +13,7 @@ import {
 	bookmarkInTrash,
 	bookmarksIn,
 	childFolders,
+	deleteFromTrash,
 	emptyTrash,
 	expireTrash,
 	folderInTrash,
@@ -345,6 +346,27 @@ describe('trash', () => {
 		let lib = base();
 		lib = applyChange(lib, trashFolder(lib, 'clients', T2));
 		expect(ids(deleteFolder(lib, 'work', T3).folders).sort()).toEqual(['clients', 'work']);
+	});
+});
+
+describe('deleting from Trash', () => {
+	it('deletes chosen entries for good, with what is inside a folder', () => {
+		let lib = base();
+		lib = applyChange(lib, trashFolder(lib, 'work', T2));
+		lib = applyChange(lib, addBookmark(lib, { url: 'https://c.test/', folderId: 'home' }, T2, 'c'));
+		lib = applyChange(lib, trashBookmark(lib, 'c', T2));
+		const gone = deleteFromTrash(lib, ['work'], T3);
+		expect(ids(gone.folders).sort()).toEqual(['clients', 'work']);
+		expect(ids(gone.bookmarks).sort()).toEqual(['a', 'b']);
+		expect(gone.folders.every((f) => f.deleted === T3)).toBe(true);
+		lib = applyChange(lib, gone);
+		expect(ids(trashContents(lib).bookmarks)).toEqual(['c']);
+	});
+
+	it('skips what is not in Trash, or only inside a trashed folder', () => {
+		let lib = base();
+		lib = applyChange(lib, trashFolder(lib, 'work', T2));
+		expect(deleteFromTrash(lib, ['home', 'clients', 'a'], T3)).toEqual({ folders: [], bookmarks: [] });
 	});
 });
 

@@ -9,6 +9,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import Search from '@lucide/svelte/icons/search';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/global.css';
 	import { onMount, tick } from 'svelte';
@@ -17,7 +18,10 @@
 		bookmarkInTrash,
 		bookmarksIn,
 		childFolders,
+		deleteFromTrash,
 		descendants,
+		emptyTrash,
+		homeOf,
 		folderOptions,
 		folderPath,
 		liveFolder,
@@ -32,6 +36,7 @@
 		setSort,
 		topmostFolders,
 		trashBookmark,
+		trashContents,
 		trashBookmarks,
 		trashFolder,
 		trashFolders,
@@ -47,6 +52,7 @@
 		folderActions,
 		SORT_LABELS,
 		sortItems,
+		trashActions,
 		widthActions,
 		type BatchHandlers,
 		type BookmarkHandlers,
@@ -55,6 +61,7 @@
 	} from '#lib/ui/actions.ts';
 	import AddBookmarkDialog from '#lib/ui/AddBookmarkDialog.svelte';
 	import BookmarkList from '#lib/ui/BookmarkList.svelte';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import { DragState, dropZone, type DragPayload, type DropTarget } from '#lib/ui/drag.svelte.ts';
 	import DragLayer from '#lib/ui/DragLayer.svelte';
 	import EditPanel from '#lib/ui/EditPanel.svelte';
@@ -73,6 +80,7 @@
 	import SyncPanel from '#lib/ui/SyncPanel.svelte';
 	import { SyncState, setSync } from '#lib/ui/sync.svelte.ts';
 	import Toast from '#lib/ui/Toast.svelte';
+	import TrashList from '#lib/ui/TrashList.svelte';
 	import { setToast, ToastState } from '#lib/ui/toast.svelte.ts';
 	import TransferDialog from '#lib/ui/TransferDialog.svelte';
 
@@ -97,10 +105,13 @@
 		| { kind: 'rename-folder'; id: string }
 		| { kind: 'move'; what: SelectionKind; ids: string[] }
 		| { kind: 'transfer' }
+		| { kind: 'delete'; title: string; message: string; label: string; change: (l: Library, now: string) => Change; index: number }
 		| null;
 
 	let width = $state(0);
 	let chosenFolder = $state(UNSORTED_ID);
+	/** Whether the list pane shows Trash rather than the chosen folder. */
+	let view = $state<'folder' | 'trash'>('folder');
 	let editing = $state<string | null>(null);
 	let query = $state('');
 	let pane = $state<Pane>('list');
@@ -116,6 +127,11 @@
 	/** The chosen folder, or Unsorted once it is deleted (here or in another page). */
 	const folderId = $derived(liveFolder(lib.library, chosenFolder) ? chosenFolder : UNSORTED_ID);
 	const searching = $derived(query.trim() !== '');
+	const inTrash = $derived(view === 'trash' && !searching);
+	const trashCount = $derived.by(() => {
+		const t = trashContents(lib.library);
+		return t.folders.length + t.bookmarks.length;
+	});
 	const bookmarks = $derived(searching ? search(lib.library, query) : bookmarksIn(lib.library, folderId));
 	/** The open folder's sort, and whether its list is in manual order (so bookmarks can be reordered in it). */
 	const sort = $derived<Sort>(liveFolder(lib.library, folderId)?.sort ?? 'date-desc');
@@ -128,6 +144,7 @@
 	/** Which folder or bookmark has its menu open, from the trigger's place in the tree or list. */
 	const menuFolder = $derived(menu.current?.trigger.closest<HTMLElement>('[role="treeitem"]')?.dataset.id ?? null);
 	const menuBookmark = $derived(menu.current?.trigger.dataset.bookmark ?? null);
+	const menuTrash = $derived(menu.current?.trigger.dataset.trash ?? null);
 	/** The chosen bookmarks still in the list, in its order, and the chosen folders that can still move. */
 	const chosenBookmarks = $derived(selection.kind === 'bookmark' ? bookmarks.filter((b) => selection.ids.has(b.id)).map((b) => b.id) : []);
 	const chosenFolders = $derived(selection.kind === 'folder' ? topmostFolders(lib.library, selection.ids) : []);
@@ -172,9 +189,20 @@
 	}
 
 	function chooseFolder(id: string) {
-		if (id !== chosenFolder && selection.kind === 'bookmark') selection.clear();
+		if ((id !== chosenFolder || view !== 'folder') && selection.kind === 'bookmark') selection.clear();
 		chosenFolder = id;
+		view = 'folder';
 		query = '';
+	}
+
+	function showTrash() {
+		if (selection.kind === 'bookmark') selection.clear();
+		view = 'trash';
+		query = '';
+		if (narrow) {
+			pane = 'list';
+			closeDrawer('list');
+		}
 	}
 
 	async function edit(id: string) {
@@ -433,6 +461,43 @@
 
 	const drag = new DragState({ resolve: resolveDrop, drop: (p, t) => void dropped(p, t) });
 
+	/** "2 folders and 14 bookmarks": what a deletion takes, for its confirmation. */
+	function whatGoes(c: Change): string {
+		const part = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : '');
+		return [part(c.folders.length, 'folder', 'folders'), part(c.bookmarks.length, 'bookmark', 'bookmarks')].filter(Boolean).join(' and ') || 'Nothing';
+	}
+
+	/** Asks before deleting for good, saying what goes. `index` is the Trash row to focus afterwards. */
+	function confirmDelete(title: string, label: string, change: (l: Library, now: string) => Change, index = 0) {
+		const goes = whatGoes(change(lib.library, new Date().toISOString()));
+		dialog = { kind: 'delete', title, label, change, index, message: `${goes} will be deleted for good, on every device. This can't be undone.` };
+	}
+
+	function trashMenu(kind: SelectionKind, id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) {
+		const name = kind === 'folder' ? (lib.library.folders.get(id)?.name ?? '') : shownTitle(lib.library.bookmarks.get(id)!);
+		const index = [...document.querySelectorAll('[data-trash]')].findIndex((el) => (el as HTMLElement).dataset.trash === id);
+		const items = trashActions({
+			restore: async () => {
+				if (!(await attempt((l, now) => (kind === 'folder' ? restoreFolder(l, id, now) : restoreBookmark(l, id, now))))) return;
+				const l = lib.library;
+				const where = kind === 'folder' ? parentFolder(l, id) : homeOf(l, l.bookmarks.get(id)!);
+				if (kind === 'folder') reveal(id);
+				toasts.show(`Restored "${name}" to ${where ? folderPath(l, where) : 'the top level'}.`);
+				refocusTrash(index);
+			},
+			remove: () => confirmDelete(`Delete "${name}" for good?`, 'Delete for good', (l, now) => deleteFromTrash(l, [id], now), index)
+		});
+		menu.open({ label: `Actions for ${name}`, items, at, trigger, keyboard });
+	}
+
+	/** After something leaves Trash, focus the row that took its place, or the heading when Trash is empty. */
+	async function refocusTrash(index: number) {
+		await tick();
+		if (document.activeElement && document.activeElement !== document.body) return;
+		const buttons = [...document.querySelectorAll<HTMLElement>('[data-trash]')];
+		(buttons[Math.min(index, buttons.length - 1)] ?? document.getElementById('list-heading'))?.focus();
+	}
+
 	/** After a move from the dialog: open the folders around where things went, and say where. */
 	function moved(what: SelectionKind, ids: string[], into: string | null) {
 		if (what === 'folder') ids.forEach(reveal);
@@ -527,7 +592,18 @@
 				</div>
 			{/if}
 
-			{#if showList}
+			{#if showList && inTrash}
+				<section class="pane list-pane" aria-labelledby="list-heading">
+					<div class="list-head">
+						<h2 id="list-heading" class="list-heading" tabindex="-1">Trash</h2>
+						<p class="count" role="status">{trashCount} {trashCount === 1 ? 'item' : 'items'}</p>
+						{#if trashCount}
+							<button type="button" class="danger empty-trash" onclick={() => confirmDelete('Empty Trash?', 'Empty Trash', emptyTrash)}>Empty Trash</button>
+						{/if}
+					</div>
+					<TrashList library={lib.library} menuFor={menuTrash} onmenu={trashMenu} />
+				</section>
+			{:else if showList}
 				<section class="pane list-pane" aria-labelledby="list-heading">
 					<div class="list-head">
 						<h2 id="list-heading" class="list-heading" tabindex="-1">{searching ? 'Search results' : folderPath(lib.library, folderId)}</h2>
@@ -605,7 +681,7 @@
 	{/if}
 	<FolderTree
 		library={lib.library}
-		selected={folderId}
+		selected={inTrash ? '' : folderId}
 		{expanded}
 		{selection}
 		{drag}
@@ -619,6 +695,9 @@
 		}}
 		onmenu={folderMenu}
 	/>
+	<button type="button" class={['trash-entry', inTrash && 'current']} aria-current={inTrash ? 'page' : undefined} onclick={showTrash}>
+		<Trash2 class="icon" /><span class="trash-name">Trash</span><span class="trash-count"><span class="visually-hidden">, </span>{trashCount}<span class="visually-hidden"> {trashCount === 1 ? 'item' : 'items'}</span></span>
+	</button>
 	{#if !platform.beside}
 		<div class="library-actions">
 			<button type="button" onclick={() => (dialog = { kind: 'transfer' })}>Import and export</button>
@@ -679,6 +758,25 @@
 			expanded.add(id);
 		}}
 		onclose={() => (dialog = null)}
+	/>
+{:else if dialog?.kind === 'delete'}
+	{@const del = dialog}
+	<ConfirmDialog
+		title={del.title}
+		message={del.message}
+		confirmLabel={del.label}
+		danger
+		onconfirm={async () => {
+			await lib.apply(del.change);
+			toasts.show('Deleted for good.');
+		}}
+		onclose={() => {
+			// Read before clearing: `del` follows `dialog`. After a delete the row that opened this is gone, so focus what
+			// took its place.
+			const index = del.index;
+			dialog = null;
+			refocusTrash(index);
+		}}
 	/>
 {:else if dialog?.kind === 'move'}
 	{@const moving = dialog}
@@ -848,6 +946,45 @@
 	}
 	.selection {
 		flex-basis: 100%;
+	}
+	.empty-trash {
+		margin-left: auto;
+	}
+	.trash-entry {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		width: 100%;
+		min-height: var(--target);
+		margin-top: var(--space-1);
+		/* The folder tree's indent for a top-level folder (its arrow's width), so the icons line up. */
+		padding: 0 var(--space-3) 0 calc(var(--icon) + var(--space-2));
+		border: none;
+		border-radius: var(--radius);
+		background: transparent;
+		color: var(--text);
+		font: inherit;
+		text-align: start;
+	}
+	.trash-entry :global(.icon) {
+		color: var(--text-2);
+	}
+	@media (hover: hover) {
+		.trash-entry:hover {
+			background: var(--surface-2);
+		}
+	}
+	.trash-entry.current {
+		background: var(--surface-2);
+		box-shadow: inset 3px 0 0 var(--accent);
+	}
+	.trash-name {
+		flex: 1;
+	}
+	.trash-count {
+		color: var(--text-2);
+		font-size: var(--step--1);
+		font-variant-numeric: tabular-nums;
 	}
 	.sort-button {
 		display: inline-flex;
