@@ -13,7 +13,7 @@ describe('pkce', () => {
 });
 
 describe('authUrl', () => {
-	it('asks for a code, offline access and only drive.file', () => {
+	it('asks for a code, offline access and only drive.file, always offering a choice of account', () => {
 		const q = new URL(authUrl(client, 'chal', 'st8', 'me@example.com')).searchParams;
 		expect(Object.fromEntries(q)).toEqual({
 			client_id: client.clientId,
@@ -21,7 +21,7 @@ describe('authUrl', () => {
 			response_type: 'code',
 			scope: DRIVE_FILE_SCOPE,
 			access_type: 'offline',
-			prompt: 'consent',
+			prompt: 'select_account consent',
 			code_challenge: 'chal',
 			code_challenge_method: 'S256',
 			state: 'st8',

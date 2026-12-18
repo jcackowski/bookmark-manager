@@ -30,7 +30,10 @@ export async function pkce(): Promise<{ verifier: string; challenge: string }> {
 	return { verifier, challenge: base64url(digest) };
 }
 
-/** The sign-in page address. `prompt=consent` makes Google return a refresh token every time, not only the first. */
+/**
+ * The sign-in page address. `select_account` always shows Google's account picker, rather than using whichever account
+ * the browser is signed in to; `consent` makes Google return a refresh token every time, not only the first.
+ */
 export function authUrl(client: GoogleClient, challenge: string, state: string, loginHint = ''): string {
 	const q = new URLSearchParams({
 		client_id: client.clientId,
@@ -38,7 +41,7 @@ export function authUrl(client: GoogleClient, challenge: string, state: string, 
 		response_type: 'code',
 		scope: DRIVE_FILE_SCOPE,
 		access_type: 'offline',
-		prompt: 'consent',
+		prompt: 'select_account consent',
 		code_challenge: challenge,
 		code_challenge_method: 'S256',
 		state
