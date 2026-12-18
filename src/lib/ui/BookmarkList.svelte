@@ -1,8 +1,10 @@
 <script lang="ts">
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import type { Snippet } from 'svelte';
 	import { folderPath, homeOf, type Library } from '#lib/core/library.ts';
 	import { shownTitle, shownUrl, type BookmarkRecord } from '#lib/core/types.ts';
+	import type { DragPayload, DragState } from '#lib/ui/drag.svelte.ts';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
 	import type { SelectionState } from '#lib/ui/selection.svelte.ts';
@@ -16,6 +18,10 @@
 	 * Bookmarks are chosen for batch actions in `selection`: with each row's checkbox (shown on hover or focus with a
 	 * mouse, and on every row once anything is chosen), Ctrl or Cmd+click, Shift+click for a range, Ctrl+A for all,
 	 * and Escape to let go. In select mode (from the menu's Select, for touch) a tap anywhere on a row chooses it.
+	 *
+	 * Rows drag (`drag`) to reorder or onto a folder: with a mouse from anywhere but the row's controls, on touch from
+	 * the grip that takes the "…" button's place in select mode. A chosen row drags every chosen row. Alt+Up and
+	 * Alt+Down on a row move it by one (`onreorder`): the way to reorder without dragging.
 	 */
 	let {
 		library,
@@ -24,8 +30,10 @@
 		showFolder = false,
 		menuFor,
 		selection,
+		drag,
 		onedit,
 		onmenu,
+		onreorder,
 		empty
 	}: {
 		library: Library;
@@ -35,7 +43,10 @@
 		/** The bookmark whose menu is open, if any. */
 		menuFor: string | null;
 		selection: SelectionState;
+		drag: DragState;
 		onedit: (id: string) => void;
+		/** Moves a bookmark up (-1) or down (1) one place. */
+		onreorder: (id: string, delta: -1 | 1) => void;
 		/** Opens a bookmark's menu; focus goes back to `trigger` (the row's "…" button) when it closes. */
 		onmenu: (id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
 		empty: Snippet;
@@ -66,8 +77,22 @@
 		}
 	}
 
+	/** What dragging a row moves: every chosen row when it's one of them, else the row alone. */
+	function payload(b: BookmarkRecord): DragPayload {
+		if (!selection.has('bookmark', b.id)) return { kind: 'bookmark', ids: [b.id], label: shownTitle(b) };
+		const ids = order.filter((id) => selection.ids.has(id));
+		return { kind: 'bookmark', ids, label: ids.length === 1 ? shownTitle(b) : `${ids.length} bookmarks` };
+	}
+	const dragged = $derived(new Set(drag.current?.payload.kind === 'bookmark' ? drag.current.payload.ids : []));
+
 	function onListKey(e: KeyboardEvent) {
 		if ((e.target as HTMLElement).closest('input:not([type="checkbox"]), textarea')) return;
+		const row = (e.target as HTMLElement).closest<HTMLElement>('li[data-drop-id]');
+		if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && row) {
+			e.preventDefault();
+			onreorder(row.dataset.dropId!, e.key === 'ArrowUp' ? -1 : 1);
+			return;
+		}
 		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
 			e.preventDefault();
 			selection.set('bookmark', order);
@@ -89,10 +114,13 @@
 			{@const picked = selection.has('bookmark', b.id)}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<li
-				class={{ selected: b.id === selected, picked, 'menu-open': b.id === menuFor }}
+				class={{ selected: b.id === selected, picked, 'menu-open': b.id === menuFor, dragged: dragged.has(b.id) }}
+				data-drop-kind="bookmark"
+				data-drop-id={b.id}
 				onclick={(e) => onRowClick(e, b.id)}
 				onmousedown={(e) => e.shiftKey && e.preventDefault()}
 				{@attach menuTrigger((at, keyboard, row) => onmenu(b.id, at, menuButton(row), keyboard))}
+				{@attach drag.source(() => payload(b))}
 			>
 				<!-- The label widens the checkbox's target to the row's height. -->
 				<label class="pick">
@@ -108,7 +136,7 @@
 					/>
 				</label>
 				<div class="text">
-					<a class="title" href={b.url} target="_blank" rel="noopener noreferrer">{title}</a>
+					<a class="title" href={b.url} target="_blank" rel="noopener noreferrer" draggable="false">{title}</a>
 					<p class="meta">
 						<span class="url">{shownUrl(b.url)}</span>
 						{#if showFolder}<span class="folder">in {folderPath(library, homeOf(library, b))}</span>{/if}
@@ -125,6 +153,8 @@
 					data-bookmark={b.id}
 					onclick={(e) => onmenu(b.id, { kind: 'below', rect: e.currentTarget.getBoundingClientRect() }, e.currentTarget, e.detail === 0)}><Ellipsis /></button
 				>
+				<!-- Touch's way to drag, in select mode; a mouse drags the row itself. Keyboard users have Alt+Up and Down. -->
+				<span class="grip" aria-hidden="true" data-drag-handle><GripVertical /></span>
 			</li>
 		{/each}
 	</ul>
@@ -156,6 +186,28 @@
 	}
 	li.picked {
 		background: var(--surface-2);
+	}
+	li.dragged {
+		opacity: 0.5;
+	}
+	.grip {
+		display: none;
+		place-items: center;
+		flex: none;
+		width: var(--target);
+		height: var(--target);
+		margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0 0;
+		color: var(--text-2);
+		touch-action: none;
+	}
+	/* On touch in select mode the grip takes the place of "…" (a long press still opens the menu). */
+	@media not ((hover: hover) and (pointer: fine)) {
+		.picking .grip {
+			display: inline-grid;
+		}
+		.picking .more {
+			display: none;
+		}
 	}
 	.pick {
 		display: grid;

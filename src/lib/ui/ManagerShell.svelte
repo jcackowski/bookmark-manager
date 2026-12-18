@@ -1,6 +1,8 @@
 <script lang="ts">
 	import '@fontsource-variable/atkinson-hyperlegible-next';
 	import '@fontsource-variable/literata';
+	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
 	import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
@@ -14,9 +16,15 @@
 	import {
 		bookmarkInTrash,
 		bookmarksIn,
+		childFolders,
+		descendants,
 		folderOptions,
 		folderPath,
 		liveFolder,
+		moveBookmarks,
+		parentFolder,
+		placeBookmarks,
+		placeFolders,
 		restoreBookmark,
 		restoreBookmarks,
 		restoreFolder,
@@ -33,9 +41,22 @@
 	import { search } from '#lib/core/search.ts';
 	import { shownTitle, UNSORTED_ID, type BookmarkRecord, type Sort } from '#lib/core/types.ts';
 	import { getPlatform } from '#lib/platform.ts';
-	import { batchActions, bookmarkActions, folderActions, widthActions, type BatchHandlers, type BookmarkHandlers, type FolderHandlers } from '#lib/ui/actions.ts';
+	import {
+		batchActions,
+		bookmarkActions,
+		folderActions,
+		SORT_LABELS,
+		sortItems,
+		widthActions,
+		type BatchHandlers,
+		type BookmarkHandlers,
+		type FolderHandlers,
+		type Place
+	} from '#lib/ui/actions.ts';
 	import AddBookmarkDialog from '#lib/ui/AddBookmarkDialog.svelte';
 	import BookmarkList from '#lib/ui/BookmarkList.svelte';
+	import { DragState, dropZone, type DragPayload, type DropTarget } from '#lib/ui/drag.svelte.ts';
+	import DragLayer from '#lib/ui/DragLayer.svelte';
 	import EditPanel from '#lib/ui/EditPanel.svelte';
 	import FolderDialog from '#lib/ui/FolderDialog.svelte';
 	import FolderTree from '#lib/ui/FolderTree.svelte';
@@ -86,6 +107,8 @@
 	let drawerOpen = $state(false);
 	let dialog = $state<DialogState>(null);
 	let searchInput: HTMLInputElement | undefined = $state();
+	/** Said to screen readers after a move without dragging: where the item went. */
+	let announcement = $state('');
 	/** The folders open in the tree. */
 	const expanded = new SvelteSet<string>();
 
@@ -94,6 +117,9 @@
 	const folderId = $derived(liveFolder(lib.library, chosenFolder) ? chosenFolder : UNSORTED_ID);
 	const searching = $derived(query.trim() !== '');
 	const bookmarks = $derived(searching ? search(lib.library, query) : bookmarksIn(lib.library, folderId));
+	/** The open folder's sort, and whether its list is in manual order (so bookmarks can be reordered in it). */
+	const sort = $derived<Sort>(liveFolder(lib.library, folderId)?.sort ?? 'date-desc');
+	const manual = $derived(!searching && sort === 'manual');
 	/** The bookmark in the edit panel, until it is deleted or moved to Trash. */
 	const edited = $derived.by(() => {
 		const b = editing ? lib.library.bookmarks.get(editing) : undefined;
@@ -221,6 +247,7 @@
 		newFolder: (parentId) => (dialog = { kind: 'new-folder', parentId }),
 		rename: (id) => (dialog = { kind: 'rename-folder', id }),
 		move: (id) => (dialog = { kind: 'move', what: 'folder', ids: [id] }),
+		moveBy: (id, delta) => reorderFolder(id, delta),
 		select: (id) => selection.start('folder', id),
 		sort: (id: string, sort: Sort) => void attempt((l, now) => setSort(l, id, sort, now)),
 		trash: async (id) => {
@@ -249,6 +276,7 @@
 			),
 		edit,
 		move: (id) => (dialog = { kind: 'move', what: 'bookmark', ids: [id] }),
+		moveBy: (id, delta) => reorderBookmark(id, delta),
 		select: (id) => selection.start('bookmark', id),
 		trash: trashBookmarkAndTell
 	};
@@ -280,7 +308,7 @@
 		if (!f) return;
 		if (selection.has('folder', id) && tickedFolders > 1) {
 			menu.open({ label: `Actions for ${tickedFolders} folders`, items: batchActions(tickedFolders, 'folder', folderBatch), at, trigger, keyboard });
-		} else menu.open({ label: `Actions for ${f.name}`, items: folderActions(f, folderHandlers), at, trigger, keyboard });
+		} else menu.open({ label: `Actions for ${f.name}`, items: folderActions(f, folderPlace(id), folderHandlers), at, trigger, keyboard });
 	}
 
 	function bookmarkMenu(id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) {
@@ -288,8 +316,122 @@
 		if (!b) return;
 		if (selection.has('bookmark', id) && chosenBookmarks.length > 1) {
 			menu.open({ label: `Actions for ${chosenBookmarks.length} bookmarks`, items: batchActions(chosenBookmarks.length, 'bookmark', bookmarkBatch), at, trigger, keyboard });
-		} else menu.open({ label: `Actions for ${shownTitle(b)}`, items: bookmarkActions(b, bookmarkHandlers), at, trigger, keyboard });
+		} else menu.open({ label: `Actions for ${shownTitle(b)}`, items: bookmarkActions(b, bookmarkPlace(id), bookmarkHandlers), at, trigger, keyboard });
 	}
+
+	function setFolderSort(s: Sort) {
+		const id = folderId;
+		void attempt((l, now) => setSort(l, id, s, now));
+	}
+
+	function sortMenu(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
+		const trigger = e.currentTarget;
+		menu.open({ label: 'Sort bookmarks', items: sortItems(sort, setFolderSort), at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
+	}
+
+	/** The way to put bookmarks in order when the folder has another sort: say so, and offer to switch. */
+	function offerManual() {
+		toasts.show(`This folder is sorted ${SORT_LABELS[sort].toLowerCase()}. Switch to Manual to put its bookmarks in your own order.`, { label: 'Switch to Manual', run: () => setFolderSort('manual') });
+	}
+
+	function bookmarkPlace(id: string): Place | null {
+		return manual ? { index: bookmarks.findIndex((b) => b.id === id), count: bookmarks.length } : null;
+	}
+
+	function folderPlace(id: string): Place {
+		const siblings = childFolders(lib.library, parentFolder(lib.library, id));
+		return { index: siblings.findIndex((f) => f.id === id), count: siblings.length };
+	}
+
+	/** Puts focus back where it was after a row moved, if the move lost it. */
+	async function keepFocus(was: Element | null, fallback: string) {
+		await tick();
+		if (document.activeElement && document.activeElement !== document.body) return;
+		const el = was?.isConnected ? (was as HTMLElement) : document.querySelector<HTMLElement>(fallback);
+		el?.focus();
+	}
+
+	/** Moves a bookmark one place up or down in the folder's manual order (Move up and down, Alt+Up and Down). */
+	async function reorderBookmark(id: string, delta: -1 | 1) {
+		if (searching) return;
+		if (!manual) {
+			offerManual();
+			return;
+		}
+		const to = bookmarks.findIndex((b) => b.id === id) + delta;
+		if (to < 0 || to >= bookmarks.length) return;
+		const was = document.activeElement;
+		const folder = folderId;
+		if (!(await attempt((l, now) => placeBookmarks(l, [id], folder, to, now)))) return;
+		announcement = `Moved to ${to + 1} of ${bookmarks.length}.`;
+		keepFocus(was, `[data-bookmark="${id}"]`);
+	}
+
+	/** Moves a folder one place up or down among its siblings. */
+	async function reorderFolder(id: string, delta: -1 | 1) {
+		const parent = parentFolder(lib.library, id);
+		const siblings = childFolders(lib.library, parent);
+		const to = siblings.findIndex((f) => f.id === id) + delta;
+		if (to < 0 || to >= siblings.length) return;
+		const was = document.activeElement;
+		if (!(await attempt((l, now) => placeFolders(l, [id], parent, to, now)))) return;
+		announcement = `Moved to ${to + 1} of ${siblings.length}.`;
+		keepFocus(was, `[role="treeitem"][data-id="${id}"]`);
+	}
+
+	/** Where a drag can land: what each kind of row takes. */
+	function resolveDrop(p: DragPayload, hit: { kind: 'folder' | 'bookmark'; id: string; rect: DOMRect; y: number }): DropTarget | null {
+		const at = { kind: hit.kind, id: hit.id, rect: hit.rect };
+		if (p.kind === 'bookmark') {
+			if (hit.kind === 'folder') return !searching && hit.id === folderId ? null : { ...at, where: 'inside' };
+			if (searching || p.ids.includes(hit.id)) return null;
+			const where = dropZone(hit.rect, hit.y, { edges: true, inside: false })!;
+			return manual ? { ...at, where } : { ...at, where, blocked: 'manual' };
+		}
+		if (hit.kind !== 'folder') return null;
+		const inside = (id: string) => p.ids.includes(id) || p.ids.some((m) => descendants(lib.library, m).some((d) => d.id === id));
+		if (inside(hit.id)) return null;
+		const where = dropZone(hit.rect, hit.y, { edges: true, inside: hit.id !== UNSORTED_ID });
+		return where ? { ...at, where } : null;
+	}
+
+	async function dropped(p: DragPayload, t: DropTarget) {
+		if (t.blocked) {
+			offerManual();
+			return;
+		}
+		const moving = new Set(p.ids);
+		if (p.kind === 'bookmark' && t.kind === 'bookmark') {
+			const index = bookmarks.filter((b) => !moving.has(b.id)).findIndex((b) => b.id === t.id) + (t.where === 'after' ? 1 : 0);
+			const folder = folderId;
+			await attempt((l, now) => placeBookmarks(l, p.ids, folder, index, now));
+			return;
+		}
+		if (p.kind === 'bookmark') {
+			if (!(await attempt((l, now) => moveBookmarks(l, p.ids, t.id, now)))) return;
+			if (selection.kind === 'bookmark') selection.clear();
+			toasts.show(`Moved ${p.ids.length === 1 ? `"${p.label}"` : p.label} to ${folderPath(lib.library, t.id)}.`);
+			return;
+		}
+		// A folder dropped just below an open folder with folders in it goes in first, where the line shows it.
+		const opensInto = t.where === 'after' && expanded.has(t.id) && childFolders(lib.library, t.id).length > 0;
+		let parent: string | null;
+		let index: number;
+		if (t.where === 'inside' || opensInto) {
+			parent = t.id;
+			index = opensInto ? 0 : Number.MAX_SAFE_INTEGER;
+		} else {
+			parent = parentFolder(lib.library, t.id);
+			index = childFolders(lib.library, parent)
+				.filter((f) => !moving.has(f.id))
+				.findIndex((f) => f.id === t.id) + (t.where === 'after' ? 1 : 0);
+		}
+		if (!(await attempt((l, now) => placeFolders(l, p.ids, parent, index, now)))) return;
+		if (parent) expanded.add(parent);
+		p.ids.forEach(reveal);
+	}
+
+	const drag = new DragState({ resolve: resolveDrop, drop: (p, t) => void dropped(p, t) });
 
 	/** After a move from the dialog: open the folders around where things went, and say where. */
 	function moved(what: SelectionKind, ids: string[], into: string | null) {
@@ -393,6 +535,16 @@
 							{bookmarks.length}
 							{bookmarks.length === 1 ? 'bookmark' : 'bookmarks'}{searching ? ` match "${query.trim()}"` : ''}
 						</p>
+						{#if !searching && bookmarks.length > 1}
+							<button
+								type="button"
+								class="sort-button"
+								aria-haspopup="menu"
+								aria-expanded={menu.current?.label === 'Sort bookmarks'}
+								aria-label="Sort: {SORT_LABELS[sort]}"
+								onclick={sortMenu}><ArrowUpDown />{SORT_LABELS[sort]}<ChevronDown /></button
+							>
+						{/if}
 						{#if selection.active('bookmark')}
 							<div class="selection">
 								<SelectionBar
@@ -406,7 +558,7 @@
 							</div>
 						{/if}
 					</div>
-					<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={searching} menuFor={menuBookmark} {selection} onedit={edit} onmenu={bookmarkMenu}>
+					<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={searching} menuFor={menuBookmark} {selection} {drag} onedit={edit} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
 						{#snippet empty()}
 							{#if searching}
 								No bookmarks match "{query.trim()}". Search looks at titles, addresses and descriptions in every folder.
@@ -456,7 +608,9 @@
 		selected={folderId}
 		{expanded}
 		{selection}
+		{drag}
 		menuFor={menuFolder}
+		onreorder={reorderFolder}
 		onselect={chooseFolder}
 		onactivate={() => {
 			if (!narrow) return;
@@ -542,6 +696,8 @@
 	{/key}
 {/if}
 <Toast {toasts} />
+<DragLayer {drag} />
+<p class="visually-hidden" role="status">{announcement}</p>
 
 <style>
 	.app {
@@ -692,6 +848,21 @@
 	}
 	.selection {
 		flex-basis: 100%;
+	}
+	.sort-button {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-left: auto;
+		padding-inline: var(--space-2);
+		border-color: transparent;
+		background: transparent;
+		color: var(--text-2);
+		font-size: var(--step--1);
+	}
+	.sort-button :global(svg:last-child) {
+		width: 0.875rem;
+		height: 0.875rem;
 	}
 	.tree-selection {
 		margin: 0 0 var(--space-1);

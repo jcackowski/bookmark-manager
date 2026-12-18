@@ -1,3 +1,5 @@
+import ArrowDown from '@lucide/svelte/icons/arrow-down';
+import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 import Copy from '@lucide/svelte/icons/copy';
 import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -25,25 +27,49 @@ export const SORT_LABELS: Record<Sort, string> = {
 	'name-desc': 'Name, Z to A'
 };
 
+/** The five sorts as radio items, the current one ticked. */
+export function sortItems(current: Sort, set: (sort: Sort) => void): MenuEntry[] {
+	return SORTS.map((s) => ({ label: SORT_LABELS[s], checked: current === s, run: () => set(s) }));
+}
+
+/**
+ * Where an item sits among the items it can be reordered with, for Move up and Move down (the way to reorder
+ * without dragging). Null when it can't be reordered here.
+ */
+export interface Place {
+	index: number;
+	count: number;
+}
+
+function moveItems(place: Place | null, moveBy: (delta: -1 | 1) => void): MenuEntry[] {
+	if (!place || place.count < 2) return [];
+	const out: MenuEntry[] = [];
+	if (place.index > 0) out.push({ label: 'Move up', icon: ArrowUp, run: () => moveBy(-1) });
+	if (place.index < place.count - 1) out.push({ label: 'Move down', icon: ArrowDown, run: () => moveBy(1) });
+	return out;
+}
+
 export interface FolderHandlers {
 	newFolder(parentId: string): void;
 	rename(id: string): void;
 	move(id: string): void;
 	sort(id: string, sort: Sort): void;
+	moveBy(id: string, delta: -1 | 1): void;
 	select(id: string): void;
 	trash(id: string): void;
 }
 
-export function folderActions(f: FolderRecord, h: FolderHandlers): MenuEntry[] {
-	const sortItems: MenuEntry[] = SORTS.map((s) => ({ label: SORT_LABELS[s], checked: f.sort === s, run: () => h.sort(f.id, s) }));
+/** A folder's menu. `place` is where it sits among its sibling folders. */
+export function folderActions(f: FolderRecord, place: Place | null, h: FolderHandlers): MenuEntry[] {
 	const entries: MenuEntry[] = [
 		{ label: 'New folder inside…', icon: FolderPlus, run: () => h.newFolder(f.id) },
 		{ label: 'Rename…', icon: Pencil, run: () => h.rename(f.id) },
-		{ label: 'Sort', icon: ArrowUpDown, items: sortItems }
+		{ label: 'Sort', icon: ArrowUpDown, items: sortItems(f.sort, (s) => h.sort(f.id, s)) }
 	];
 	// Unsorted stays put: new bookmarks go there.
 	if (f.id !== UNSORTED_ID) {
 		entries.push(
+			...moveItems(place, (d) => h.moveBy(f.id, d)),
 			{ label: 'Move to…', icon: FolderInput, run: () => h.move(f.id) },
 			{ label: 'Select', icon: SquareCheck, run: () => h.select(f.id) },
 			'separator',
@@ -58,15 +84,18 @@ export interface BookmarkHandlers {
 	copyLink(b: BookmarkRecord): void;
 	edit(id: string): void;
 	move(id: string): void;
+	moveBy(id: string, delta: -1 | 1): void;
 	select(id: string): void;
 	trash(id: string): void;
 }
 
-export function bookmarkActions(b: BookmarkRecord, h: BookmarkHandlers): MenuEntry[] {
+/** A bookmark's menu. `place` is where it sits in its folder's manual order, or null when the list isn't manual. */
+export function bookmarkActions(b: BookmarkRecord, place: Place | null, h: BookmarkHandlers): MenuEntry[] {
 	return [
 		{ label: 'Open in new tab', icon: ExternalLink, run: () => h.open(b) },
 		{ label: 'Copy link', icon: Copy, run: () => h.copyLink(b) },
 		{ label: 'Edit', icon: SquarePen, run: () => h.edit(b.id) },
+		...moveItems(place, (d) => h.moveBy(b.id, d)),
 		{ label: 'Move to…', icon: FolderInput, run: () => h.move(b.id) },
 		{ label: 'Select', icon: SquareCheck, run: () => h.select(b.id) },
 		'separator',

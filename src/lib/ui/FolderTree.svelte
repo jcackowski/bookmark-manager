@@ -2,12 +2,14 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import Square from '@lucide/svelte/icons/square';
 	import SquareCheck from '@lucide/svelte/icons/square-check';
 	import type { SvelteSet } from 'svelte/reactivity';
 	import { bookmarksIn, childFolders, type Library } from '#lib/core/library.ts';
 	import { UNSORTED_ID, type FolderRecord } from '#lib/core/types.ts';
+	import type { DragPayload, DragState } from '#lib/ui/drag.svelte.ts';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
 	import type { SelectionState } from '#lib/ui/selection.svelte.ts';
@@ -22,6 +24,10 @@
 	 * folder): Ctrl or Cmd+click, Shift+click for a range, Space, Shift+Up and Down, Ctrl+A for every folder in view,
 	 * and Escape to let go. While any are chosen each folder's icon becomes a box to tick, and in select mode (from the
 	 * menu's Select, for touch) a tap chooses rather than opens. Unsorted can't be chosen: it can't move or go to Trash.
+	 *
+	 * Folders drag (`drag`) among their siblings or into another folder: with a mouse from anywhere on the row, on touch
+	 * from the grip that takes "…"'s place in select mode. A chosen folder drags every chosen one. Alt+Up and Alt+Down
+	 * move a folder by one among its siblings (`onreorder`): the way to reorder without dragging.
 	 */
 	let {
 		library,
@@ -29,9 +35,11 @@
 		expanded,
 		menuFor,
 		selection,
+		drag,
 		onselect,
 		onactivate,
-		onmenu
+		onmenu,
+		onreorder
 	}: {
 		library: Library;
 		selected: string;
@@ -41,6 +49,9 @@
 		/** The folder whose menu is open, if any. */
 		menuFor: string | null;
 		selection: SelectionState;
+		drag: DragState;
+		/** Moves a folder up (-1) or down (1) one place among its siblings. */
+		onreorder: (id: string, delta: -1 | 1) => void;
 		onactivate: (id: string) => void;
 		/** Opens a folder's menu; focus goes back to `trigger` when it closes. */
 		onmenu: (id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
@@ -92,6 +103,15 @@
 		onactivate(id);
 	}
 
+	/** What dragging a folder moves: every chosen folder when it's one of them, else the folder alone. */
+	function payload(f: FolderRecord): DragPayload | null {
+		if (f.id === UNSORTED_ID) return null;
+		if (!selection.has('folder', f.id)) return { kind: 'folder', ids: [f.id], label: f.name };
+		const ids = rows.map((r) => r.folder.id).filter((id) => selection.ids.has(id));
+		return { kind: 'folder', ids, label: ids.length === 1 ? f.name : `${ids.length} folders` };
+	}
+	const dragged = $derived(new Set(drag.current?.payload.kind === 'folder' ? drag.current.payload.ids : []));
+
 	function focusRow(id: string) {
 		onselect(id);
 		queueMicrotask(() => tree?.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus());
@@ -105,6 +125,11 @@
 		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
 			e.preventDefault();
 			selection.set('folder', choosable);
+			return;
+		}
+		if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+			e.preventDefault();
+			if (id !== UNSORTED_ID) onreorder(id, e.key === 'ArrowUp' ? -1 : 1);
 			return;
 		}
 		if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -161,7 +186,7 @@
 	}
 </script>
 
-<ul class="tree" role="tree" aria-label="Folders" bind:this={tree}>
+<ul class={['tree', picking && 'picking']} role="tree" aria-label="Folders" bind:this={tree}>
 	{#each rows as row, i (row.folder.id)}
 		<li
 			role="treeitem"
@@ -173,12 +198,15 @@
 			aria-haspopup="menu"
 			aria-keyshortcuts="Shift+F10"
 			tabindex={row.folder.id === focusable ? 0 : -1}
-			class={{ 'menu-open': row.folder.id === menuFor, picked: selection.has('folder', row.folder.id) }}
+			class={{ 'menu-open': row.folder.id === menuFor, picked: selection.has('folder', row.folder.id), dragged: dragged.has(row.folder.id) }}
+			data-drop-kind="folder"
+			data-drop-id={row.folder.id}
 			style:--depth={row.depth - 1}
 			onkeydown={(e) => onkeydown(e, row, i)}
 			onclick={(e) => onRowClick(e, row.folder.id)}
 			onmousedown={(e) => e.shiftKey && e.preventDefault()}
 			{@attach menuTrigger((at, keyboard, el) => onmenu(row.folder.id, at, el, keyboard))}
+			{@attach drag.source(() => payload(row.folder))}
 		>
 			{#if row.hasChildren}
 				<!-- Clicking the arrow opens or closes the folder; keyboard users use Right and Left. -->
@@ -215,6 +243,10 @@
 					onmenu(row.folder.id, { kind: 'below', rect: e.currentTarget.getBoundingClientRect() }, li, false);
 				}}><Ellipsis /></span
 			>
+			{#if row.folder.id !== UNSORTED_ID}
+				<!-- Touch's way to drag, in select mode; a mouse drags the row itself. Keyboard users have Alt+Up and Down. -->
+				<span class="grip" aria-hidden="true" data-drag-handle><GripVertical /></span>
+			{/if}
 		</li>
 	{/each}
 </ul>
@@ -255,6 +287,28 @@
 	}
 	li.picked :global(.icon) {
 		color: var(--accent);
+	}
+	li.dragged {
+		opacity: 0.5;
+	}
+	.grip {
+		display: none;
+		place-items: center;
+		width: var(--target);
+		height: var(--target);
+		margin-right: calc(-1 * var(--space-3));
+		flex: none;
+		color: var(--text-2);
+		touch-action: none;
+	}
+	/* On touch while choosing, the grip takes the place of "…" (a long press still opens the menu). */
+	@media not ((hover: hover) and (pointer: fine)) {
+		.picking .grip {
+			display: inline-grid;
+		}
+		.picking li:has(.grip) .more {
+			display: none;
+		}
 	}
 	.twisty {
 		display: inline-grid;

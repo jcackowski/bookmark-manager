@@ -137,3 +137,10 @@ svg.lucide {
 		transition-duration: 0.01ms !important;
 	}
 }
+
+/* While something is being dragged: no text selection, and the grabbing cursor everywhere. */
+body.dragging,
+body.dragging * {
+	user-select: none;
+	cursor: grabbing !important;
+}

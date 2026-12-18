@@ -17,9 +17,9 @@ import {
 	expireTrash,
 	folderInTrash,
 	liveFolder,
-	moveBookmark,
-	moveFolder,
-	orderAt,
+	placeBookmarks,
+	placeFolders,
+	ordersAt,
 	restoreBookmark,
 	restoreFolder,
 	setSort,
@@ -207,11 +207,14 @@ describe('sort', () => {
 
 describe('moving', () => {
 	it('puts an item halfway between its new neighbours, or one past an end', () => {
-		expect(orderAt([], 0)).toBe(0);
-		expect(orderAt([1, 2], 0)).toBe(0);
-		expect(orderAt([1, 2], 2)).toBe(3);
-		expect(orderAt([1, 2], 1)).toBe(1.5);
-		expect(orderAt([1, 1], 1)).toBeNull();
+		expect(ordersAt([], 0)).toEqual([0]);
+		expect(ordersAt([1, 2], 0)).toEqual([0]);
+		expect(ordersAt([1, 2], 2)).toEqual([3]);
+		expect(ordersAt([1, 2], 1)).toEqual([1.5]);
+		expect(ordersAt([1, 1], 1)).toBeNull();
+		expect(ordersAt([1, 2], 0, 2)).toEqual([-1, 0]);
+		expect(ordersAt([1, 2], 2, 2)).toEqual([3, 4]);
+		expect(ordersAt([1, 4], 1, 2)).toEqual([2, 3]);
 	});
 
 	it('changes only the moved bookmark when there is room', () => {
@@ -222,7 +225,7 @@ describe('moving', () => {
 			(l) => addBookmark(l, { url: 'https://3.test/', folderId: UNSORTED_ID }, T3, 'z'),
 			(l) => setSort(l, UNSORTED_ID, 'manual', T3)
 		);
-		const change = moveBookmark(lib, 'z', UNSORTED_ID, 2, T3);
+		const change = placeBookmarks(lib, ['z'], UNSORTED_ID, 2, T3);
 		expect(ids(change.bookmarks)).toEqual(['z']);
 		lib = applyChange(lib, change);
 		expect(ids(bookmarksIn(lib, UNSORTED_ID))).toEqual(['y', 'x', 'z']);
@@ -238,7 +241,7 @@ describe('moving', () => {
 		);
 		const y = lib.bookmarks.get('y')!;
 		lib = applyChange(lib, { folders: [], bookmarks: [{ ...lib.bookmarks.get('x')!, order: y.order }] });
-		const change = moveBookmark(lib, 'z', UNSORTED_ID, 1, T3);
+		const change = placeBookmarks(lib, ['z'], UNSORTED_ID, 1, T3);
 		expect(ids(change.bookmarks).sort()).toEqual(['x', 'y', 'z']);
 		// x and y now share an order (x first by id), so z has no room between them.
 		expect(ids(bookmarksIn(applyChange(lib, change), UNSORTED_ID))).toEqual(['x', 'z', 'y']);
@@ -246,18 +249,42 @@ describe('moving', () => {
 
 	it('moves a bookmark into another folder at a position', () => {
 		let lib = base();
-		lib = applyChange(lib, moveBookmark(lib, 'b', 'clients', 1, T3));
+		lib = applyChange(lib, placeBookmarks(lib, ['b'], 'clients', 1, T3));
 		expect(lib.bookmarks.get('b')?.folderId).toBe('clients');
 		expect(bookmarksIn(lib, 'work')).toEqual([]);
 	});
 
+	it('places several bookmarks together, keeping their order', () => {
+		let lib = build(
+			(l) => ensureUnsorted(l),
+			(l) => addBookmark(l, { url: 'https://1.test/', folderId: UNSORTED_ID }, T1, 'w'),
+			(l) => addBookmark(l, { url: 'https://2.test/', folderId: UNSORTED_ID }, T1, 'x'),
+			(l) => addBookmark(l, { url: 'https://3.test/', folderId: UNSORTED_ID }, T2, 'y'),
+			(l) => addBookmark(l, { url: 'https://4.test/', folderId: UNSORTED_ID }, T3, 'z'),
+			(l) => setSort(l, UNSORTED_ID, 'manual', T3)
+		);
+		const before = ids(bookmarksIn(lib, UNSORTED_ID));
+		const [first, , third, fourth] = before;
+		lib = applyChange(lib, placeBookmarks(lib, [fourth!, first!], UNSORTED_ID, 1, T3));
+		const rest = before.filter((id) => id !== first && id !== fourth);
+		expect(ids(bookmarksIn(lib, UNSORTED_ID))).toEqual([rest[0], fourth, first, rest[1]]);
+		expect(third).toBe(rest[1]);
+	});
+
+	it('places several folders together, the ones inside going along', () => {
+		let lib = base();
+		lib = applyChange(lib, placeFolders(lib, ['home', 'work', 'clients'], null, 0, T3));
+		expect(ids(childFolders(lib, null))).toEqual(['work', 'home', 'unsorted']);
+		expect(ids(childFolders(lib, 'work'))).toEqual(['clients']);
+	});
+
 	it('moves a folder among its new siblings, and never inside itself', () => {
 		let lib = base();
-		lib = applyChange(lib, moveFolder(lib, 'home', null, 0, T3));
+		lib = applyChange(lib, placeFolders(lib, ['home'], null, 0, T3));
 		expect(ids(childFolders(lib, null))).toEqual(['home', 'unsorted', 'work']);
-		lib = applyChange(lib, moveFolder(lib, 'home', 'work', 0, T3));
+		lib = applyChange(lib, placeFolders(lib, ['home'], 'work', 0, T3));
 		expect(ids(childFolders(lib, 'work'))).toEqual(['home', 'clients']);
-		expect(() => moveFolder(lib, 'work', 'clients', 0, T3)).toThrow(/inside itself/);
+		expect(() => placeFolders(lib, ['work'], 'clients', 0, T3)).toThrow(/inside itself/);
 	});
 });
 

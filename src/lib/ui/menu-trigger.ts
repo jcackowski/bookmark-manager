@@ -37,8 +37,10 @@ export function menuTrigger(open: (at: Anchor, keyboard: boolean, el: HTMLElemen
 			cancel();
 			timer = setTimeout(() => {
 				el.addEventListener('click', swallowClick, { capture: true, once: true });
-				// The click may never come (the finger lifts off the row); drop the swallow on the next press.
-				setTimeout(() => el.removeEventListener('click', swallowClick, { capture: true }), 800);
+				// The click comes from this press's lift, if at all (not when the finger lifts off the row), so drop the
+				// swallow when the next press starts, before that press's own tap can reach it.
+				const drop = () => el.removeEventListener('click', swallowClick, { capture: true });
+				window.addEventListener('pointerdown', drop, { capture: true, once: true });
 				open({ kind: 'point', x: start.x, y: start.y }, false, el);
 			}, LONG_PRESS_MS);
 		};

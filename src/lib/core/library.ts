@@ -53,6 +53,12 @@ function parentOf(lib: Library, f: FolderRecord): string | null {
 	return f.parentId !== null && existingFolder(lib, f.parentId) ? f.parentId : null;
 }
 
+/** The folder a folder is inside, or null for the top level (also when its parent is gone). */
+export function parentFolder(lib: Library, id: string): string | null {
+	const f = existingFolder(lib, id);
+	return f ? parentOf(lib, f) : null;
+}
+
 /** Whether a folder is in Trash: moved there itself, or inside a folder that was. */
 export function folderInTrash(lib: Library, id: string): boolean {
 	const seen = new Set<string>();
@@ -230,64 +236,72 @@ export function setSort(lib: Library, id: string, sort: Sort, now: string): Chan
 }
 
 /**
- * The order for an item put at `index` among siblings with these orders (sorted, the moved item left out): halfway
- * between its new neighbours, or one past the end it goes to. Null when the neighbours are too close to fit a number
- * between, and the siblings have to be renumbered.
+ * Orders for `count` items put at `index` among siblings with these orders (sorted, the moved items left out): spread
+ * evenly between their new neighbours, or running on from the end they go to. Null when the neighbours are too close
+ * to fit them between, and the siblings have to be renumbered.
  */
-export function orderAt(orders: readonly number[], index: number): number | null {
+export function ordersAt(orders: readonly number[], index: number, count = 1): number[] | null {
 	const before = orders[index - 1];
 	const after = orders[index];
-	if (before === undefined && after === undefined) return 0;
-	if (before === undefined) return after! - 1;
-	if (after === undefined) return before + 1;
-	const mid = before + (after - before) / 2;
-	return mid > before && mid < after ? mid : null;
+	const run = (start: number, step: number) => Array.from({ length: count }, (_, i) => start + i * step);
+	if (before === undefined && after === undefined) return run(0, 1);
+	if (before === undefined) return run(after! - count, 1);
+	if (after === undefined) return run(before + 1, 1);
+	const step = (after - before) / (count + 1);
+	const out = run(before + step, step);
+	return out.every((o, i) => o > (i ? out[i - 1]! : before) && o < after) ? out : null;
 }
 
 /**
- * New orders when `id` goes to `index` among `siblings` (in order, `id` left out). Normally only the moved item
- * changes; when there's no room between its neighbours, every sibling is renumbered one apart from the first's order.
+ * New orders when `ids` go to `index` among `siblings` (in order, the moved ones left out), keeping their order.
+ * Normally only the moved items change; when there's no room between their neighbours, every sibling is renumbered
+ * one apart from the first's order.
  */
-function placeAt<R extends { id: string; order: number }>(siblings: readonly R[], id: string, index: number): Map<string, number> {
+function placeAt<R extends { id: string; order: number }>(siblings: readonly R[], ids: readonly string[], index: number): Map<string, number> {
 	const at = Math.max(0, Math.min(index, siblings.length));
-	const order = orderAt(
+	const orders = ordersAt(
 		siblings.map((s) => s.order),
-		at
+		at,
+		ids.length
 	);
-	if (order !== null) return new Map([[id, order]]);
-	const ids = siblings.map((s) => s.id);
-	ids.splice(at, 0, id);
+	if (orders) return new Map(ids.map((id, i) => [id, orders[i]!]));
+	const all = siblings.map((s) => s.id);
+	all.splice(at, 0, ...ids);
 	const base = Math.floor(siblings[0]!.order);
-	return new Map(ids.map((sid, i) => [sid, base + i]));
+	return new Map(all.map((sid, i) => [sid, base + i]));
 }
 
-/** Moves a folder to `index` among the folders inside `parentId` (null for the top level), counted without it. */
-export function moveFolder(lib: Library, id: string, parentId: string | null, index: number, now: string): Change {
-	const f = liveFolder(lib, id);
-	if (!f) throw new Error('That folder no longer exists.');
-	checkNewParent(lib, id, parentId);
-	const siblings = childFolders(lib, parentId).filter((s) => s.id !== id);
-	const orders = placeAt(siblings, id, index);
-	const folders = [...orders].map(([fid, order]) => {
-		const rec = fid === id ? f : lib.folders.get(fid)!;
-		return checkFolder({ ...rec, order, ...(fid === id ? { parentId } : {}), updated: now });
+/**
+ * Moves folders to `index` among the folders inside `parentId` (null for the top level), counted without them, in
+ * tree order. A folder inside another of them goes along with it rather than moving itself. Fails, changing
+ * nothing, if any would go inside itself.
+ */
+export function placeFolders(lib: Library, ids: readonly string[], parentId: string | null, index: number, now: string): Change {
+	const group = ids.length === 1 ? ids.filter((id) => liveFolder(lib, id)) : topmostFolders(lib, ids);
+	if (!group.length) throw new Error('That folder no longer exists.');
+	for (const id of group) checkNewParent(lib, id, parentId);
+	const moving = new Set(group);
+	const siblings = childFolders(lib, parentId).filter((s) => !moving.has(s.id));
+	const folders = [...placeAt(siblings, group, index)].map(([id, order]) => {
+		const rec = lib.folders.get(id)!;
+		return checkFolder({ ...rec, order, ...(moving.has(id) ? { parentId } : {}), updated: now });
 	});
 	return { folders, bookmarks: [] };
 }
 
 /**
- * Moves a bookmark to `index` in a folder's manual order, counted without it. The folder's own sort doesn't change:
- * the caller switches it to manual when the move should show.
+ * Moves bookmarks to `index` in a folder's manual order, counted without them, in the order given. The folder's own
+ * sort doesn't change: the caller switches it to manual when the move should show.
  */
-export function moveBookmark(lib: Library, id: string, folderId: string, index: number, now: string): Change {
-	const b = lib.bookmarks.get(id);
-	if (!b || b.deleted || bookmarkInTrash(lib, b)) throw new Error('That bookmark no longer exists.');
+export function placeBookmarks(lib: Library, ids: readonly string[], folderId: string, index: number, now: string): Change {
 	if (!liveFolder(lib, folderId)) throw new Error('That folder no longer exists.');
-	const live = [...lib.bookmarks.values()].filter((s) => s.id !== id && !s.deleted && !s.trashed && homeOf(lib, s) === folderId);
-	const orders = placeAt(sortBookmarks(live, 'manual'), id, index);
-	const bookmarks = [...orders].map(([bid, order]) => {
-		const rec = bid === id ? b : lib.bookmarks.get(bid)!;
-		return checkBookmark({ ...rec, order, ...(bid === id ? { folderId } : {}), updated: now });
+	const group = liveBookmarkIds(lib, ids);
+	if (!group.length) throw new Error('That bookmark no longer exists.');
+	const moving = new Set(group);
+	const live = [...lib.bookmarks.values()].filter((s) => !moving.has(s.id) && !s.deleted && !s.trashed && homeOf(lib, s) === folderId);
+	const bookmarks = [...placeAt(sortBookmarks(live, 'manual'), group, index)].map(([id, order]) => {
+		const rec = lib.bookmarks.get(id)!;
+		return checkBookmark({ ...rec, order, ...(moving.has(id) ? { folderId } : {}), updated: now });
 	});
 	return { folders: [], bookmarks };
 }
