@@ -73,8 +73,8 @@
 		gap: var(--space-2);
 		width: 100%;
 		min-height: var(--target);
-		/* The folder tree's indent for a top-level folder (its arrow's width), so the icons line up. */
-		padding: 0 var(--space-3) 0 calc(var(--icon) + var(--space-2));
+		/* Flush with the sync status's dot above. */
+		padding: 0 var(--space-3) 0 var(--space-2);
 		border: none;
 		border-radius: var(--radius);
 		background: transparent;

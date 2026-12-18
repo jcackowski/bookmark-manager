@@ -632,52 +632,48 @@
 			{#if showList}
 				<section class="pane list-pane" aria-labelledby="list-heading" style:scroll-padding-top="{toolbarHeight}px">
 					<div class="toolbar" bind:offsetHeight={toolbarHeight}>
-						<div class="toolbar-row">
-							{#if narrow}
-								<div class="folders-at"><Tip text="Folders"
-									><button
-										type="button"
-										id="folders-button"
-										class="icon-button"
-										aria-label="Folders"
-										aria-expanded={drawerShown}
-										aria-controls="folders-pane"
-										onclick={openDrawer}><MenuIcon /></button
-									></Tip
-								></div>
-							{/if}
-							<div class="search" role="search">
-								<label for="search" class="visually-hidden">Search bookmarks</label>
-								<Search class="search-icon" />
-								<input
-									id="search"
-									type="search"
-									bind:this={searchInput}
-									bind:value={query}
-									placeholder="Search  ( / )"
-									autocomplete="off"
-									aria-keyshortcuts="/"
-									oninput={() => {
-										if (selection.kind === 'bookmark') selection.clear();
-										if (columns === 1 && pane !== 'list') pane = 'list';
-									}}
-									onkeydown={(e) => e.key === 'Escape' && (query = '')}
-								/>
-							</div>
-							<div class="end">
-								<!-- Beside a page (the side panel), This page saves it; adding by address is in the manager. -->
-								{#if !platform.beside}
-									{#if narrow}
-										<Tip text="Add bookmark"
-											><button type="button" class="primary icon-button add" aria-label="Add bookmark" onclick={() => (dialog = { kind: 'add' })}><Plus /></button></Tip
-										>
-									{:else}
-										<button type="button" class="primary add" aria-label="Add bookmark" onclick={() => (dialog = { kind: 'add' })}><Plus />Add</button>
-									{/if}
+						<!-- Settings has nothing to search or add, so only its heading shows. -->
+						{#if !inSettings}
+							<div class="toolbar-row">
+								{#if narrow}
+									{@render foldersButton()}
 								{/if}
+								<div class="search" role="search">
+									<label for="search" class="visually-hidden">Search bookmarks</label>
+									<Search class="search-icon" />
+									<input
+										id="search"
+										type="search"
+										bind:this={searchInput}
+										bind:value={query}
+										placeholder="Search  ( / )"
+										autocomplete="off"
+										aria-keyshortcuts="/"
+										oninput={() => {
+											if (selection.kind === 'bookmark') selection.clear();
+											if (columns === 1 && pane !== 'list') pane = 'list';
+										}}
+										onkeydown={(e) => e.key === 'Escape' && (query = '')}
+									/>
+								</div>
+								<div class="end">
+									<!-- Beside a page (the side panel), This page saves it; adding by address is in the manager. -->
+									{#if !platform.beside}
+										{#if narrow}
+											<Tip text="Add bookmark"
+												><button type="button" class="primary icon-button add" aria-label="Add bookmark" onclick={() => (dialog = { kind: 'add' })}><Plus /></button></Tip
+											>
+										{:else}
+											<button type="button" class="primary add" aria-label="Add bookmark" onclick={() => (dialog = { kind: 'add' })}><Plus />Add</button>
+										{/if}
+									{/if}
+								</div>
 							</div>
-						</div>
+						{/if}
 						<div class="toolbar-row head-row">
+							{#if inSettings && narrow}
+								{@render foldersButton()}
+							{/if}
 							<div class="title">
 								<h2 id="list-heading" class="list-heading" tabindex="-1" title={heading}>{heading}</h2>
 								{#if inTrash}
@@ -751,6 +747,20 @@
 		</div>
 	{/if}
 </div>
+
+{#snippet foldersButton()}
+	<div class="folders-at"><Tip text="Folders"
+		><button
+			type="button"
+			id="folders-button"
+			class="icon-button"
+			aria-label="Folders"
+			aria-expanded={drawerShown}
+			aria-controls="folders-pane"
+			onclick={openDrawer}><MenuIcon /></button
+		></Tip
+	></div>
+{/snippet}
 
 {#snippet folders()}
 	<div class="side-top">
@@ -951,11 +961,11 @@
 		align-items: center;
 		margin: calc(-1 * var(--space-1)) 0 var(--space-2);
 	}
-	/* The sync status, as a quiet button: no border until hovered, its dot lined up with the rows below. */
+	/* The sync status, as a quiet button with no border, its dot flush with Unsorted and Trash below. */
 	.sync-button {
 		min-width: 0;
 		padding: 0 var(--space-2);
-		border-color: transparent;
+		border: none;
 		background: none;
 	}
 	@media (hover: hover) {
@@ -1108,6 +1118,14 @@
 		border-radius: var(--radius-float);
 		background: var(--surface);
 		box-shadow: var(--shadow-float);
+		/* Fades up as it appears, so the change at the bottom of the pane is noticed. */
+		animation: float-in 250ms var(--ease-out);
+	}
+	@keyframes float-in {
+		from {
+			opacity: 0;
+			translate: 0 var(--space-6);
+		}
 	}
 	.float :global(.chosen) {
 		margin-right: var(--space-3);
