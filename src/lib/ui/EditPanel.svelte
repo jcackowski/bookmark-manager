@@ -1,14 +1,13 @@
 <script lang="ts">
-	import { deleteBookmark, editBookmark, folderOptions } from '#lib/core/library.ts';
+	import { editBookmark, folderOptions } from '#lib/core/library.ts';
 	import type { BookmarkRecord } from '#lib/core/types.ts';
-	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 
 	/**
 	 * Edits one bookmark: your own title, its description, its address and its folder. The fields start from the
-	 * bookmark as saved, and start again when it changes (a save here or in another page).
+	 * bookmark as saved, and start again when it changes (a save here or in another page). `ontrash` moves it to Trash.
 	 */
-	let { bookmark, onclose, headingLevel = 2 }: { bookmark: BookmarkRecord; onclose: () => void; headingLevel?: 2 | 3 } = $props();
+	let { bookmark, onclose, ontrash, headingLevel = 2 }: { bookmark: BookmarkRecord; onclose: () => void; ontrash: () => void; headingLevel?: 2 | 3 } = $props();
 
 	const lib = getLibrary();
 	const id = $props.id();
@@ -19,7 +18,6 @@
 	let folder = $derived(bookmark.folderId);
 	let error = $state('');
 	let saved = $state(false);
-	let confirming = $state(false);
 	const options = $derived(folderOptions(lib.library));
 
 	async function save(e: SubmitEvent) {
@@ -67,23 +65,10 @@
 		<div class="actions">
 			<button type="submit" class="primary">Save</button>
 			<button type="button" onclick={onclose}>Close</button>
-			<button type="button" class="danger delete" onclick={() => (confirming = true)}>Delete…</button>
+			<button type="button" class="danger delete" onclick={ontrash}>Move to Trash</button>
 		</div>
 	</form>
 </section>
-
-{#if confirming}
-	<ConfirmDialog
-		title="Delete this bookmark?"
-		message={`"${bookmark.title || bookmark.pageTitle || bookmark.url}" will be deleted from every device it syncs to.`}
-		confirmLabel="Delete bookmark"
-		onconfirm={async () => {
-			await lib.apply((l, now) => deleteBookmark(l, bookmark.id, now));
-			onclose();
-		}}
-		onclose={() => (confirming = false)}
-	/>
-{/if}
 
 <style>
 	.panel {

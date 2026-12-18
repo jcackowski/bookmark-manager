@@ -1,29 +1,39 @@
 <script lang="ts">
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import FolderIcon from '@lucide/svelte/icons/folder';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import type { SvelteSet } from 'svelte/reactivity';
 	import { bookmarksIn, childFolders, type Library } from '#lib/core/library.ts';
 	import { UNSORTED_ID, type FolderRecord } from '#lib/core/types.ts';
+	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
+	import type { Anchor } from '#lib/ui/place.ts';
 
 	/**
 	 * The folders as a tree (the WAI-ARIA tree pattern): one tab stop, arrow keys to move, Right and Left to open and
 	 * close, Home and End. Moving selects the folder (`onselect`); Enter or a click also opens it (`onactivate`), which
-	 * the one-pane layout uses to show the folder's bookmarks.
+	 * the one-pane layout uses to show the folder's bookmarks. Each folder's menu (`onmenu`) opens from right-click,
+	 * Shift+F10 or the menu key, a long press, or the "…" shown on hover (always shown on touch).
 	 */
 	let {
 		library,
 		selected,
 		expanded,
+		menuFor,
 		onselect,
-		onactivate
+		onactivate,
+		onmenu
 	}: {
 		library: Library;
 		selected: string;
 		/** The open folders. Owned by the caller, so they stay open while the tree is hidden in the one-pane layout. */
 		expanded: SvelteSet<string>;
 		onselect: (id: string) => void;
+		/** The folder whose menu is open, if any. */
+		menuFor: string | null;
 		onactivate: (id: string) => void;
+		/** Opens a folder's menu; focus goes back to `trigger` when it closes. */
+		onmenu: (id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
 	} = $props();
 	let tree: HTMLUListElement | undefined = $state();
 
@@ -109,13 +119,17 @@
 			aria-level={row.depth}
 			aria-selected={row.folder.id === selected}
 			aria-expanded={row.hasChildren ? expanded.has(row.folder.id) : undefined}
+			aria-haspopup="menu"
+			aria-keyshortcuts="Shift+F10"
 			tabindex={row.folder.id === focusable ? 0 : -1}
+			class={{ 'menu-open': row.folder.id === menuFor }}
 			style:--depth={row.depth - 1}
 			onkeydown={(e) => onkeydown(e, row, i)}
 			onclick={() => {
 				onselect(row.folder.id);
 				onactivate(row.folder.id);
 			}}
+			{@attach menuTrigger((at, keyboard, el) => onmenu(row.folder.id, at, el, keyboard))}
 		>
 			{#if row.hasChildren}
 				<!-- Clicking the arrow opens or closes the folder; keyboard users use Right and Left. -->
@@ -126,6 +140,18 @@
 			{#if row.folder.id === UNSORTED_ID}<Inbox class="icon" />{:else}<FolderIcon class="icon" />{/if}
 			<span class="name">{row.folder.name}</span>
 			<span class="count"><span class="visually-hidden">, </span>{row.count}<span class="visually-hidden"> {row.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>
+			<!-- A pointer route to the menu; keyboard users open it with Shift+F10 or the menu key on the folder. -->
+			<span
+				class="more"
+				aria-hidden="true"
+				title="More actions (Shift+F10)"
+				data-menu-button
+				onclick={(e) => {
+					e.stopPropagation();
+					const li = e.currentTarget.closest('li')!;
+					onmenu(row.folder.id, { kind: 'below', rect: e.currentTarget.getBoundingClientRect() }, li, false);
+				}}><Ellipsis /></span
+			>
 		</li>
 	{/each}
 </ul>
@@ -146,8 +172,11 @@
 		cursor: pointer;
 		outline-offset: -2px;
 	}
-	li:hover {
-		background: var(--surface-2);
+	/* Touch screens keep :hover after a tap, so only a pointer that can hover shades the row. */
+	@media (hover: hover) {
+		li:hover {
+			background: var(--surface-2);
+		}
 	}
 	li[aria-selected='true'] {
 		background: var(--surface-2);
@@ -185,5 +214,41 @@
 		color: var(--text-2);
 		font-size: var(--step--1);
 		font-variant-numeric: tabular-nums;
+	}
+	.more {
+		display: inline-grid;
+		place-items: center;
+		width: var(--target);
+		height: var(--target);
+		margin-right: calc(-1 * var(--space-3));
+		flex: none;
+		border-radius: var(--radius);
+		color: var(--text-2);
+	}
+	.more:hover {
+		color: var(--text);
+	}
+	/* With a mouse, "…" takes the count's place while the folder is hovered, focused or has its menu open. */
+	@media (hover: hover) and (pointer: fine) {
+		.more {
+			display: none;
+		}
+		li:hover .more,
+		li:focus-visible .more,
+		li.menu-open .more {
+			display: inline-grid;
+		}
+		li:hover .count,
+		li:focus-visible .count,
+		li.menu-open .count {
+			display: none;
+		}
+	}
+	/* On touch, a long press opens the menu: no text selection or link callout. */
+	@media (pointer: coarse) {
+		li {
+			user-select: none;
+			-webkit-touch-callout: none;
+		}
 	}
 </style>

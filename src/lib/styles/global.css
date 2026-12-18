@@ -54,6 +54,19 @@ button.primary:hover {
 button.danger {
 	color: var(--danger);
 }
+/* A square, borderless button holding one icon; its aria-label names it. */
+button.icon-button {
+	flex: none;
+	width: var(--target);
+	padding: 0;
+	border-color: transparent;
+	background: none;
+	color: var(--text-2);
+}
+button.icon-button:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
 
 input,
 textarea,

@@ -42,7 +42,9 @@ const PAIRS = [
 	['text-2', 'surface-2', 4.5, 'address on the selected row'],
 	['accent', 'surface-2', 3, 'selected row bar and selected folder'],
 	['focus', 'surface-2', 3, 'focus ring on the selected row'],
-	['danger', 'bg', 4.5, 'error text on the page']
+	['danger', 'bg', 4.5, 'error text on the page'],
+	['danger', 'surface-2', 4.5, 'Move to Trash on a highlighted menu item'],
+	['surface', 'text', 4.5, 'toast text and focus ring']
 ];
 
 const rows = [];
