@@ -152,7 +152,6 @@
 	li[aria-selected='true'] {
 		background: var(--surface-2);
 		box-shadow: inset 3px 0 0 var(--accent);
-		font-weight: 600;
 	}
 	.twisty {
 		display: inline-grid;

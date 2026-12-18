@@ -59,6 +59,8 @@
 	const showTree = $derived(columns >= 2 || pane === 'tree');
 	const showList = $derived(columns === 3 || (columns === 2 && !edited) || (columns === 1 && (pane === 'list' || (pane === 'edit' && !edited))));
 	const showEdit = $derived(!!edited && (columns >= 2 || pane === 'edit'));
+	/** The panes in view side by side: wide windows show the edit pane only while a bookmark is being edited. */
+	const shownColumns = $derived(columns === 3 && !edited ? 2 : columns);
 
 	onMount(() => {
 		let stop = () => {};
@@ -172,7 +174,7 @@
 		{#if platform.beside}
 			<QuickSave onedit={edit} />
 		{/if}
-		<div class="panes" style:--columns={columns}>
+		<div class="panes" style:--columns={shownColumns}>
 			{#if showTree}
 				<nav class="pane tree-pane" aria-labelledby="folders-heading">
 					<h2 id="folders-heading" class="pane-heading">Folders</h2>
@@ -211,6 +213,8 @@
 						{#snippet empty()}
 							{#if searching}
 								No bookmarks match "{query.trim()}". Search looks at titles, addresses and descriptions in every folder.
+							{:else if platform.beside}
+								Nothing in this folder yet. Use Save page above to save the page you're reading.
 							{:else}
 								Nothing in this folder yet. Use Add bookmark to save a page here.
 							{/if}
@@ -222,10 +226,6 @@
 			{#if showEdit && edited}
 				<div class="pane edit-pane" id="edit-panel">
 					<EditPanel bookmark={edited} onclose={closeEdit} />
-				</div>
-			{:else if columns === 3}
-				<div class="pane edit-pane placeholder">
-					<p>Choose Edit on a bookmark to change its title, description, address or folder.</p>
 				</div>
 			{/if}
 		</div>
@@ -407,11 +407,6 @@
 	}
 	.edit-pane {
 		background: var(--surface);
-	}
-	.placeholder p {
-		padding: var(--space-6) var(--space-4);
-		color: var(--text-2);
-		max-width: 24rem;
 	}
 	.message,
 	.notice {
