@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/ui/Tip.svelte';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import type { Snippet } from 'svelte';
@@ -147,7 +148,7 @@
 					</p>
 					{#if b.description}<p class="description">{b.description}</p>{/if}
 				</div>
-				<button
+				<Tip text="More actions"><button
 					type="button"
 					class="icon-button more"
 					aria-label="Actions for {title}"
@@ -156,7 +157,7 @@
 					data-menu-button
 					data-bookmark={b.id}
 					onclick={(e) => onmenu(b.id, { kind: 'below', rect: e.currentTarget.getBoundingClientRect() }, e.currentTarget, e.detail === 0)}><Ellipsis /></button
-				>
+				></Tip>
 				<!-- Touch's way to drag, in select mode; a mouse drags the row itself. Keyboard users have Alt+Up and Down. -->
 				<span class="grip" aria-hidden="true" data-drag-handle><GripVertical /></span>
 			</li>

@@ -63,7 +63,8 @@ export interface FolderHandlers {
 /** A folder's menu. `place` is where it sits among its sibling folders. */
 export function folderActions(f: FolderRecord, place: Place | null, h: FolderHandlers): MenuEntry[] {
 	const entries: MenuEntry[] = [
-		{ label: 'New folder inside…', icon: FolderPlus, run: () => h.newFolder(f.id) },
+		// Unsorted holds bookmarks only.
+		...(f.id === UNSORTED_ID ? [] : [{ label: 'New folder inside…', icon: FolderPlus, run: () => h.newFolder(f.id) }]),
 		{ label: 'Rename…', icon: Pencil, run: () => h.rename(f.id) },
 		{ label: 'Sort', icon: ArrowUpDown, items: sortItems(f.sort, (s) => h.sort(f.id, s)) }
 	];

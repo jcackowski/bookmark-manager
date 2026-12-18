@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/ui/Tip.svelte';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import LinkIcon from '@lucide/svelte/icons/link';
@@ -70,7 +71,7 @@
 						<span>{left(e.trashed)}</span>
 					</p>
 				</div>
-				<button
+				<Tip text="More actions"><button
 					type="button"
 					class="icon-button more"
 					aria-label="Actions for {e.name}"
@@ -79,7 +80,7 @@
 					data-menu-button
 					data-trash={e.id}
 					onclick={(ev) => onmenu(e.kind, e.id, { kind: 'below', rect: ev.currentTarget.getBoundingClientRect() }, ev.currentTarget, ev.detail === 0)}><Ellipsis /></button
-				>
+				></Tip>
 			</li>
 		{/each}
 	</ul>

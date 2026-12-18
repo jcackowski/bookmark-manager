@@ -39,7 +39,7 @@ export const sidePanelPlatform: Platform = {
 			};
 		}
 	},
-	openManager() {
-		void browser.tabs.create({ url: browser.runtime.getURL('/manager.html') });
+	openManager(view) {
+		void browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + (view ? `#${view}` : '') });
 	}
 };

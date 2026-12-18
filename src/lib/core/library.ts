@@ -148,7 +148,8 @@ export function folderPath(lib: Library, id: string): string {
 
 /**
  * Every live folder in tree order, with its path as a label, for choosing a folder from a list. `except` leaves out
- * folders and everything inside them (the places those folders can't be moved into).
+ * folders and everything inside them (the places those folders can't be moved into). Where a folder is to go, pass
+ * `folderPlaces` instead: Unsorted takes no folders.
  */
 export function folderOptions(lib: Library, except: readonly string[] = []): { id: string; label: string }[] {
 	const out: { id: string; label: string }[] = [];
@@ -161,6 +162,29 @@ export function folderOptions(lib: Library, except: readonly string[] = []): { i
 	};
 	visit(null);
 	return out;
+}
+
+/** The folders shown in the folder tree under `parentId`: Unsorted is a fixed place of its own, not one of them. */
+export function treeFolders(lib: Library, parentId: string | null): FolderRecord[] {
+	return childFolders(lib, parentId).filter((f) => f.id !== UNSORTED_ID);
+}
+
+/** The folders a folder can go inside: every one but Unsorted, `moving` and what's inside them. */
+export function folderPlaces(lib: Library, moving: readonly string[] = []): { id: string; label: string }[] {
+	return folderOptions(lib, [UNSORTED_ID, ...moving]);
+}
+
+/**
+ * Moves any folder inside Unsorted to the top level, at the end. Unsorted holds bookmarks only; folders could be made
+ * inside it before that rule, so each device tidies them up when it opens the library.
+ */
+export function liftFromUnsorted(lib: Library, now: string): Change {
+	let order = nextOrder(lib, null);
+	const folders = [...lib.folders.values()]
+		.filter((f) => !f.deleted && f.parentId === UNSORTED_ID)
+		.sort((a, b) => a.order - b.order)
+		.map((f) => checkFolder({ ...f, parentId: null, order: order++, updated: now }));
+	return { folders, bookmarks: [] };
 }
 
 function nextOrder(lib: Library, parentId: string | null): number {
@@ -188,6 +212,7 @@ export function ensureUnsorted(lib: Library): Change {
 }
 
 export function addFolder(lib: Library, input: { name: string; parentId: string | null }, now: string, id: string): Change {
+	if (input.parentId === UNSORTED_ID) throw new Error(UNSORTED_HOLDS);
 	if (input.parentId !== null && !liveFolder(lib, input.parentId)) throw new Error('That folder no longer exists.');
 	const f = checkFolder({
 		format: FORMAT,
@@ -203,9 +228,15 @@ export function addFolder(lib: Library, input: { name: string; parentId: string 
 	return { folders: [f], bookmarks: [] };
 }
 
-/** Checks that `id` can go inside `parentId` (null for the top level): it exists, and isn't `id` or inside it. */
+const UNSORTED_HOLDS = 'Unsorted holds bookmarks only, not folders.';
+
+/**
+ * Checks that `id` can go inside `parentId` (null for the top level): it exists, isn't Unsorted, and isn't `id` or
+ * inside it.
+ */
 function checkNewParent(lib: Library, id: string, parentId: string | null): void {
 	if (parentId === null) return;
+	if (parentId === UNSORTED_ID) throw new Error(UNSORTED_HOLDS);
 	if (!liveFolder(lib, parentId)) throw new Error('The folder to move it into no longer exists.');
 	if (parentId === id || descendants(lib, id).some((d) => d.id === parentId)) throw new Error("A folder can't go inside itself.");
 }
@@ -273,15 +304,16 @@ function placeAt<R extends { id: string; order: number }>(siblings: readonly R[]
 
 /**
  * Moves folders to `index` among the folders inside `parentId` (null for the top level), counted without them, in
- * tree order. A folder inside another of them goes along with it rather than moving itself. Fails, changing
+ * tree order (so without Unsorted). A folder inside another of them goes along with it rather than moving itself. Fails, changing
  * nothing, if any would go inside itself.
  */
 export function placeFolders(lib: Library, ids: readonly string[], parentId: string | null, index: number, now: string): Change {
 	const group = ids.length === 1 ? ids.filter((id) => liveFolder(lib, id)) : topmostFolders(lib, ids);
 	if (!group.length) throw new Error('That folder no longer exists.');
+	if (group.includes(UNSORTED_ID)) throw new Error("Unsorted stays where it is: it isn't in the folder tree.");
 	for (const id of group) checkNewParent(lib, id, parentId);
 	const moving = new Set(group);
-	const siblings = childFolders(lib, parentId).filter((s) => !moving.has(s.id));
+	const siblings = treeFolders(lib, parentId).filter((s) => !moving.has(s.id));
 	const folders = [...placeAt(siblings, group, index)].map(([id, order]) => {
 		const rec = lib.folders.get(id)!;
 		return checkFolder({ ...rec, order, ...(moving.has(id) ? { parentId } : {}), updated: now });

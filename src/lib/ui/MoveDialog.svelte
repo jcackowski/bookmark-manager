@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { folderOptions, homeOf, liveFolder, moveBookmarks, moveFolders } from '#lib/core/library.ts';
+	import { folderOptions, folderPlaces, homeOf, liveFolder, moveBookmarks, moveFolders } from '#lib/core/library.ts';
 	import { shownTitle } from '#lib/core/types.ts';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
@@ -36,7 +36,7 @@
 	});
 	let place = $state(start.place);
 	let error = $state('');
-	const options = $derived(folderOptions(lib.library, kind === 'folder' ? ids : []));
+	const options = $derived(kind === 'folder' ? folderPlaces(lib.library, ids) : folderOptions(lib.library));
 
 	async function move(e: SubmitEvent, close: () => void) {
 		e.preventDefault();

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	folderPlaces,
+	treeFolders,
+	liftFromUnsorted,
 	fillFromPages,
 	moveBookmarks,
 	moveFolders,
@@ -62,6 +65,30 @@ const base = () =>
 		(l) => addBookmark(l, { url: 'https://a.test/', pageTitle: 'A', folderId: 'clients' }, T1, 'a'),
 		(l) => addBookmark(l, { url: 'b.test', folderId: 'work' }, T2, 'b')
 	);
+
+describe('Unsorted holds bookmarks only', () => {
+	it('refuses folders inside it', () => {
+		const lib = base();
+		expect(() => addFolder(lib, { name: 'X', parentId: UNSORTED_ID }, T2, 'x')).toThrow(/bookmarks only/);
+		expect(() => editFolder(lib, 'home', { parentId: UNSORTED_ID }, T2)).toThrow(/bookmarks only/);
+		expect(folderPlaces(lib, ['work']).map((o) => o.id)).toEqual(['home']);
+	});
+
+	it("isn't one of the tree's folders, and doesn't move", () => {
+		const lib = base();
+		expect(ids(treeFolders(lib, null))).not.toContain(UNSORTED_ID);
+		expect(() => placeFolders(lib, [UNSORTED_ID], null, 1, T2)).toThrow(/stays where it is/);
+	});
+
+	it('lifts folders made inside it before the rule to the top level', () => {
+		let lib = base();
+		const old = { ...lib.folders.get('home')!, parentId: UNSORTED_ID };
+		lib = applyChange(lib, { folders: [old], bookmarks: [] });
+		const change = liftFromUnsorted(lib, T3);
+		expect(change.folders.map((f) => [f.id, f.parentId, f.updated])).toEqual([['home', null, T3]]);
+		expect(liftFromUnsorted(applyChange(lib, change), T3).folders).toEqual([]);
+	});
+});
 
 describe('folders', () => {
 	it('makes Unsorted once, and lists folders in order', () => {
@@ -276,14 +303,14 @@ describe('moving', () => {
 	it('places several folders together, the ones inside going along', () => {
 		let lib = base();
 		lib = applyChange(lib, placeFolders(lib, ['home', 'work', 'clients'], null, 0, T3));
-		expect(ids(childFolders(lib, null))).toEqual(['work', 'home', 'unsorted']);
+		expect(ids(treeFolders(lib, null))).toEqual(['work', 'home']);
 		expect(ids(childFolders(lib, 'work'))).toEqual(['clients']);
 	});
 
 	it('moves a folder among its new siblings, and never inside itself', () => {
 		let lib = base();
 		lib = applyChange(lib, placeFolders(lib, ['home'], null, 0, T3));
-		expect(ids(childFolders(lib, null))).toEqual(['home', 'unsorted', 'work']);
+		expect(ids(treeFolders(lib, null))).toEqual(['home', 'work']);
 		lib = applyChange(lib, placeFolders(lib, ['home'], 'work', 0, T3));
 		expect(ids(childFolders(lib, 'work'))).toEqual(['home', 'clients']);
 		expect(() => placeFolders(lib, ['work'], 'clients', 0, T3)).toThrow(/inside itself/);

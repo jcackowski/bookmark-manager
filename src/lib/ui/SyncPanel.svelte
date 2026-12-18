@@ -3,9 +3,8 @@
 	import { ago } from '#lib/core/time.ts';
 	import type { SyncState } from '#lib/ui/sync.svelte.ts';
 
-	/** Sync's place in the manager: connect, the status line, Sync now, disconnect. */
+	/** Sync's part of Settings: connect, the status line, Sync now, disconnect. The section heading is Settings'. */
 	let { sync }: { sync: SyncState } = $props();
-	const id = $props.id();
 
 	/** The time, read reactively: anything showing it is redone every 30 seconds while it's on screen. */
 	const subscribe = createSubscriber((update) => {
@@ -29,8 +28,7 @@
 	});
 </script>
 
-<section class="sync" aria-labelledby="{id}-heading">
-	<h2 id="{id}-heading" class="pane-heading">Sync</h2>
+<div class="sync">
 	{#if sync.phase === 'off'}
 		<p class="hint">Keep your bookmarks in a "Bookmark Manager" folder in your {service}, the same in every browser where you connect it.</p>
 		<button type="button" onclick={() => sync.connect()}>Connect {service}</button>
@@ -48,20 +46,9 @@
 	{#if sync.message}
 		<p class={sync.phase === 'error' || sync.phase === 'expired' ? 'error' : 'hint'} role={sync.phase === 'error' || sync.phase === 'expired' ? 'alert' : undefined}>{sync.message}</p>
 	{/if}
-</section>
+</div>
 
 <style>
-	.sync {
-		padding: var(--space-3) var(--space-2) 0;
-		margin-top: var(--space-3);
-		border-top: 1px solid var(--line);
-	}
-	.pane-heading {
-		font-size: var(--step--1);
-		font-weight: 600;
-		color: var(--text-2);
-		margin: 0 0 var(--space-2);
-	}
 	p {
 		margin: 0 0 var(--space-2);
 	}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/ui/Tip.svelte';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
 
@@ -92,6 +93,7 @@
 	}
 </script>
 
+<Tip text="Drag to resize, or right-click for set widths. Double-click to reset." side="right">
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
 	class={['handle', drag && 'dragging']}
@@ -104,7 +106,6 @@
 	aria-valuemax={max}
 	tabindex="0"
 	aria-keyshortcuts="Shift+F10"
-	title="Drag to resize, or right-click for set widths. Double-click to reset."
 	{onpointerdown}
 	{onpointermove}
 	{onpointerup}
@@ -113,6 +114,7 @@
 	{onkeydown}
 	{@attach menuTrigger((at, keyboard, el) => onmenu(at, el, keyboard))}
 ></div>
+</Tip>
 
 <style>
 	.handle {

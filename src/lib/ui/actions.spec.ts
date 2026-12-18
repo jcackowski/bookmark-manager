@@ -13,8 +13,8 @@ describe('folderActions', () => {
 		expect(labels(folderActions(folder('recipes'), null, handlers()))).toEqual(['New folder inside…', 'Rename…', 'Sort', 'Move to…', 'Select', '—', 'Move to Trash']);
 	});
 
-	it("doesn't offer moving Unsorted or putting it in Trash", () => {
-		expect(labels(folderActions(folder(UNSORTED_ID), null, handlers()))).toEqual(['New folder inside…', 'Rename…', 'Sort']);
+	it("doesn't offer moving Unsorted, folders inside it, or putting it in Trash", () => {
+		expect(labels(folderActions(folder(UNSORTED_ID), null, handlers()))).toEqual(['Rename…', 'Sort']);
 	});
 
 	it("checks the folder's sort and sets another", () => {

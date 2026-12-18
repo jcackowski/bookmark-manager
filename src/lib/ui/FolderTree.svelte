@@ -1,14 +1,14 @@
 <script lang="ts">
+	import Tip from '#lib/ui/Tip.svelte';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
-	import Inbox from '@lucide/svelte/icons/inbox';
 	import Square from '@lucide/svelte/icons/square';
 	import SquareCheck from '@lucide/svelte/icons/square-check';
 	import type { SvelteSet } from 'svelte/reactivity';
-	import { bookmarksIn, childFolders, type Library } from '#lib/core/library.ts';
-	import { UNSORTED_ID, type FolderRecord } from '#lib/core/types.ts';
+	import { bookmarksIn, treeFolders, type Library } from '#lib/core/library.ts';
+	import type { FolderRecord } from '#lib/core/types.ts';
 	import type { DragPayload, DragState } from '#lib/ui/drag.svelte.ts';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
@@ -23,7 +23,7 @@
 	 * Folders are chosen for batch actions in `selection` (marked with aria-checked, since aria-selected is the open
 	 * folder): Ctrl or Cmd+click, Shift+click for a range, Space, Shift+Up and Down, Ctrl+A for every folder in view,
 	 * and Escape to let go. While any are chosen each folder's icon becomes a box to tick, and in select mode (from the
-	 * menu's Select, for touch) a tap chooses rather than opens. Unsorted can't be chosen: it can't move or go to Trash.
+	 * menu's Select, for touch) a tap chooses rather than opens. Unsorted isn't in the tree: it's a fixed place above it.
 	 *
 	 * Folders drag (`drag`) among their siblings or into another folder: with a mouse from anywhere on the row, on touch
 	 * from the grip that takes "…"'s place in select mode. A chosen folder drags every chosen one. Alt+Up and Alt+Down
@@ -70,8 +70,8 @@
 	const rows = $derived.by(() => {
 		const out: Row[] = [];
 		const visit = (parentId: string | null, depth: number) => {
-			for (const folder of childFolders(library, parentId)) {
-				const hasChildren = childFolders(library, folder.id).length > 0;
+			for (const folder of treeFolders(library, parentId)) {
+				const hasChildren = treeFolders(library, folder.id).length > 0;
 				out.push({ folder, depth, parentId, hasChildren, count: bookmarksIn(library, folder.id).length });
 				if (hasChildren && expanded.has(folder.id)) visit(folder.id, depth + 1);
 			}
@@ -85,11 +85,10 @@
 
 	const picking = $derived(selection.active('folder'));
 	/** The folders in view that can be chosen, in order: what ranges and Ctrl+A cover. */
-	const choosable = $derived(rows.map((r) => r.folder.id).filter((id) => id !== UNSORTED_ID));
+	const choosable = $derived(rows.map((r) => r.folder.id));
 
 	/** Chooses a folder. `fromOpen`: a Ctrl- or Shift-click, which builds on the open folder. */
 	function pick(id: string, range: boolean, fromOpen = false) {
-		if (id === UNSORTED_ID) return;
 		const current = fromOpen && choosable.includes(selected) ? selected : null;
 		if (range) selection.extend('folder', choosable, id, current);
 		else selection.toggle('folder', id, current);
@@ -110,8 +109,7 @@
 	}
 
 	/** What dragging a folder moves: every chosen folder when it's one of them, else the folder alone. */
-	function payload(f: FolderRecord): DragPayload | null {
-		if (f.id === UNSORTED_ID) return null;
+	function payload(f: FolderRecord): DragPayload {
 		if (!selection.has('folder', f.id)) return { kind: 'folder', ids: [f.id], label: f.name };
 		const ids = rows.map((r) => r.folder.id).filter((id) => selection.ids.has(id));
 		return { kind: 'folder', ids, label: ids.length === 1 ? f.name : `${ids.length} folders` };
@@ -135,7 +133,7 @@
 		}
 		if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
 			e.preventDefault();
-			if (id !== UNSORTED_ID) onreorder(id, e.key === 'ArrowUp' ? -1 : 1);
+			onreorder(id, e.key === 'ArrowUp' ? -1 : 1);
 			return;
 		}
 		if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -200,7 +198,7 @@
 			aria-level={row.depth}
 			aria-selected={row.folder.id === selected}
 			aria-expanded={row.hasChildren ? expanded.has(row.folder.id) : undefined}
-			aria-checked={picking && row.folder.id !== UNSORTED_ID ? selection.has('folder', row.folder.id) : undefined}
+			aria-checked={picking ? selection.has('folder', row.folder.id) : undefined}
 			aria-haspopup="menu"
 			aria-keyshortcuts="Shift+F10"
 			tabindex={row.folder.id === focusable ? 0 : -1}
@@ -220,9 +218,7 @@
 			{:else}
 				<span class="twisty" aria-hidden="true"></span>
 			{/if}
-			{#if row.folder.id === UNSORTED_ID}
-				<Inbox class="icon" />
-			{:else if picking}
+			{#if picking}
 				<!-- The box is a pointer target for choosing; the folder's aria-checked carries the state. -->
 				<span
 					class="box"
@@ -238,27 +234,28 @@
 			<span class="name">{row.folder.name}</span>
 			<span class="count"><span class="visually-hidden">, </span>{row.count}<span class="visually-hidden"> {row.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>
 			<!-- A pointer route to the menu; keyboard users open it with Shift+F10 or the menu key on the folder. -->
-			<span
+			<Tip text="More actions (Shift+F10)"><span
 				class="more"
 				aria-hidden="true"
-				title="More actions (Shift+F10)"
 				data-menu-button
 				onclick={(e) => {
 					e.stopPropagation();
 					const li = e.currentTarget.closest('li')!;
 					onmenu(row.folder.id, { kind: 'below', rect: e.currentTarget.getBoundingClientRect() }, li, false);
 				}}><Ellipsis /></span
-			>
-			{#if row.folder.id !== UNSORTED_ID}
-				<!-- Touch's way to drag, in select mode; a mouse drags the row itself. Keyboard users have Alt+Up and Down. -->
-				<span class="grip" aria-hidden="true" data-drag-handle><GripVertical /></span>
-			{/if}
+			></Tip>
+			<!-- Touch's way to drag, in select mode; a mouse drags the row itself. Keyboard users have Alt+Up and Down. -->
+			<span class="grip" aria-hidden="true" data-drag-handle><GripVertical /></span>
 		</li>
 	{/each}
 </ul>
 
 <style>
+	/* 1px between rows, so chosen rows side by side read as separate rows. */
 	.tree {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
 		list-style: none;
 		margin: 0;
 		padding: 0;

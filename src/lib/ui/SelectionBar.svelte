@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/ui/Tip.svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import FolderInput from '@lucide/svelte/icons/folder-input';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
@@ -32,10 +33,10 @@
 	<p class="chosen" role="status">
 		{#if count}{count} <span class="visually-hidden">{noun}</span> chosen{:else}None chosen{/if}
 	</p>
-	<button type="button" class="icon-button" aria-label="Move to…" title="Move to…" disabled={!count} onclick={onmove}><FolderInput /></button>
-	<button type="button" class="icon-button danger" aria-label="Move to Trash" title="Move to Trash" disabled={!count} onclick={ontrash}><Trash2 /></button>
-	<button type="button" class="icon-button" aria-label="Select all" title="Select all" onclick={onall}><ListChecks /></button>
-	<button type="button" class="icon-button" aria-label="Done choosing" title="Done (Escape)" onclick={ondone}><Check /></button>
+	<Tip text="Move to…"><button type="button" class="icon-button" aria-label="Move to…" disabled={!count} onclick={onmove}><FolderInput /></button></Tip>
+	<Tip text="Move to Trash"><button type="button" class="icon-button danger" aria-label="Move to Trash" disabled={!count} onclick={ontrash}><Trash2 /></button></Tip>
+	<Tip text="Select all"><button type="button" class="icon-button" aria-label="Select all" onclick={onall}><ListChecks /></button></Tip>
+	<Tip text="Done (Escape)"><button type="button" class="icon-button" aria-label="Done choosing" aria-keyshortcuts="Escape" onclick={ondone}><Check /></button></Tip>
 </div>
 
 <style>

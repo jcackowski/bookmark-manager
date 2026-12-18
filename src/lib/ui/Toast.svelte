@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/ui/Tip.svelte';
 	import X from '@lucide/svelte/icons/x';
 	import type { Toast, ToastState } from '#lib/ui/toast.svelte.ts';
 
@@ -42,7 +43,7 @@
 			{#if t.action}
 				<button type="button" class="action" onclick={() => act(t)}>{t.action.label}</button>
 			{/if}
-			<button
+			<Tip text="Dismiss"><button
 				type="button"
 				class="close"
 				aria-label="Dismiss"
@@ -50,6 +51,7 @@
 					toasts.dismiss(t.id);
 					held = false;
 				}}><X /></button
+			></Tip
 			>
 		</div>
 	{/each}

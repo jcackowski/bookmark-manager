@@ -10,7 +10,9 @@
 	import X from '@lucide/svelte/icons/x';
 	import Search from '@lucide/svelte/icons/search';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import ImageIcon from '@lucide/svelte/icons/image';
+	import Inbox from '@lucide/svelte/icons/inbox';
+	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/global.css';
 	import { onMount, tick } from 'svelte';
@@ -19,6 +21,7 @@
 		bookmarkInTrash,
 		bookmarksIn,
 		childFolders,
+		treeFolders,
 		deleteFromTrash,
 		descendants,
 		emptyTrash,
@@ -78,13 +81,14 @@
 	import { SelectionState, type SelectionKind } from '#lib/ui/selection.svelte.ts';
 	import ResizeHandle from '#lib/ui/ResizeHandle.svelte';
 	import { fitWidth, maxWidth, SIDEBAR_MIN, SidebarState } from '#lib/ui/sidebar.svelte.ts';
-	import SyncPanel from '#lib/ui/SyncPanel.svelte';
 	import { SyncState, setSync } from '#lib/ui/sync.svelte.ts';
 	import Toast from '#lib/ui/Toast.svelte';
 	import TrashList from '#lib/ui/TrashList.svelte';
 	import { PageFinder } from '#lib/ui/page-finder.svelte.ts';
 	import { setToast, ToastState } from '#lib/ui/toast.svelte.ts';
-	import TransferDialog from '#lib/ui/TransferDialog.svelte';
+	import PlaceEntry from '#lib/ui/PlaceEntry.svelte';
+	import SettingsView from '#lib/ui/SettingsView.svelte';
+	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
 	 * The app: folders, the bookmarks in the chosen folder (or matching a search), and the edit panel. Wide windows
@@ -109,20 +113,21 @@
 		| { kind: 'new-folder'; parentId: string | null }
 		| { kind: 'rename-folder'; id: string }
 		| { kind: 'move'; what: SelectionKind; ids: string[] }
-		| { kind: 'transfer' }
 		| { kind: 'delete'; title: string; message: string; label: string; change: (l: Library, now: string) => Change; index: number }
 		| null;
 
 	let width = $state(0);
 	let chosenFolder = $state(UNSORTED_ID);
-	/** Whether the list pane shows Trash rather than the chosen folder. */
-	let view = $state<'folder' | 'trash'>('folder');
+	/** What the main pane shows: the chosen folder, Trash or Settings. A search shows its results over any of them. */
+	let view = $state<'folder' | 'trash' | 'settings'>('folder');
 	let editing = $state<string | null>(null);
 	let query = $state('');
 	let pane = $state<Pane>('list');
 	let drawerOpen = $state(false);
 	let dialog = $state<DialogState>(null);
 	let searchInput: HTMLInputElement | undefined = $state();
+	/** The main pane's sticky toolbar's height: rows reached by keyboard scroll into view below it. */
+	let toolbarHeight = $state(0);
 	/** Said to screen readers after a move without dragging: where the item went. */
 	let announcement = $state('');
 	/** The folders open in the tree. */
@@ -133,6 +138,12 @@
 	const folderId = $derived(liveFolder(lib.library, chosenFolder) ? chosenFolder : UNSORTED_ID);
 	const searching = $derived(query.trim() !== '');
 	const inTrash = $derived(view === 'trash' && !searching);
+	const inSettings = $derived(view === 'settings' && !searching);
+	/** The main pane's heading: a folder's path, or only its name in a narrow window, where there's room for little. */
+	const heading = $derived(
+		searching ? 'Search results' : inTrash ? 'Trash' : inSettings ? 'Settings' : columns === 1 ? (liveFolder(lib.library, folderId)?.name ?? '') : folderPath(lib.library, folderId)
+	);
+	const unsortedCount = $derived(bookmarksIn(lib.library, UNSORTED_ID).length);
 	const trashCount = $derived.by(() => {
 		const t = trashContents(lib.library);
 		return t.folders.length + t.bookmarks.length;
@@ -147,7 +158,11 @@
 		return b && !b.deleted && !bookmarkInTrash(lib.library, b) ? b : undefined;
 	});
 	/** Which folder or bookmark has its menu open, from the trigger's place in the tree or list. */
-	const menuFolder = $derived(menu.current?.trigger.closest<HTMLElement>('[role="treeitem"]')?.dataset.id ?? null);
+	const menuFolder = $derived.by(() => {
+		const t = menu.current?.trigger;
+		if (t?.dataset.place === 'Unsorted') return UNSORTED_ID;
+		return t?.closest<HTMLElement>('[role="treeitem"]')?.dataset.id ?? null;
+	});
 	const menuBookmark = $derived(menu.current?.trigger.dataset.bookmark ?? null);
 	const menuTrash = $derived(menu.current?.trigger.dataset.trash ?? null);
 	/** The chosen bookmarks still in the list, in its order, and the chosen folders that can still move. */
@@ -172,6 +187,8 @@
 	);
 
 	onMount(() => {
+		// The side panel's Settings button opens the manager here.
+		if (location.hash === '#settings') view = 'settings';
 		void platform.pages?.allowed().then((v) => (imagesAllowed = v));
 		let stop = () => {};
 		let stopSync = () => {};
@@ -183,6 +200,14 @@
 			stop();
 			stopSync();
 		};
+	});
+
+	// One pane at a time, the window scrolls: keep rows reached by keyboard below the sticky toolbar there too.
+	$effect(() => {
+		if (columns >= 2) return;
+		const root = document.documentElement;
+		root.style.scrollPaddingTop = `${toolbarHeight}px`;
+		return () => (root.style.scrollPaddingTop = '');
 	});
 
 	// Read pages for missing images and titles whenever the library changes (an import, a save, another device's
@@ -213,10 +238,14 @@
 		query = '';
 	}
 
-	function showTrash() {
-		if (selection.kind === 'bookmark') selection.clear();
-		view = 'trash';
-		query = '';
+	/** Opens a place from the sidebar's top (Unsorted, Trash, Settings); in a narrow window the drawer closes. */
+	function openPlace(place: 'unsorted' | 'trash' | 'settings') {
+		if (place === 'unsorted') chooseFolder(UNSORTED_ID);
+		else {
+			if (selection.kind === 'bookmark') selection.clear();
+			view = place;
+			query = '';
+		}
 		if (narrow) {
 			pane = 'list';
 			closeDrawer('list');
@@ -238,15 +267,20 @@
 		document.querySelector<HTMLElement>(`[data-bookmark="${id}"]`)?.focus();
 	}
 
-	/** The bar's folders button: opens the drawer in a narrow window, else shows or hides the sidebar. */
+	/**
+	 * The folders buttons: in a narrow window the toolbar's opens the drawer; else the sidebar's hides it and the
+	 * toolbar's shows it again. Focus goes to the button that takes the place of the one pressed.
+	 */
 	async function toggleFolders() {
 		if (!narrow) {
 			sidebar.toggle();
+			await tick();
+			document.getElementById(sidebar.hidden ? 'folders-button' : 'hide-folders')?.focus();
 			return;
 		}
 		drawerOpen = true;
 		await tick();
-		document.querySelector<HTMLElement>('#folders-pane [role="tree"] [tabindex="0"]')?.focus();
+		document.querySelector<HTMLElement>('#folders-pane [aria-current="page"], #folders-pane [role="tree"] [tabindex="0"]')?.focus();
 	}
 
 	/** Closes the drawer, with focus on the list's heading (after choosing a folder) or back on the folders button. */
@@ -385,7 +419,7 @@
 	}
 
 	function folderPlace(id: string): Place {
-		const siblings = childFolders(lib.library, parentFolder(lib.library, id));
+		const siblings = treeFolders(lib.library, parentFolder(lib.library, id));
 		return { index: siblings.findIndex((f) => f.id === id), count: siblings.length };
 	}
 
@@ -416,7 +450,7 @@
 	/** Moves a folder one place up or down among its siblings. */
 	async function reorderFolder(id: string, delta: -1 | 1) {
 		const parent = parentFolder(lib.library, id);
-		const siblings = childFolders(lib.library, parent);
+		const siblings = treeFolders(lib.library, parent);
 		const to = siblings.findIndex((f) => f.id === id) + delta;
 		if (to < 0 || to >= siblings.length) return;
 		const was = document.activeElement;
@@ -468,7 +502,7 @@
 			index = opensInto ? 0 : Number.MAX_SAFE_INTEGER;
 		} else {
 			parent = parentFolder(lib.library, t.id);
-			index = childFolders(lib.library, parent)
+			index = treeFolders(lib.library, parent)
 				.filter((f) => !moving.has(f.id))
 				.findIndex((f) => f.id === t.id) + (t.where === 'after' ? 1 : 0);
 		}
@@ -531,47 +565,7 @@
 
 <!-- While the drawer is open, the rest of the app is inert: focus and screen readers stay in the drawer. -->
 <div class={['app', columns >= 2 && 'side-by-side']} bind:clientWidth={width} inert={drawerShown}>
-	<header class="bar">
-		<button
-			type="button"
-			id="folders-button"
-			class="icon-button folders-button"
-			aria-label="Folders"
-			aria-expanded={narrow ? drawerShown : treeInPane}
-			aria-controls="folders-pane"
-			title={narrow ? 'Folders' : sidebar.hidden ? 'Show folders' : 'Hide folders'}
-			onclick={toggleFolders}
-			>{#if narrow}<MenuIcon />{:else if sidebar.hidden}<PanelLeftOpen />{:else}<PanelLeftClose />{/if}</button
-		>
-		<h1 class="app-name">Bookmarks</h1>
-		<div class="search" role="search">
-			<label for="search" class="visually-hidden">Search bookmarks</label>
-			<Search class="search-icon" />
-			<input
-				id="search"
-				type="search"
-				bind:this={searchInput}
-				bind:value={query}
-				placeholder="Search all bookmarks  ( / )"
-				autocomplete="off"
-				oninput={() => {
-					if (selection.kind === 'bookmark') selection.clear();
-					if (columns === 1 && pane !== 'list') pane = 'list';
-				}}
-				onkeydown={(e) => e.key === 'Escape' && (query = '')}
-				disabled={lib.phase !== 'ready'}
-			/>
-		</div>
-		<div class="bar-actions">
-			{#if platform.openManager}
-				<button type="button" onclick={platform.openManager}>Open manager</button>
-			{/if}
-			<!-- Beside a page (the side panel), This page saves it; adding by address is in the manager. -->
-			{#if !platform.beside}
-				<button type="button" class="primary" onclick={() => (dialog = { kind: 'add' })} disabled={lib.phase !== 'ready'}><Plus /><span class="add-label">Add bookmark</span></button>
-			{/if}
-		</div>
-	</header>
+	<h1 class="visually-hidden">Bookmarks</h1>
 
 	{#if lib.phase === 'loading'}
 		<p class="message" role="status">Opening your bookmarks…</p>
@@ -610,59 +604,118 @@
 				</div>
 			{/if}
 
-			{#if showList && inTrash}
-				<section class="pane list-pane" aria-labelledby="list-heading">
-					<div class="list-head">
-						<h2 id="list-heading" class="list-heading" tabindex="-1">Trash</h2>
-						<p class="count" role="status">{trashCount} {trashCount === 1 ? 'item' : 'items'}</p>
-						{#if trashCount}
-							<button type="button" class="danger empty-trash" onclick={() => confirmDelete('Empty Trash?', 'Empty Trash', emptyTrash)}>Empty Trash</button>
-						{/if}
-					</div>
-					<TrashList library={lib.library} menuFor={menuTrash} onmenu={trashMenu} />
-				</section>
-			{:else if showList}
-				<section class="pane list-pane" aria-labelledby="list-heading">
-					<div class="list-head">
-						<h2 id="list-heading" class="list-heading" tabindex="-1">{searching ? 'Search results' : folderPath(lib.library, folderId)}</h2>
-						<p class="count" role="status">
-							{bookmarks.length}
-							{bookmarks.length === 1 ? 'bookmark' : 'bookmarks'}{searching ? ` match "${query.trim()}"` : ''}
-						</p>
-						{#if !searching && bookmarks.length > 1}
-							<button
-								type="button"
-								class="sort-button"
-								aria-haspopup="menu"
-								aria-expanded={menu.current?.label === 'Sort bookmarks'}
-								aria-label="Sort: {SORT_LABELS[sort]}"
-								onclick={sortMenu}><ArrowUpDown />{SORT_LABELS[sort]}<ChevronDown /></button
-							>
-						{/if}
-						{#if selection.active('bookmark')}
-							<div class="selection">
-								<SelectionBar
-									kind="bookmark"
-									count={chosenBookmarks.length}
-									onmove={bookmarkBatch.move}
-									ontrash={bookmarkBatch.trash}
-									onall={() => selection.set('bookmark', bookmarks.map((b) => b.id))}
-									ondone={() => selection.clear()}
+			{#if showList}
+				<section class="pane list-pane" aria-labelledby="list-heading" style:scroll-padding-top="{toolbarHeight}px">
+					<div class="toolbar" bind:offsetHeight={toolbarHeight}>
+						<div class="toolbar-row">
+							{#if narrow || sidebar.hidden}
+								<div class="folders-at"><Tip text={narrow ? 'Folders' : 'Show folders'}
+									><button
+										type="button"
+										id="folders-button"
+										class="icon-button"
+										aria-label={narrow ? 'Folders' : 'Show folders'}
+										aria-expanded={narrow ? drawerShown : false}
+										aria-controls="folders-pane"
+										onclick={toggleFolders}>{#if narrow}<MenuIcon />{:else}<PanelLeftOpen />{/if}</button
+									></Tip
+								></div>
+							{/if}
+							<div class="title">
+								<h2 id="list-heading" class="list-heading" tabindex="-1" title={heading}>{heading}</h2>
+								{#if inTrash}
+									<p class="count" role="status">{trashCount} {trashCount === 1 ? 'item' : 'items'}</p>
+								{:else if !inSettings}
+									<p class="count" role="status">
+										{bookmarks.length}
+										{bookmarks.length === 1 ? 'bookmark' : 'bookmarks'}{searching ? ` match "${query.trim()}"` : ''}
+									</p>
+								{/if}
+							</div>
+							<div class="search" role="search">
+								<label for="search" class="visually-hidden">Search bookmarks</label>
+								<Search class="search-icon" />
+								<input
+									id="search"
+									type="search"
+									bind:this={searchInput}
+									bind:value={query}
+									placeholder="Search  ( / )"
+									autocomplete="off"
+									aria-keyshortcuts="/"
+									oninput={() => {
+										if (selection.kind === 'bookmark') selection.clear();
+										if (columns === 1 && pane !== 'list') pane = 'list';
+									}}
+									onkeydown={(e) => e.key === 'Escape' && (query = '')}
 								/>
 							</div>
+							{#if inTrash && trashCount}
+								<div class="sort-at">
+									<button type="button" class="danger" onclick={() => confirmDelete('Empty Trash?', 'Empty Trash', emptyTrash)}>Empty Trash</button>
+								</div>
+							{:else if !inTrash && !inSettings && !searching && bookmarks.length > 1}
+								<div class="sort-at">
+									<button
+										type="button"
+										class="sort-button"
+										aria-haspopup="menu"
+										aria-expanded={menu.current?.label === 'Sort bookmarks'}
+										aria-label="Sort: {SORT_LABELS[sort]}"
+										onclick={sortMenu}><ArrowUpDown />{SORT_LABELS[sort]}<ChevronDown /></button
+									>
+								</div>
+							{/if}
+							<div class="end">
+								{#if platform.openManager}
+									<Tip text="Open manager"
+										><button type="button" class="icon-button" aria-label="Open manager" onclick={() => platform.openManager?.()}><ExternalLink /></button></Tip
+									>
+								{/if}
+								<!-- Beside a page (the side panel), This page saves it; adding by address is in the manager. -->
+								{#if !platform.beside}
+									{#if narrow}
+										<Tip text="Add bookmark"
+											><button type="button" class="primary icon-button add" aria-label="Add bookmark" onclick={() => (dialog = { kind: 'add' })}><Plus /></button></Tip
+										>
+									{:else}
+										<button type="button" class="primary add" aria-label="Add bookmark" onclick={() => (dialog = { kind: 'add' })}><Plus />Add</button>
+									{/if}
+								{/if}
+							</div>
+						</div>
+						{#if selection.active('bookmark') && !inTrash && !inSettings}
+							<SelectionBar
+								kind="bookmark"
+								count={chosenBookmarks.length}
+								onmove={bookmarkBatch.move}
+								ontrash={bookmarkBatch.trash}
+								onall={() => selection.set('bookmark', bookmarks.map((b) => b.id))}
+								ondone={() => selection.clear()}
+							/>
 						{/if}
 					</div>
-					<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={searching} menuFor={menuBookmark} {selection} {drag} onedit={edit} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
-						{#snippet empty()}
-							{#if searching}
-								No bookmarks match "{query.trim()}". Search looks at titles, addresses and descriptions in every folder.
-							{:else if platform.beside}
-								Nothing in this folder yet. Use Save page above to save the page you're reading.
-							{:else}
-								Nothing in this folder yet. Use Add bookmark to save a page here.
-							{/if}
-						{/snippet}
-					</BookmarkList>
+					{#if inTrash}
+						<TrashList library={lib.library} menuFor={menuTrash} onmenu={trashMenu} />
+					{:else if inSettings}
+						<SettingsView {sync} {imagesAllowed} onallowimages={allowImages} onshowfolder={(id) => {
+							chooseFolder(id);
+							reveal(id);
+							expanded.add(id);
+						}} />
+					{:else}
+						<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={searching} menuFor={menuBookmark} {selection} {drag} onedit={edit} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
+							{#snippet empty()}
+								{#if searching}
+									No bookmarks match "{query.trim()}". Search looks at titles, addresses and descriptions in every folder.
+								{:else if platform.beside}
+									Nothing in this folder yet. Use Save page above to save the page you're reading.
+								{:else}
+									Nothing in this folder yet. Use Add to save a page here.
+								{/if}
+							{/snippet}
+						</BookmarkList>
+					{/if}
 				</section>
 			{/if}
 
@@ -676,17 +729,50 @@
 </div>
 
 {#snippet folders()}
+	<div class="side-top">
+		{#if narrow}
+			<Tip text="Close folders"
+				><button type="button" class="icon-button" aria-label="Close folders" onclick={() => closeDrawer('button')}><X /></button></Tip
+			>
+		{:else}
+			<Tip text="Hide folders"
+				><button type="button" id="hide-folders" class="icon-button" aria-label="Hide folders" aria-expanded="true" aria-controls="folders-pane" onclick={toggleFolders}
+					><PanelLeftClose /></button
+				></Tip
+			>
+		{/if}
+		<Tip text="Settings"
+			><button
+				type="button"
+				class={['icon-button', 'settings-button', inSettings && 'current']}
+				aria-label="Settings"
+				aria-current={inSettings ? 'page' : undefined}
+				onclick={() => (platform.beside && platform.openManager ? platform.openManager('settings') : openPlace('settings'))}><SettingsIcon /></button
+			></Tip
+		>
+	</div>
+	<div class="places">
+		<PlaceEntry
+			icon={Inbox}
+			name="Unsorted"
+			count={unsortedCount}
+			noun={['bookmark', 'bookmarks']}
+			current={!inTrash && !inSettings && !searching && folderId === UNSORTED_ID}
+			menuOpen={menuFolder === UNSORTED_ID}
+			dropId={UNSORTED_ID}
+			onclick={() => openPlace('unsorted')}
+			onmenu={(at, trigger, keyboard) => folderMenu(UNSORTED_ID, at, trigger, keyboard)}
+		/>
+		<PlaceEntry icon={Trash2} name="Trash" count={trashCount} noun={['item', 'items']} current={inTrash} onclick={() => openPlace('trash')} />
+	</div>
 	<div class="pane-head">
 		<h2 id="folders-heading" class="pane-heading">Folders</h2>
-		<div class="pane-head-actions">
-			<button type="button" class="icon-button" aria-label="New folder" title="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button>
-			{#if narrow}
-				<button type="button" class="icon-button" aria-label="Close folders" title="Close folders" onclick={() => closeDrawer('button')}><X /></button>
-			{/if}
-		</div>
+		<Tip text="New folder"
+			><button type="button" class="icon-button" aria-label="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button></Tip
+		>
 	</div>
 	{#if selection.active('folder')}
-		<div class="selection tree-selection">
+		<div class="tree-selection">
 			<SelectionBar
 				kind="folder"
 				count={tickedFolders}
@@ -699,7 +785,7 @@
 	{/if}
 	<FolderTree
 		library={lib.library}
-		selected={inTrash ? '' : folderId}
+		selected={inTrash || inSettings ? '' : folderId}
 		{expanded}
 		{selection}
 		{drag}
@@ -713,21 +799,6 @@
 		}}
 		onmenu={folderMenu}
 	/>
-	<button type="button" class={['trash-entry', inTrash && 'current']} aria-current={inTrash ? 'page' : undefined} onclick={showTrash}>
-		<Trash2 class="icon" /><span class="trash-name">Trash</span><span class="trash-count"><span class="visually-hidden">, </span>{trashCount}<span class="visually-hidden"> {trashCount === 1 ? 'item' : 'items'}</span></span>
-	</button>
-	{#if !platform.beside}
-		<div class="library-actions">
-			<button type="button" onclick={() => (dialog = { kind: 'transfer' })}>Import and export</button>
-			{#if imagesAllowed === false}
-				<button type="button" aria-describedby="images-hint" onclick={allowImages}><ImageIcon />Show page images</button>
-				<p id="images-hint" class="hint">Reads the pages you save to find their preview images. Your browser asks first.</p>
-			{/if}
-		</div>
-		{#if sync}
-			<SyncPanel {sync} />
-		{/if}
-	{/if}
 {/snippet}
 
 {#if narrow && lib.phase === 'ready'}
@@ -756,9 +827,8 @@
 	<AddBookmarkDialog
 		folderId={folderId}
 		ondone={(id) => {
-			query = '';
 			const b = lib.library.bookmarks.get(id);
-			if (b) chosenFolder = b.folderId;
+			if (b) chooseFolder(b.folderId);
 		}}
 		onclose={() => (dialog = null)}
 	/>
@@ -769,15 +839,6 @@
 		ondone={(id) => {
 			chooseFolder(id);
 			reveal(id);
-		}}
-		onclose={() => (dialog = null)}
-	/>
-{:else if dialog?.kind === 'transfer'}
-	<TransferDialog
-		onimported={(id) => {
-			if (!id) return;
-			chooseFolder(id);
-			expanded.add(id);
 		}}
 		onclose={() => (dialog = null)}
 	/>
@@ -825,7 +886,7 @@
 		display: flex;
 		flex-direction: column;
 	}
-	/* Side by side, the window doesn't scroll: each pane does, under the bar, so the folders stay in view. */
+	/* Side by side, the window doesn't scroll: each pane does, so the folders stay in view. */
 	.side-by-side {
 		height: 100dvh;
 		min-height: 0;
@@ -835,68 +896,6 @@
 	}
 	.side-by-side .pane {
 		overflow-y: auto;
-	}
-	.bar {
-		display: grid;
-		grid-template-columns: auto auto minmax(0, 36rem) auto;
-		grid-template-areas: 'folders name search add';
-		justify-content: start;
-		align-items: center;
-		gap: var(--space-2) var(--space-4);
-		padding: var(--space-2) var(--space-4);
-		border-bottom: 1px solid var(--line);
-		background: var(--surface);
-	}
-	.folders-button {
-		grid-area: folders;
-		margin-left: calc(-1 * var(--space-2));
-	}
-	.app-name {
-		grid-area: name;
-		font-family: var(--font-read);
-		font-size: var(--step-2);
-		font-weight: 600;
-		margin: 0;
-	}
-	.search {
-		grid-area: search;
-		position: relative;
-	}
-	.search :global(.search-icon) {
-		position: absolute;
-		left: var(--space-3);
-		top: 50%;
-		translate: 0 -50%;
-		color: var(--text-2);
-		pointer-events: none;
-	}
-	.search input {
-		padding-left: calc(var(--space-3) + var(--icon) + var(--space-2));
-	}
-	.bar-actions {
-		grid-area: add;
-		display: flex;
-		gap: var(--space-2);
-	}
-	/* The smallest phones have no room for the label beside the folders button and the name: "+" alone shows, and
-	   the label stays as the button's accessible name. */
-	@media (max-width: 359px) {
-		.add-label {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
-			white-space: nowrap;
-		}
-	}
-	/* Narrow (the side panel, phones): the name and Add bookmark on one row, search across the next. */
-	@media (max-width: 679px) {
-		.bar {
-			grid-template-columns: auto 1fr auto;
-			grid-template-areas: 'folders name add' 'search search search';
-			justify-content: stretch;
-		}
 	}
 	.panes {
 		flex: 1;
@@ -919,107 +918,151 @@
 	.tree-pane {
 		padding: var(--space-3) var(--space-2);
 	}
+	.side-top {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		margin: calc(-1 * var(--space-1)) 0 var(--space-2);
+	}
+	.settings-button.current {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	/* 1px between entries, as in the tree, so an open place next to a hovered one reads as two rows. */
+	.places {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		padding-bottom: var(--space-2);
+		margin-bottom: var(--space-2);
+		border-bottom: 1px solid var(--line);
+	}
 	.pane-heading {
 		font-size: var(--step--1);
 		font-weight: 600;
 		color: var(--text-2);
-		margin: 0 var(--space-2) var(--space-2);
+		margin: 0 var(--space-2);
 	}
 	.pane-head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		margin: calc(-1 * var(--space-1)) 0 var(--space-1);
-	}
-	.pane-head .pane-heading {
-		margin-bottom: 0;
-	}
-	.pane-head-actions {
-		display: flex;
-	}
-	.library-actions {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-2);
-		padding: var(--space-3) var(--space-2) 0;
-		margin-top: var(--space-2);
-		border-top: 1px solid var(--line);
-	}
-	.library-actions .hint {
-		margin: 0;
+		margin-bottom: var(--space-1);
 	}
 	.list-pane {
 		background: var(--surface);
 	}
-	.list-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--space-1) var(--space-3);
-		padding: var(--space-3) var(--space-4);
+	/* The main pane's toolbar stays at the top as its list scrolls: the pane scrolls side by side, the window when
+	   one pane shows at a time. */
+	.toolbar {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		background: var(--surface);
 		border-bottom: 1px solid var(--line);
 	}
+	.toolbar-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		padding: var(--space-2) var(--space-4);
+	}
+	.toolbar :global(.selection-bar) {
+		padding: 0 var(--space-4) var(--space-2);
+	}
+	.folders-at {
+		margin-left: calc(-1 * var(--space-2));
+	}
+	.title {
+		flex: 1 1 auto;
+		min-width: 0;
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-3);
+	}
 	.list-heading {
+		min-width: 0;
 		font-family: var(--font-read);
 		font-size: var(--step-2);
 		font-weight: 600;
-		line-height: 1.2;
+		/* Tall enough for Literata's descenders, which overflow: hidden would otherwise clip. */
+		line-height: 1.4;
 		margin: 0;
-		overflow-wrap: anywhere;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.count {
+		flex: none;
 		margin: 0;
 		color: var(--text-2);
 		font-size: var(--step--1);
+		white-space: nowrap;
 	}
-	.selection {
-		flex-basis: 100%;
+	.search {
+		flex: 0 1 28rem;
+		min-width: 12rem;
+		position: relative;
 	}
-	.empty-trash {
-		margin-left: auto;
+	.search :global(.search-icon) {
+		position: absolute;
+		left: var(--space-3);
+		top: 50%;
+		translate: 0 -50%;
+		color: var(--text-2);
+		pointer-events: none;
 	}
-	.trash-entry {
+	.search input {
+		padding-left: calc(var(--space-3) + var(--icon) + var(--space-2));
+	}
+	.end {
 		display: flex;
-		align-items: center;
 		gap: var(--space-2);
-		width: 100%;
-		min-height: var(--target);
-		margin-top: var(--space-1);
-		/* The folder tree's indent for a top-level folder (its arrow's width), so the icons line up. */
-		padding: 0 var(--space-3) 0 calc(var(--icon) + var(--space-2));
-		border: none;
-		border-radius: var(--radius);
-		background: transparent;
-		color: var(--text);
-		font: inherit;
-		text-align: start;
 	}
-	.trash-entry :global(.icon) {
-		color: var(--text-2);
-	}
-	@media (hover: hover) {
-		.trash-entry:hover {
-			background: var(--surface-2);
+	/* Narrow (phones, the side panel): the folders button, the name and Add on top; search and Sort below. */
+	@media (max-width: 679px) {
+		.toolbar-row {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-areas: 'folders title end' 'search search sort';
+			padding: var(--space-2) var(--space-3);
 		}
-	}
-	.trash-entry.current {
-		background: var(--surface-2);
-		box-shadow: inset 3px 0 0 var(--accent);
-	}
-	.trash-name {
-		flex: 1;
-	}
-	.trash-count {
-		color: var(--text-2);
-		font-size: var(--step--1);
-		font-variant-numeric: tabular-nums;
+		.folders-at {
+			grid-area: folders;
+		}
+		/* The count goes under the name, so the name has the row's width. */
+		.title {
+			grid-area: title;
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 0;
+		}
+		.list-heading {
+			max-width: 100%;
+		}
+		.search {
+			grid-area: search;
+			min-width: 0;
+		}
+		.toolbar-row:not(:has(.sort-at)) .search {
+			grid-column: 1 / -1;
+		}
+		.sort-at {
+			grid-area: sort;
+		}
+		/* Its column is as wide as Sort below it: keep Add at the right edge. */
+		.end {
+			grid-area: end;
+			justify-self: end;
+		}
+		.toolbar :global(.selection-bar) {
+			padding: 0 var(--space-3) var(--space-2);
+		}
 	}
 	.sort-button {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		margin-left: auto;
 		padding-inline: var(--space-2);
 		border-color: transparent;
 		background: transparent;

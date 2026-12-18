@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { exportHtml, exportJson, importHtml, mergedCounts, readExport } from '#lib/core/transfer.ts';
-	import Dialog from '#lib/ui/Dialog.svelte';
 	import { download } from '#lib/ui/download.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 
 	/**
-	 * Export (bookmarks.json, and a browser bookmark file) and import (either kind). A browser file goes into a new
-	 * folder, which `onimported` gets so it can be shown; a bookmarks.json is merged in, the newer copy of each winning.
+	 * Settings' Import and export: export (bookmarks.json, and a browser bookmark file) and import (either kind). A
+	 * browser file goes into a new folder, which `onshow` opens when asked; a bookmarks.json is merged in, the newer
+	 * copy of each winning.
 	 */
-	let { onimported, onclose }: { onimported: (folderId: string | null) => void; onclose: () => void } = $props();
+	let { onshow }: { onshow: (folderId: string) => void } = $props();
 
 	const lib = getLibrary();
 	const id = $props.id();
@@ -16,6 +16,8 @@
 	let busy = $state(false);
 	let result = $state('');
 	let error = $state('');
+	/** The folder the last browser file went into, offered to open. */
+	let imported = $state<string | null>(null);
 
 	const today = () => new Date().toISOString().slice(0, 10);
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -32,6 +34,7 @@
 		busy = true;
 		result = '';
 		error = '';
+		imported = null;
 		try {
 			const text = await file.text();
 			if (/\.json$/i.test(file.name) || text.trimStart().startsWith('{')) {
@@ -45,7 +48,6 @@
 				]
 					.filter(Boolean)
 					.join(' ');
-				onimported(null);
 			} else {
 				let rootId: string | null = null;
 				let counts = { folders: 0, bookmarks: 0, alreadySaved: 0, skipped: 0 };
@@ -65,7 +67,7 @@
 				} else {
 					result = [`Imported ${plural(counts.bookmarks, 'bookmark', 'bookmarks')} in ${plural(counts.folders + 1, 'folder', 'folders')}, under "Imported ${today()}".`, ...leftOut].filter(Boolean).join(' ');
 				}
-				onimported(rootId);
+				imported = rootId;
 			}
 		} catch (err) {
 			error = (err as Error).message;
@@ -76,31 +78,28 @@
 	}
 </script>
 
-<Dialog title="Import and export" {onclose}>
-	{#snippet children(close)}
-		<section aria-labelledby="{id}-export">
-			<h3 id="{id}-export" class="sub">Export</h3>
-			<p class="hint">bookmarks.json keeps everything this app knows and can be imported here again. The .html file is the bookmarks file every browser can import.</p>
-			<div class="actions">
-				<button type="button" onclick={() => exportFile('json')}>Download bookmarks.json</button>
-				<button type="button" onclick={() => exportFile('html')}>Download .html for browsers</button>
-			</div>
-		</section>
-		<section aria-labelledby="{id}-import">
-			<h3 id="{id}-import" class="sub">Import</h3>
-			<label for="{id}-file">Choose a file</label>
-			<input id="{id}-file" type="file" accept=".html,.htm,.json,text/html,application/json" onchange={importFile} disabled={busy} aria-describedby="{id}-file-hint" />
-			<p id="{id}-file-hint" class="hint">A browser's bookmarks file (.html) goes into a new folder; pages you already have are left out. A bookmarks.json from this app is merged in, and for each bookmark the newer copy wins.</p>
-			<p class="status" role="status">
-				{#if busy}Importing…{:else if result}{result}{/if}
-			</p>
-			{#if error}<p class="error" role="alert">{error}</p>{/if}
-		</section>
-		<div class="actions end">
-			<button type="button" onclick={close}>Close</button>
-		</div>
-	{/snippet}
-</Dialog>
+<section aria-labelledby="{id}-export">
+	<h4 id="{id}-export" class="sub">Export</h4>
+	<p class="hint">bookmarks.json keeps everything this app knows and can be imported here again. The .html file is the bookmarks file every browser can import.</p>
+	<div class="actions">
+		<button type="button" onclick={() => exportFile('json')}>Download bookmarks.json</button>
+		<button type="button" onclick={() => exportFile('html')}>Download .html for browsers</button>
+	</div>
+</section>
+<section aria-labelledby="{id}-import">
+	<h4 id="{id}-import" class="sub">Import</h4>
+	<label for="{id}-file">Choose a file</label>
+	<input id="{id}-file" type="file" accept=".html,.htm,.json,text/html,application/json" onchange={importFile} disabled={busy} aria-describedby="{id}-file-hint" />
+	<p id="{id}-file-hint" class="hint">A browser's bookmarks file (.html) goes into a new folder; pages you already have are left out. A bookmarks.json from this app is merged in, and for each bookmark the newer copy wins.</p>
+	<p class="status" role="status">
+		{#if busy}Importing…{:else if result}{result}{/if}
+	</p>
+	{#if imported}
+		{@const folder = imported}
+		<button type="button" class="show" onclick={() => onshow(folder)}>Show the imported folder</button>
+	{/if}
+	{#if error}<p class="error" role="alert">{error}</p>{/if}
+</section>
 
 <style>
 	section + section {
@@ -130,7 +129,7 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	.end {
-		margin-top: var(--space-6);
+	.show {
+		margin-top: var(--space-2);
 	}
 </style>

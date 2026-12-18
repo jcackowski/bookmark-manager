@@ -67,6 +67,12 @@ button.icon-button:hover {
 	background: var(--surface-2);
 	color: var(--text);
 }
+/* An icon-only primary action (Add, in narrow windows). */
+button.icon-button.primary {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--accent-text);
+}
 
 input,
 textarea,

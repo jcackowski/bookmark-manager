@@ -63,8 +63,8 @@ export interface Platform {
 		/** Calls `onChange` when another page comes into view or the one in view changes; returns a function that stops. */
 		watch(onChange: () => void): () => void;
 	};
-	/** Opens the full manager in a tab; absent where the app already is the full manager. */
-	openManager?(): void;
+	/** Opens the full manager in a tab, on Settings when asked; absent where the app already is the full manager. */
+	openManager?(view?: 'settings'): void;
 	/** Reading bookmarks' pages; absent where this build can't read other sites' pages (the web app). */
 	readonly pages?: PageReader;
 	/** Cloud sync; absent where this build has none set up. */

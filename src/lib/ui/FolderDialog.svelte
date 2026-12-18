@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { addFolder, editFolder, folderOptions, liveFolder } from '#lib/core/library.ts';
+	import { addFolder, editFolder, folderPlaces, liveFolder } from '#lib/core/library.ts';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 
@@ -18,7 +18,7 @@
 	let name = $state(existing?.name ?? '');
 	let parent = $state(untrack(() => parentId ?? ''));
 	let error = $state('');
-	const options = $derived(folderOptions(lib.library));
+	const options = $derived(folderPlaces(lib.library));
 
 	async function save(e: SubmitEvent, close: () => void) {
 		e.preventDefault();
