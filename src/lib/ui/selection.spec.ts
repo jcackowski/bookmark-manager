@@ -30,6 +30,24 @@ describe('SelectionState', () => {
 		s.extend('bookmark', ['a', 'b', 'c', 'd'], 'd');
 		expect([...s.ids].sort()).toEqual(['b', 'c', 'd']);
 	});
+	it('counts the open item as chosen when the first click builds a choice', () => {
+		const order = ['a', 'b', 'c', 'd', 'e'];
+		const s = new SelectionState();
+		s.extend('bookmark', order, 'd', 'b');
+		expect([...s.ids].sort()).toEqual(['b', 'c', 'd']);
+		s.clear();
+		s.toggle('bookmark', 'c', 'a');
+		expect([...s.ids].sort()).toEqual(['a', 'c']);
+		s.clear();
+		s.toggle('bookmark', 'a', 'a');
+		expect([...s.ids]).toEqual(['a']);
+	});
+	it('leaves out the open item once a choice has started', () => {
+		const s = new SelectionState();
+		s.toggle('bookmark', 'x');
+		s.toggle('bookmark', 'y', 'open');
+		expect([...s.ids].sort()).toEqual(['x', 'y']);
+	});
 	it('keeps select mode on with nothing chosen, until cleared', () => {
 		const s = new SelectionState();
 		s.start('bookmark', 'x');

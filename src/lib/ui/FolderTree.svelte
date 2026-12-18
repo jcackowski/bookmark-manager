@@ -87,15 +87,21 @@
 	/** The folders in view that can be chosen, in order: what ranges and Ctrl+A cover. */
 	const choosable = $derived(rows.map((r) => r.folder.id).filter((id) => id !== UNSORTED_ID));
 
-	function pick(id: string, range: boolean) {
+	/** Chooses a folder. `fromOpen`: a Ctrl- or Shift-click, which builds on the open folder. */
+	function pick(id: string, range: boolean, fromOpen = false) {
 		if (id === UNSORTED_ID) return;
-		if (range) selection.extend('folder', choosable, id);
-		else selection.toggle('folder', id);
+		const current = fromOpen && choosable.includes(selected) ? selected : null;
+		if (range) selection.extend('folder', choosable, id, current);
+		else selection.toggle('folder', id, current);
 	}
 
 	function onRowClick(e: MouseEvent, id: string) {
-		if ((selection.mode && selection.kind === 'folder') || e.ctrlKey || e.metaKey || e.shiftKey) {
+		if (selection.mode && selection.kind === 'folder') {
 			pick(id, e.shiftKey);
+			return;
+		}
+		if (e.ctrlKey || e.metaKey || e.shiftKey) {
+			pick(id, e.shiftKey, true);
 			return;
 		}
 		if (selection.kind === 'folder') selection.clear();

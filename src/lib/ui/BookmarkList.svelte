@@ -58,9 +58,11 @@
 	const order = $derived(bookmarks.map((b) => b.id));
 
 	/** Chooses or lets go of a bookmark: Shift adds the range from the last one chosen. */
-	function pick(e: MouseEvent, id: string) {
-		if (e.shiftKey) selection.extend('bookmark', order, id);
-		else selection.toggle('bookmark', id);
+	/** Chooses from a click. `fromOpen`: a Ctrl- or Shift-click on a row, which builds on the bookmark being edited. */
+	function pick(e: MouseEvent, id: string, fromOpen = false) {
+		const current = fromOpen && selected && order.includes(selected) ? selected : null;
+		if (e.shiftKey) selection.extend('bookmark', order, id, current);
+		else selection.toggle('bookmark', id, current);
 	}
 
 	function onRowClick(e: MouseEvent, id: string) {
@@ -71,7 +73,7 @@
 		if (link && !selection.mode) return;
 		if (link) e.preventDefault();
 		if (selection.mode && selection.kind === 'bookmark') selection.toggle('bookmark', id);
-		else if (e.shiftKey || e.ctrlKey || e.metaKey) pick(e, id);
+		else if (e.shiftKey || e.ctrlKey || e.metaKey) pick(e, id, true);
 		else {
 			if (selection.kind === 'bookmark') selection.clear();
 			onedit(id);
