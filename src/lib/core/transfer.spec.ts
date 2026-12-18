@@ -16,7 +16,7 @@ function build(...edits: ((lib: Library) => Change)[]): Library {
 
 const lib = () =>
 	build(
-		(l) => ensureUnsorted(l, T1),
+		(l) => ensureUnsorted(l),
 		(l) => addFolder(l, { name: 'Grills', parentId: null }, T1, 'grills'),
 		(l) => addFolder(l, { name: 'Recipes', parentId: 'grills' }, T1, 'recipes'),
 		(l) => addBookmark(l, { url: 'https://brisket.test/', pageTitle: 'Brisket', title: 'My brisket', description: 'Low and slow', folderId: 'recipes' }, T1, 'b1'),

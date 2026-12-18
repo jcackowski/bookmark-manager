@@ -13,8 +13,8 @@ describe('store', () => {
 	it('saves one file per record and loads them back', async () => {
 		const folder = memoryFolder();
 		const coord = memoryCoordinators().page();
-		const lib = applyChange(emptyLibrary(), ensureUnsorted(emptyLibrary(), T1));
-		await saveChange(folder, coord, ensureUnsorted(emptyLibrary(), T1));
+		const lib = applyChange(emptyLibrary(), ensureUnsorted(emptyLibrary()));
+		await saveChange(folder, coord, ensureUnsorted(emptyLibrary()));
 		await saveChange(folder, coord, addFolder(lib, { name: 'Work', parentId: null }, T1, 'work'));
 		await saveChange(folder, coord, addBookmark(lib, { url: 'https://a.test/', folderId: UNSORTED_ID }, T1, 'a'));
 		expect([...folder.files.keys()].sort()).toEqual(['bookmarks/a.json', 'folders/unsorted.json', 'folders/work.json']);
@@ -41,7 +41,7 @@ describe('store', () => {
 		const heardBySidePanel: RecordRef[][] = [];
 		manager.listen((refs) => heardByManager.push(refs));
 		sidePanel.listen((refs) => heardBySidePanel.push(refs));
-		await saveChange(folder, sidePanel, ensureUnsorted(emptyLibrary(), T1));
+		await saveChange(folder, sidePanel, ensureUnsorted(emptyLibrary()));
 		expect(heardByManager).toEqual([[{ kind: 'folder', id: UNSORTED_ID }]]);
 		expect(heardBySidePanel).toEqual([]);
 	});
@@ -50,7 +50,7 @@ describe('store', () => {
 		const folder = memoryFolder();
 		const hub = memoryCoordinators();
 		const [a, b] = [hub.page(), hub.page()];
-		let lib = applyChange(emptyLibrary(), ensureUnsorted(emptyLibrary(), T1));
+		let lib = applyChange(emptyLibrary(), ensureUnsorted(emptyLibrary()));
 		lib = applyChange(lib, await saveChange(folder, a, addBookmark(lib, { url: 'https://a.test/', folderId: UNSORTED_ID }, T1, 'x')));
 		await saveChange(folder, b, editBookmark(lib, 'x', { title: 'From B' }, T3));
 		const stale = await saveChange(folder, a, editBookmark(lib, 'x', { title: 'From A' }, T2));

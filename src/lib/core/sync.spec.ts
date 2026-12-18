@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
-import { addBookmark, addFolder, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, type Change, type Library } from '#lib/core/library.ts';
+import { addBookmark, addFolder, deleteBookmark, editBookmark, editFolder, emptyLibrary, ensureUnsorted, type Change, type Library } from '#lib/core/library.ts';
 import { loadLibrary, saveChange } from '#lib/core/store.ts';
 import { merge, newer, snapshot, syncOnce, type RemoteStore } from '#lib/core/sync.ts';
 import { UNSORTED_ID } from '#lib/core/types.ts';
@@ -80,7 +80,7 @@ describe('snapshot', () => {
 		const apply = (c: Change) => {
 			lib = { folders: new Map([...lib.folders, ...c.folders.map((f) => [f.id, f] as const)]), bookmarks: new Map([...lib.bookmarks, ...c.bookmarks.map((b) => [b.id, b] as const)]) };
 		};
-		apply(ensureUnsorted(lib, now));
+		apply(ensureUnsorted(lib));
 		apply(addBookmark(lib, { url: 'https://b.test/', folderId: UNSORTED_ID }, now, 'b'));
 		apply(addBookmark(lib, { url: 'https://a.test/', folderId: UNSORTED_ID }, now, 'a'));
 		apply(deleteBookmark(lib, 'b', tick()));
@@ -94,7 +94,7 @@ describe('syncOnce', () => {
 		const { state, store } = memoryRemote();
 		const a = device();
 		const b = device();
-		await a.edit((l) => ensureUnsorted(l, tick()));
+		await a.edit((l) => ensureUnsorted(l));
 		await a.edit((l) => addBookmark(l, { url: 'https://one.test/', folderId: UNSORTED_ID }, tick(), 'one'));
 		expect(await a.sync(store)).toMatchObject({ pulled: 0, pushed: 2 });
 		expect(state.copies).toHaveLength(1);
@@ -114,10 +114,24 @@ describe('syncOnce', () => {
 		expect(live(await b.lib())).toEqual(['https://one.test/']);
 	});
 
+	it('keeps a renamed Unsorted when a fresh device makes its own Unsorted', async () => {
+		const { store } = memoryRemote();
+		const a = device();
+		const b = device();
+		await a.edit((l) => ensureUnsorted(l));
+		await a.edit((l) => editFolder(l, UNSORTED_ID, { name: 'Inbox' }, tick()));
+		await a.sync(store);
+		await b.edit((l) => ensureUnsorted(l));
+		await b.sync(store);
+		await a.sync(store);
+		expect((await a.lib()).folders.get(UNSORTED_ID)?.name).toBe('Inbox');
+		expect((await b.lib()).folders.get(UNSORTED_ID)?.name).toBe('Inbox');
+	});
+
 	it('writes nothing when the file already matches', async () => {
 		const { state, store } = memoryRemote();
 		const a = device();
-		await a.edit((l) => ensureUnsorted(l, tick()));
+		await a.edit((l) => ensureUnsorted(l));
 		await a.sync(store);
 		const writes = state.writes;
 		expect(await a.sync(store)).toEqual({ pulled: 0, pushed: 0, invalid: 0 });
@@ -128,7 +142,7 @@ describe('syncOnce', () => {
 		const { state, store } = memoryRemote();
 		const a = device();
 		const b = device();
-		await a.edit((l) => ensureUnsorted(l, tick()));
+		await a.edit((l) => ensureUnsorted(l));
 		await a.sync(store);
 		await b.sync(store);
 		await a.edit((l) => addBookmark(l, { url: 'https://from-a.test/', folderId: UNSORTED_ID }, tick(), 'from-a'));
@@ -151,7 +165,7 @@ describe('syncOnce', () => {
 		const { state, store } = memoryRemote();
 		const a = device();
 		const b = device();
-		await a.edit((l) => ensureUnsorted(l, tick()));
+		await a.edit((l) => ensureUnsorted(l));
 		await a.sync(store);
 		await b.sync(store);
 		await a.edit((l) => addBookmark(l, { url: 'https://from-a.test/', folderId: UNSORTED_ID }, tick(), 'from-a'));

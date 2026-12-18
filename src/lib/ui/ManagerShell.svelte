@@ -17,6 +17,8 @@
 	import FolderTree from '#lib/ui/FolderTree.svelte';
 	import { LibraryState, setLibrary } from '#lib/ui/library.svelte.ts';
 	import QuickSave from '#lib/ui/QuickSave.svelte';
+	import SyncPanel from '#lib/ui/SyncPanel.svelte';
+	import { SyncState, setSync } from '#lib/ui/sync.svelte.ts';
 	import TransferDialog from '#lib/ui/TransferDialog.svelte';
 
 	/**
@@ -26,6 +28,7 @@
 	 */
 	const platform = getPlatform();
 	const lib = setLibrary(new LibraryState(platform));
+	const sync = setSync(platform.sync ? new SyncState(lib, platform.sync) : null);
 
 	type Pane = 'tree' | 'list' | 'edit';
 	type DialogState = { kind: 'add' } | { kind: 'new-folder' } | { kind: 'edit-folder' } | { kind: 'delete-folder' } | { kind: 'transfer' } | null;
@@ -57,8 +60,15 @@
 
 	onMount(() => {
 		let stop = () => {};
-		lib.open().then((s) => (stop = s));
-		return () => stop();
+		let stopSync = () => {};
+		lib.open().then(async (s) => {
+			stop = s;
+			if (sync && lib.phase === 'ready') stopSync = await sync.start();
+		});
+		return () => {
+			stop();
+			stopSync();
+		};
 	});
 
 	/** Opens the folders around `id`, so a folder chosen elsewhere (a new folder, a move) can be seen. */
@@ -175,6 +185,9 @@
 						<div class="library-actions">
 							<button type="button" onclick={() => (dialog = { kind: 'transfer' })}>Import and export</button>
 						</div>
+						{#if sync}
+							<SyncPanel {sync} />
+						{/if}
 					{/if}
 				</nav>
 			{/if}

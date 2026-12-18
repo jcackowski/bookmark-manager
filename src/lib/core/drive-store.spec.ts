@@ -17,7 +17,7 @@ async function deviceWith(url: string, id: string) {
 	const folder = memoryFolder();
 	const coordinator = memoryCoordinators().page();
 	const lib = (await loadLibrary(folder)).library;
-	await saveChange(folder, coordinator, ensureUnsorted(lib, now()));
+	await saveChange(folder, coordinator, ensureUnsorted(lib));
 	await saveChange(folder, coordinator, addBookmark((await loadLibrary(folder)).library, { url, folderId: UNSORTED_ID }, now(), id));
 	return { folder, coordinator };
 }

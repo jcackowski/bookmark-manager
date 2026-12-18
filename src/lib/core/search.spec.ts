@@ -6,7 +6,7 @@ import { UNSORTED_ID } from '#lib/core/types.ts';
 const T = '2026-12-17T12:00:00.000Z';
 
 function lib(): Library {
-	let l = applyChange(emptyLibrary(), ensureUnsorted(emptyLibrary(), T));
+	let l = applyChange(emptyLibrary(), ensureUnsorted(emptyLibrary()));
 	l = applyChange(l, addBookmark(l, { url: 'https://grill.test/brisket', pageTitle: 'Smoked Brisket', folderId: UNSORTED_ID }, T, 'a'));
 	l = applyChange(l, addBookmark(l, { url: 'https://tax.test/', title: 'Freelance taxes', description: 'Quarterly estimates', folderId: UNSORTED_ID }, T, 'b'));
 	return l;

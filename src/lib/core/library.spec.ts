@@ -32,7 +32,7 @@ function build(...edits: ((lib: Library) => Change)[]): Library {
 
 const base = () =>
 	build(
-		(l) => ensureUnsorted(l, T1),
+		(l) => ensureUnsorted(l),
 		(l) => addFolder(l, { name: 'Work', parentId: null }, T1, 'work'),
 		(l) => addFolder(l, { name: 'Clients', parentId: 'work' }, T1, 'clients'),
 		(l) => addFolder(l, { name: 'Home', parentId: null }, T1, 'home'),
@@ -43,7 +43,7 @@ const base = () =>
 describe('folders', () => {
 	it('makes Unsorted once, and lists folders in order', () => {
 		const lib = base();
-		expect(ensureUnsorted(lib, T2).folders).toEqual([]);
+		expect(ensureUnsorted(lib).folders).toEqual([]);
 		expect(childFolders(lib, null).map((f) => f.id)).toEqual([UNSORTED_ID, 'work', 'home']);
 		expect(childFolders(lib, 'work').map((f) => f.id)).toEqual(['clients']);
 		expect(folderPath(lib, 'clients')).toBe('Work / Clients');

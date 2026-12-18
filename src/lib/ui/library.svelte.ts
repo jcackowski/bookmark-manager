@@ -3,6 +3,7 @@ import { browserCoordinator } from '#lib/core/coordinate.ts';
 import type { Folder } from '#lib/core/folder.ts';
 import { applyChange, emptyLibrary, ensureUnsorted, type Change, type Library } from '#lib/core/library.ts';
 import { loadLibrary, readRecord, saveChange, type Coordinator, type RecordRef, type Unreadable } from '#lib/core/store.ts';
+import { syncOnce, type RemoteStore, type SyncResult } from '#lib/core/sync.ts';
 import type { BookmarkRecord, FolderRecord } from '#lib/core/types.ts';
 import type { Platform } from '#lib/platform.ts';
 
@@ -22,6 +23,7 @@ export class LibraryState {
 	#platform: Platform;
 	#folder: Folder | null = null;
 	#coordinator: Coordinator | null = null;
+	#onSave = new Set<() => void>();
 
 	constructor(platform: Platform) {
 		this.#platform = platform;
@@ -35,7 +37,7 @@ export class LibraryState {
 			const { library, unreadable } = await loadLibrary(this.#folder);
 			this.library = library;
 			this.unreadable = unreadable;
-			await this.apply((lib, now) => ensureUnsorted(lib, now));
+			await this.apply((lib) => ensureUnsorted(lib));
 			const stop = this.#coordinator.listen((refs) => void this.#reload(refs));
 			this.phase = 'ready';
 			return stop;
@@ -53,7 +55,22 @@ export class LibraryState {
 		if (!change.folders.length && !change.bookmarks.length) return change;
 		const saved = await saveChange(this.#folder, this.#coordinator, change);
 		this.library = applyChange(this.library, saved);
+		for (const fn of this.#onSave) fn();
 		return saved;
+	}
+
+	/** Calls `fn` after each edit saved from this page; returns a function that stops. */
+	onSave(fn: () => void): () => void {
+		this.#onSave.add(fn);
+		return () => this.#onSave.delete(fn);
+	}
+
+	/** One sync pass with a cloud file, then the library as it now is on disk. */
+	async sync(remote: RemoteStore): Promise<SyncResult> {
+		if (!this.#folder || !this.#coordinator) throw new Error('The bookmarks are not open yet.');
+		const result = await syncOnce(this.#folder, this.#coordinator, remote, () => new Date().toISOString());
+		if (result.pulled) this.library = (await loadLibrary(this.#folder)).library;
+		return result;
 	}
 
 	async #reload(refs: RecordRef[]): Promise<void> {

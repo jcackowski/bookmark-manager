@@ -120,9 +120,16 @@ function cleanName(name: string): string {
 }
 
 /** The Unsorted folder, made when it is missing (a new library, or one whose Unsorted was never saved). */
-export function ensureUnsorted(lib: Library, now: string): Change {
+/**
+ * When a newly made Unsorted says it was last changed. Every device makes its own Unsorted when it has none, so it
+ * carries this fixed early time rather than the moment it was made: then any real change to Unsorted, on any device,
+ * is newer and wins in sync.
+ */
+export const UNSORTED_MADE = '2000-01-01T00:00:00.000Z';
+
+export function ensureUnsorted(lib: Library): Change {
 	if (liveFolder(lib, UNSORTED_ID)) return NO_CHANGE;
-	const f = checkFolder({ format: FORMAT, id: UNSORTED_ID, name: 'Unsorted', parentId: null, order: nextOrder(lib, null), updated: now, deleted: null });
+	const f = checkFolder({ format: FORMAT, id: UNSORTED_ID, name: 'Unsorted', parentId: null, order: 0, updated: UNSORTED_MADE, deleted: null });
 	return { folders: [f], bookmarks: [] };
 }
 
@@ -257,7 +264,7 @@ export function savePage(
 ): { change: Change; existing?: BookmarkRecord } {
 	const existing = findByUrl(lib, page.url);
 	if (existing) return { change: NO_CHANGE, existing };
-	const unsorted = folderId === UNSORTED_ID ? ensureUnsorted(lib, now) : NO_CHANGE;
+	const unsorted = folderId === UNSORTED_ID ? ensureUnsorted(lib) : NO_CHANGE;
 	// A title typed to match the page's own is no title of yours.
 	const title = ownTitle.trim() === page.title.trim() ? '' : ownTitle;
 	const added = addBookmark(applyChange(lib, unsorted), { url: page.url, pageTitle: page.title, title, folderId }, now, id);

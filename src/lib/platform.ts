@@ -1,10 +1,27 @@
 import { createContext } from 'svelte';
 import type { Folder } from '#lib/core/folder.ts';
+import type { RemoteStore } from '#lib/core/sync.ts';
 
 /** A page someone is looking at, as quick save sees it. */
 export interface Page {
 	url: string;
 	title: string;
+}
+
+/** A cloud service this build can sync with, and the sign-in it needs. */
+export interface SyncConnector {
+	/** The service's name, for wording ("Google Drive"). */
+	readonly service: string;
+	/** Whether a sign-in is stored. */
+	connected(): Promise<boolean>;
+	/** Signs in, opening the service's own sign-in window. */
+	connect(): Promise<void>;
+	/** Forgets the sign-in. The cloud file stays where it is. */
+	disconnect(): Promise<void>;
+	/** The cloud file to sync with. */
+	remote(): RemoteStore;
+	/** Gets a fresh access token after the service turned the current one down. */
+	renew(): Promise<void>;
 }
 
 /**
@@ -27,6 +44,8 @@ export interface Platform {
 	};
 	/** Opens the full manager in a tab; absent where the app already is the full manager. */
 	openManager?(): void;
+	/** Cloud sync; absent where this build has none set up. */
+	readonly sync?: SyncConnector;
 }
 
 export const [getPlatform, setPlatform] = createContext<Platform>();
