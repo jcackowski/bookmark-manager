@@ -1,0 +1,134 @@
+import { applyChange, type Change, type Library } from '#lib/core/library.ts';
+import { saveChange, loadLibrary, type Coordinator } from '#lib/core/store.ts';
+import { EXPORT_APP, readExport, type ExportFile } from '#lib/core/transfer.ts';
+import { FORMAT, type BookmarkRecord, type FolderRecord } from '#lib/core/types.ts';
+import type { Folder } from '#lib/core/folder.ts';
+
+/**
+ * Sync with one shared file in cloud storage: the whole library in the bookmarks.json format, deleted records
+ * included so deletions reach other devices. Each pass reads the file, merges record by record (the newer `updated`
+ * wins), saves what's new here, and writes the file back if this device had anything it lacked.
+ *
+ * There's no lock. After writing, the pass reads the file again; if another device wrote in between, it merges
+ * again. Nothing can be lost for good either way: every device keeps its own changes locally and sends whatever the
+ * file is missing on its next pass.
+ */
+
+/** The cloud file as a store: every copy found (normally one), and a write that replaces them all with one. */
+export interface RemoteStore {
+	read(): Promise<string[]>;
+	write(text: string): Promise<void>;
+}
+
+export interface SyncResult {
+	/** Records taken from the cloud file into this device. */
+	pulled: number;
+	/** Records this device had that the file lacked. */
+	pushed: number;
+	/** Entries in the file that couldn't be read, left out. */
+	invalid: number;
+}
+
+type AnyRecord = FolderRecord | BookmarkRecord;
+
+/** Every record, deleted ones included, sorted by id so the file changes only where records do. */
+export function snapshot(lib: Library, now: string): ExportFile {
+	const byId = <R extends AnyRecord>(m: ReadonlyMap<string, R>) => [...m.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+	return { app: EXPORT_APP, format: FORMAT, exported: now, folders: byId(lib.folders), bookmarks: byId(lib.bookmarks) };
+}
+
+/**
+ * Which of two copies of a record to keep: the newer `updated`; on a tie, the larger serialization, so every device
+ * picks the same one. Identical copies keep `b`.
+ */
+export function newer<R extends AnyRecord>(a: R, b: R): R {
+	if (a.updated !== b.updated) return a.updated > b.updated ? a : b;
+	const ja = JSON.stringify(a);
+	const jb = JSON.stringify(b);
+	return ja > jb ? a : b;
+}
+
+/**
+ * Merges the cloud's records with this device's. `toLocal` holds what this device should save; `merged` is the
+ * library both should end up with; `remoteStale` says whether the file lacks anything in it.
+ */
+export function merge(local: Library, remote: Change): { toLocal: Change; merged: Library; remoteStale: boolean } {
+	const toLocal: Change = { folders: [], bookmarks: [] };
+	let remoteStale = false;
+	const one = <R extends AnyRecord>(localMap: ReadonlyMap<string, R>, remoteList: R[], out: R[]) => {
+		const remoteMap = new Map<string, R>();
+		for (const r of remoteList) {
+			const seen = remoteMap.get(r.id);
+			remoteMap.set(r.id, seen ? newer(seen, r) : r);
+		}
+		for (const [id, r] of remoteMap) {
+			const mine = localMap.get(id);
+			const keep = mine ? newer(mine, r) : r;
+			if (keep === r && (!mine || JSON.stringify(mine) !== JSON.stringify(r))) out.push(r);
+			if (keep !== r) remoteStale = true;
+		}
+		for (const id of localMap.keys()) if (!remoteMap.has(id)) remoteStale = true;
+	};
+	one(local.folders, remote.folders, toLocal.folders);
+	one(local.bookmarks, remote.bookmarks, toLocal.bookmarks);
+	return { toLocal, merged: applyChange(local, toLocal), remoteStale };
+}
+
+/** One sync pass, retried when another device writes the file during it. */
+export async function syncOnce(folder: Folder, coordinator: Coordinator, remote: RemoteStore, now: () => string, attempts = 3): Promise<SyncResult> {
+	const result: SyncResult = { pulled: 0, pushed: 0, invalid: 0 };
+	for (let attempt = 1; ; attempt++) {
+		const { library } = await loadLibrary(folder);
+		const copies = await remote.read();
+		const remoteChange: Change = { folders: [], bookmarks: [] };
+		result.invalid = 0;
+		for (const text of copies) {
+			const { change, invalid } = readExport(text);
+			remoteChange.folders.push(...change.folders);
+			remoteChange.bookmarks.push(...change.bookmarks);
+			result.invalid += invalid;
+		}
+		const { toLocal, merged, remoteStale } = merge(library, remoteChange);
+		if (toLocal.folders.length || toLocal.bookmarks.length) {
+			await saveChange(folder, coordinator, toLocal);
+			result.pulled += toLocal.folders.length + toLocal.bookmarks.length;
+		}
+		if (!remoteStale && copies.length === 1) return result;
+		const file = snapshot(merged, now());
+		await remote.write(`${JSON.stringify(file, null, 1)}\n`);
+		result.pushed = countDifferent(remoteChange, merged);
+		// Read it back: if another device wrote in between, its records may be missing from what's there now.
+		const after = await remote.read();
+		if (after.length === 1 && holdsAll(after[0]!, merged)) return result;
+		if (attempt >= attempts) throw new Error('Another device kept changing the bookmarks file during sync. Try again in a moment.');
+	}
+}
+
+/** How many of the merged records the cloud file didn't have in that form. */
+function countDifferent(remote: Change, merged: Library): number {
+	const had = new Map<string, string>();
+	for (const r of [...remote.folders, ...remote.bookmarks]) had.set(`${'url' in r ? 'b' : 'f'}:${r.id}`, r.updated);
+	let n = 0;
+	for (const f of merged.folders.values()) if (had.get(`f:${f.id}`) !== f.updated) n++;
+	for (const b of merged.bookmarks.values()) if (had.get(`b:${b.id}`) !== b.updated) n++;
+	return n;
+}
+
+/** Whether a file holds every merged record at least as new as here. */
+function holdsAll(text: string, merged: Library): boolean {
+	let change: Change;
+	try {
+		change = readExport(text).change;
+	} catch {
+		return false;
+	}
+	const has = <R extends AnyRecord>(list: R[], mine: ReadonlyMap<string, R>) => {
+		const there = new Map(list.map((r) => [r.id, r.updated]));
+		for (const r of mine.values()) {
+			const u = there.get(r.id);
+			if (u === undefined || u < r.updated) return false;
+		}
+		return true;
+	};
+	return has(change.folders, merged.folders) && has(change.bookmarks, merged.bookmarks);
+}

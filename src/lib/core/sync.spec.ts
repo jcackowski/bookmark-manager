@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import { memoryCoordinators } from '#lib/core/coordinate.ts';
+import { memoryFolder } from '#lib/core/folder-memory.ts';
+import { addBookmark, addFolder, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, type Change, type Library } from '#lib/core/library.ts';
+import { loadLibrary, saveChange } from '#lib/core/store.ts';
+import { merge, newer, snapshot, syncOnce, type RemoteStore } from '#lib/core/sync.ts';
+import { UNSORTED_ID } from '#lib/core/types.ts';
+
+let clock = 0;
+const tick = () => new Date(Date.UTC(2026, 11, 17, 12, 0, clock++)).toISOString();
+
+/** A cloud file in memory, with a hook that runs just before each write lands. */
+function memoryRemote() {
+	const state = { copies: [] as string[], writes: 0, beforeWrite: null as null | (() => Promise<void>) };
+	const store: RemoteStore = {
+		async read() {
+			return [...state.copies];
+		},
+		async write(text) {
+			const hook = state.beforeWrite;
+			state.beforeWrite = null;
+			if (hook) await hook();
+			state.copies = [text];
+			state.writes++;
+		}
+	};
+	return { state, store };
+}
+
+/** A device: its own local storage, editing through the same functions the app uses. */
+function device() {
+	const folder = memoryFolder();
+	const coordinator = memoryCoordinators().page();
+	return {
+		folder,
+		coordinator,
+		async lib(): Promise<Library> {
+			return (await loadLibrary(folder)).library;
+		},
+		async edit(make: (lib: Library) => Change) {
+			await saveChange(folder, coordinator, make(await this.lib()));
+		},
+		sync(remote: RemoteStore) {
+			return syncOnce(folder, coordinator, remote, tick);
+		}
+	};
+}
+
+const live = (lib: Library) => [...lib.bookmarks.values()].filter((b) => !b.deleted).map((b) => b.url).sort();
+
+describe('newer', () => {
+	it('keeps the later edit, and picks the same copy on a tie whichever way round', () => {
+		const a = { format: 1, id: 'x', name: 'A', parentId: null, order: 0, updated: '2026-01-01T00:00:00.000Z', deleted: null } as const;
+		const b = { ...a, name: 'B', updated: '2026-01-02T00:00:00.000Z' };
+		expect(newer(a, b)).toBe(b);
+		const tie = { ...a, name: 'Z' };
+		expect(newer(a, tie)).toBe(newer(tie, a));
+	});
+});
+
+describe('merge', () => {
+	it('takes newer remote records, keeps newer local ones, and says when the file is behind', () => {
+		const t1 = tick();
+		const t2 = tick();
+		let local = emptyLibrary();
+		local = { ...local, folders: new Map([['f', { format: 1, id: 'f', name: 'Local newer', parentId: null, order: 0, updated: t2, deleted: null }]]) };
+		const remote: Change = { folders: [{ format: 1, id: 'f', name: 'Remote older', parentId: null, order: 0, updated: t1, deleted: null }], bookmarks: [] };
+		expect(merge(local, remote)).toMatchObject({ toLocal: { folders: [], bookmarks: [] }, remoteStale: true });
+		const remoteNewer: Change = { folders: [{ format: 1, id: 'f', name: 'Remote newest', parentId: null, order: 0, updated: tick(), deleted: null }], bookmarks: [] };
+		const m = merge(local, remoteNewer);
+		expect(m.toLocal.folders.map((f) => f.name)).toEqual(['Remote newest']);
+		expect(m.remoteStale).toBe(false);
+	});
+});
+
+describe('snapshot', () => {
+	it('includes deleted records, sorted by id', () => {
+		let lib = emptyLibrary();
+		const now = tick();
+		const apply = (c: Change) => {
+			lib = { folders: new Map([...lib.folders, ...c.folders.map((f) => [f.id, f] as const)]), bookmarks: new Map([...lib.bookmarks, ...c.bookmarks.map((b) => [b.id, b] as const)]) };
+		};
+		apply(ensureUnsorted(lib, now));
+		apply(addBookmark(lib, { url: 'https://b.test/', folderId: UNSORTED_ID }, now, 'b'));
+		apply(addBookmark(lib, { url: 'https://a.test/', folderId: UNSORTED_ID }, now, 'a'));
+		apply(deleteBookmark(lib, 'b', tick()));
+		const s = snapshot(lib, now);
+		expect(s.bookmarks.map((b) => [b.id, !!b.deleted])).toEqual([['a', false], ['b', true]]);
+	});
+});
+
+describe('syncOnce', () => {
+	it('carries bookmarks, edits and deletions between two devices', async () => {
+		const { state, store } = memoryRemote();
+		const a = device();
+		const b = device();
+		await a.edit((l) => ensureUnsorted(l, tick()));
+		await a.edit((l) => addBookmark(l, { url: 'https://one.test/', folderId: UNSORTED_ID }, tick(), 'one'));
+		expect(await a.sync(store)).toMatchObject({ pulled: 0, pushed: 2 });
+		expect(state.copies).toHaveLength(1);
+
+		expect(await b.sync(store)).toMatchObject({ pulled: 2, pushed: 0 });
+		expect(live(await b.lib())).toEqual(['https://one.test/']);
+
+		await b.edit((l) => editBookmark(l, 'one', { title: 'Edited on B' }, tick()));
+		await b.edit((l) => addBookmark(l, { url: 'https://two.test/', folderId: UNSORTED_ID }, tick(), 'two'));
+		await b.sync(store);
+		await a.sync(store);
+		expect((await a.lib()).bookmarks.get('one')?.title).toBe('Edited on B');
+
+		await a.edit((l) => deleteBookmark(l, 'two', tick()));
+		await a.sync(store);
+		await b.sync(store);
+		expect(live(await b.lib())).toEqual(['https://one.test/']);
+	});
+
+	it('writes nothing when the file already matches', async () => {
+		const { state, store } = memoryRemote();
+		const a = device();
+		await a.edit((l) => ensureUnsorted(l, tick()));
+		await a.sync(store);
+		const writes = state.writes;
+		expect(await a.sync(store)).toEqual({ pulled: 0, pushed: 0, invalid: 0 });
+		expect(state.writes).toBe(writes);
+	});
+
+	it('keeps both devices’ changes when the other one writes during a sync', async () => {
+		const { state, store } = memoryRemote();
+		const a = device();
+		const b = device();
+		await a.edit((l) => ensureUnsorted(l, tick()));
+		await a.sync(store);
+		await b.sync(store);
+		await a.edit((l) => addBookmark(l, { url: 'https://from-a.test/', folderId: UNSORTED_ID }, tick(), 'from-a'));
+		await b.edit((l) => addBookmark(l, { url: 'https://from-b.test/', folderId: UNSORTED_ID }, tick(), 'from-b'));
+		// B's whole sync lands between A's read and A's write, so A's first write would drop B's bookmark.
+		state.beforeWrite = async () => {
+			await b.sync(store);
+		};
+		await a.sync(store);
+		// A overwrote B's bookmark in the file; B still has it and sends it again on its next pass.
+		expect(live(await b.lib())).toEqual(['https://from-b.test/']);
+		await b.sync(store);
+		expect(live(await b.lib())).toEqual(['https://from-a.test/', 'https://from-b.test/']);
+		expect(state.copies[0]).toContain('https://from-b.test/');
+		await a.sync(store);
+		expect(live(await a.lib())).toEqual(['https://from-a.test/', 'https://from-b.test/']);
+	});
+
+	it('merges again when another device writes between this one’s write and its read-back', async () => {
+		const { state, store } = memoryRemote();
+		const a = device();
+		const b = device();
+		await a.edit((l) => ensureUnsorted(l, tick()));
+		await a.sync(store);
+		await b.sync(store);
+		await a.edit((l) => addBookmark(l, { url: 'https://from-a.test/', folderId: UNSORTED_ID }, tick(), 'from-a'));
+		await b.edit((l) => addBookmark(l, { url: 'https://from-b.test/', folderId: UNSORTED_ID }, tick(), 'from-b'));
+		// A's write lands, then B overwrites it with an older view before A reads back.
+		const realRead = store.read;
+		let reads = 0;
+		store.read = async () => {
+			reads++;
+			if (reads === 2) state.copies = [JSON.stringify(snapshot(await b.lib(), tick()))];
+			return realRead();
+		};
+		await a.sync(store);
+		store.read = realRead;
+		expect(state.copies[0]).toContain('https://from-a.test/');
+		expect(state.copies[0]).toContain('https://from-b.test/');
+	});
+
+	it('merges duplicate files (two devices creating the file at once) into one', async () => {
+		const { state, store } = memoryRemote();
+		const a = device();
+		const b = device();
+		await a.edit((l) => addFolder(l, { name: 'A', parentId: null }, tick(), 'fa'));
+		await b.edit((l) => addFolder(l, { name: 'B', parentId: null }, tick(), 'fb'));
+		state.copies = [JSON.stringify(snapshot(await a.lib(), tick())), JSON.stringify(snapshot(await b.lib(), tick()))];
+		await a.sync(store);
+		expect(state.copies).toHaveLength(1);
+		expect([...(await a.lib()).folders.keys()].sort()).toEqual(['fa', 'fb']);
+	});
+
+	it('refuses a file that isn’t this app’s', async () => {
+		const { state, store } = memoryRemote();
+		state.copies = ['{"hello":"world"}'];
+		await expect(device().sync(store)).rejects.toThrow(/exported from this app/);
+	});
+});
