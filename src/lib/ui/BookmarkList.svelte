@@ -126,20 +126,22 @@
 				{@attach menuTrigger((at, keyboard, row) => onmenu(b.id, at, menuButton(row), keyboard))}
 				{@attach drag.source(() => payload(b))}
 			>
-				<!-- The label widens the checkbox's target to the row's height. -->
-				<label class="pick">
-					<input
-						type="checkbox"
-						aria-label="Select {title}"
-						checked={picked}
-						onclick={(e) => {
-							pick(e, b.id);
-							// The box shows the chosen state, which a Shift-click range can differ from.
-							e.currentTarget.checked = selection.has('bookmark', b.id);
-						}}
-					/>
-				</label>
-				<Thumbnail url={b.url} image={b.image} />
+				<!-- The checkbox lies over the thumbnail, so showing it moves nothing; its label is the thumbnail's size. -->
+				<div class="lead">
+					<Thumbnail url={b.url} image={b.image} />
+					<label class="pick">
+						<input
+							type="checkbox"
+							aria-label="Select {title}"
+							checked={picked}
+							onclick={(e) => {
+								pick(e, b.id);
+								// The box shows the chosen state, which a Shift-click range can differ from.
+								e.currentTarget.checked = selection.has('bookmark', b.id);
+							}}
+						/>
+					</label>
+				</div>
 				<div class="text">
 					<a class="title" href={b.url} target="_blank" rel="noopener noreferrer" draggable="false">{title}</a>
 					<p class="meta">
@@ -179,6 +181,12 @@
 		border-bottom: 1px solid var(--line);
 		cursor: pointer;
 	}
+	/* Narrow windows bring the sides in, as the toolbar does, so the rows line up with the search box. */
+	@media (max-width: 679px) {
+		li {
+			padding-inline: var(--space-3);
+		}
+	}
 	/* Touch screens keep :hover after a tap, so only a pointer that can hover shades the row. */
 	@media (hover: hover) {
 		li:hover {
@@ -213,19 +221,24 @@
 		.picking .more {
 			display: none;
 		}
-		/* The checkbox takes the image's place, as the box takes the folder icon's in the tree. */
-		.picking :global(.thumb) {
-			display: none;
-		}
 	}
+	.lead {
+		position: relative;
+		flex: none;
+		display: flex;
+	}
+	/* Over the thumbnail, on a veil of the row's surface so the box reads against any image. */
 	.pick {
+		position: absolute;
+		inset: 0;
 		display: grid;
 		place-items: center;
-		flex: none;
-		width: 1.5rem;
-		min-height: 1.5rem;
-		margin: 0 calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-2));
+		border-radius: var(--radius);
+		background: color-mix(in srgb, var(--surface) 70%, transparent);
 		cursor: pointer;
+	}
+	.picked .pick {
+		background: color-mix(in srgb, var(--surface-2) 55%, transparent);
 	}
 	/* With a mouse, the checkbox shows on hover or focus, and on every row once anything is chosen. */
 	@media (hover: hover) and (pointer: fine) {
@@ -242,11 +255,6 @@
 	@media not ((hover: hover) and (pointer: fine)) {
 		.list:not(.picking) .pick {
 			display: none;
-		}
-		.pick {
-			width: var(--target);
-			min-height: var(--target);
-			margin-top: calc(-1 * var(--space-2));
 		}
 	}
 	.text {

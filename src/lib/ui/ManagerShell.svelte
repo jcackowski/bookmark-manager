@@ -13,6 +13,7 @@
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import ImageIcon from '@lucide/svelte/icons/image';
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/global.css';
 	import { onMount, tick } from 'svelte';
@@ -104,6 +105,11 @@
 	const finder = platform.pages ? new PageFinder(platform.pages, lib) : null;
 	/** Whether this build may read other sites' pages for preview images; null until known, or where it can't. */
 	let imagesAllowed = $state<boolean | null>(null);
+	/** Set once the offer to show page images is turned down on this device; Settings still has the button. */
+	const IMAGES_OFFER_KEY = 'images-offer-dismissed';
+	let imagesOfferDismissed = $state(localStorage.getItem(IMAGES_OFFER_KEY) === '1');
+	/** The manager tab asks once for leave to read pages, until it's given or turned down. */
+	const imagesOffer = $derived(imagesAllowed === false && !platform.beside && !imagesOfferDismissed);
 	const sidebar = new SidebarState();
 	const selection = new SelectionState();
 
@@ -581,6 +587,21 @@
 				{lib.unreadable.length === 1 ? 'saved file' : 'saved files'} couldn't be read and {lib.unreadable.length === 1 ? 'was' : 'were'} left as {lib.unreadable.length === 1 ? 'it is' : 'they are'}.
 			</p>
 		{/if}
+		{#if imagesOffer}
+			<div class="offer" role="region" aria-labelledby="images-offer-text">
+				<ImageIcon />
+				<p id="images-offer-text">Show page images? The extension reads each page you save for its preview image and title. Your browser asks first.</p>
+				<button type="button" onclick={allowImages}>Show page images</button>
+				<button
+					type="button"
+					onclick={() => {
+						localStorage.setItem(IMAGES_OFFER_KEY, '1');
+						imagesOfferDismissed = true;
+						toasts.show('You can turn on page images later in Settings.');
+					}}>Not now</button
+				>
+			</div>
+		{/if}
 		{#if platform.beside}
 			<QuickSave onedit={edit} />
 		{/if}
@@ -621,17 +642,6 @@
 									></Tip
 								></div>
 							{/if}
-							<div class="title">
-								<h2 id="list-heading" class="list-heading" tabindex="-1" title={heading}>{heading}</h2>
-								{#if inTrash}
-									<p class="count" role="status">{trashCount} {trashCount === 1 ? 'item' : 'items'}</p>
-								{:else if !inSettings}
-									<p class="count" role="status">
-										{bookmarks.length}
-										{bookmarks.length === 1 ? 'bookmark' : 'bookmarks'}{searching ? ` match "${query.trim()}"` : ''}
-									</p>
-								{/if}
-							</div>
 							<div class="search" role="search">
 								<label for="search" class="visually-hidden">Search bookmarks</label>
 								<Search class="search-icon" />
@@ -650,22 +660,6 @@
 									onkeydown={(e) => e.key === 'Escape' && (query = '')}
 								/>
 							</div>
-							{#if inTrash && trashCount}
-								<div class="sort-at">
-									<button type="button" class="danger" onclick={() => confirmDelete('Empty Trash?', 'Empty Trash', emptyTrash)}>Empty Trash</button>
-								</div>
-							{:else if !inTrash && !inSettings && !searching && bookmarks.length > 1}
-								<div class="sort-at">
-									<button
-										type="button"
-										class="sort-button"
-										aria-haspopup="menu"
-										aria-expanded={menu.current?.label === 'Sort bookmarks'}
-										aria-label="Sort: {SORT_LABELS[sort]}"
-										onclick={sortMenu}><ArrowUpDown />{SORT_LABELS[sort]}<ChevronDown /></button
-									>
-								</div>
-							{/if}
 							<div class="end">
 								{#if platform.openManager}
 									<Tip text="Open manager"
@@ -684,16 +678,35 @@
 								{/if}
 							</div>
 						</div>
-						{#if selection.active('bookmark') && !inTrash && !inSettings}
-							<SelectionBar
-								kind="bookmark"
-								count={chosenBookmarks.length}
-								onmove={bookmarkBatch.move}
-								ontrash={bookmarkBatch.trash}
-								onall={() => selection.set('bookmark', bookmarks.map((b) => b.id))}
-								ondone={() => selection.clear()}
-							/>
-						{/if}
+						<div class="toolbar-row head-row">
+							<div class="title">
+								<h2 id="list-heading" class="list-heading" tabindex="-1" title={heading}>{heading}</h2>
+								{#if inTrash}
+									<p class="count" role="status">{trashCount} {trashCount === 1 ? 'item' : 'items'}</p>
+								{:else if !inSettings}
+									<p class="count" role="status">
+										{bookmarks.length}
+										{bookmarks.length === 1 ? 'bookmark' : 'bookmarks'}{searching ? ` match "${query.trim()}"` : ''}
+									</p>
+								{/if}
+							</div>
+							{#if inTrash && trashCount}
+								<div class="sort-at">
+									<button type="button" class="danger" onclick={() => confirmDelete('Empty Trash?', 'Empty Trash', emptyTrash)}>Empty Trash</button>
+								</div>
+							{:else if !inTrash && !inSettings && !searching && bookmarks.length > 1}
+								<div class="sort-at">
+									<button
+										type="button"
+										class="sort-button"
+										aria-haspopup="menu"
+										aria-expanded={menu.current?.label === 'Sort bookmarks'}
+										aria-label="Sort: {SORT_LABELS[sort]}"
+										onclick={sortMenu}><ArrowUpDown />{SORT_LABELS[sort]}<ChevronDown /></button
+									>
+								</div>
+							{/if}
+						</div>
 					</div>
 					{#if inTrash}
 						<TrashList library={lib.library} menuFor={menuTrash} onmenu={trashMenu} />
@@ -715,6 +728,18 @@
 								{/if}
 							{/snippet}
 						</BookmarkList>
+						{#if selection.active('bookmark')}
+							<div class="float">
+								<SelectionBar
+									kind="bookmark"
+									count={chosenBookmarks.length}
+									onmove={bookmarkBatch.move}
+									ontrash={bookmarkBatch.trash}
+									onall={() => selection.set('bookmark', bookmarks.map((b) => b.id))}
+									ondone={() => selection.clear()}
+								/>
+							</div>
+						{/if}
 					{/if}
 				</section>
 			{/if}
@@ -771,18 +796,6 @@
 			><button type="button" class="icon-button" aria-label="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button></Tip
 		>
 	</div>
-	{#if selection.active('folder')}
-		<div class="tree-selection">
-			<SelectionBar
-				kind="folder"
-				count={tickedFolders}
-				onmove={folderBatch.move}
-				ontrash={folderBatch.trash}
-				onall={() => selection.set('folder', folderOptions(lib.library).map((o) => o.id).filter((id) => id !== UNSORTED_ID))}
-				ondone={() => selection.clear()}
-			/>
-		</div>
-	{/if}
 	<FolderTree
 		library={lib.library}
 		selected={inTrash || inSettings ? '' : folderId}
@@ -799,6 +812,18 @@
 		}}
 		onmenu={folderMenu}
 	/>
+	{#if selection.active('folder')}
+		<div class="float">
+			<SelectionBar
+				kind="folder"
+				count={tickedFolders}
+				onmove={folderBatch.move}
+				ontrash={folderBatch.trash}
+				onall={() => selection.set('folder', folderOptions(lib.library).map((o) => o.id).filter((id) => id !== UNSORTED_ID))}
+				ondone={() => selection.clear()}
+			/>
+		</div>
+	{/if}
 {/snippet}
 
 {#if narrow && lib.phase === 'ready'}
@@ -876,7 +901,7 @@
 		<Menu {...menu.current} onclose={(returnFocus, ring) => menu.close(returnFocus, ring)} />
 	{/key}
 {/if}
-<Toast {toasts} />
+<Toast {toasts} raised={selection.active('folder') || selection.active('bookmark')} />
 <DragLayer {drag} />
 <p class="visually-hidden" role="status">{announcement}</p>
 
@@ -965,10 +990,11 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2) var(--space-3);
-		padding: var(--space-2) var(--space-4);
+		padding: var(--space-2) var(--space-4) 0;
 	}
-	.toolbar :global(.selection-bar) {
-		padding: 0 var(--space-4) var(--space-2);
+	.head-row {
+		min-height: var(--target);
+		padding-bottom: var(--space-1);
 	}
 	.folders-at {
 		margin-left: calc(-1 * var(--space-2));
@@ -1001,7 +1027,7 @@
 	}
 	.search {
 		flex: 0 1 28rem;
-		min-width: 12rem;
+		min-width: 0;
 		position: relative;
 	}
 	.search :global(.search-icon) {
@@ -1018,45 +1044,16 @@
 	.end {
 		display: flex;
 		gap: var(--space-2);
+		margin-left: auto;
 	}
-	/* Narrow (phones, the side panel): the folders button, the name and Add on top; search and Sort below. */
+	/* Narrow (phones, the side panel): the search takes the first row's room, and the sides come in to match the
+	   list's rows. */
 	@media (max-width: 679px) {
 		.toolbar-row {
-			display: grid;
-			grid-template-columns: auto minmax(0, 1fr) auto;
-			grid-template-areas: 'folders title end' 'search search sort';
-			padding: var(--space-2) var(--space-3);
-		}
-		.folders-at {
-			grid-area: folders;
-		}
-		/* The count goes under the name, so the name has the row's width. */
-		.title {
-			grid-area: title;
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 0;
-		}
-		.list-heading {
-			max-width: 100%;
+			padding-inline: var(--space-3);
 		}
 		.search {
-			grid-area: search;
-			min-width: 0;
-		}
-		.toolbar-row:not(:has(.sort-at)) .search {
-			grid-column: 1 / -1;
-		}
-		.sort-at {
-			grid-area: sort;
-		}
-		/* Its column is as wide as Sort below it: keep Add at the right edge. */
-		.end {
-			grid-area: end;
-			justify-self: end;
-		}
-		.toolbar :global(.selection-bar) {
-			padding: 0 var(--space-3) var(--space-2);
+			flex: 1 1 auto;
 		}
 	}
 	.sort-button {
@@ -1073,10 +1070,30 @@
 		width: 0.875rem;
 		height: 0.875rem;
 	}
-	.tree-selection {
-		margin: 0 0 var(--space-1);
-		padding: 0 0 var(--space-1) var(--space-2);
-		border-bottom: 1px solid var(--line);
+	/* The panes and the drawer are columns, so the batch panel can sit at the bottom of a short list. */
+	.tree-pane,
+	.list-pane,
+	.drawer {
+		display: flex;
+		flex-direction: column;
+	}
+	/* Batch actions float at the bottom of the pane the choice is in, over the rows. Sticky, it only adds room after
+	   the last row, so showing it moves nothing above. */
+	.float {
+		position: sticky;
+		bottom: var(--space-4);
+		z-index: 3;
+		align-self: center;
+		width: max-content;
+		max-width: calc(100% - 2 * var(--space-2));
+		margin: auto 0 var(--space-4);
+		padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+		border-radius: var(--radius-float);
+		background: var(--surface);
+		box-shadow: var(--shadow-float);
+	}
+	.float :global(.chosen) {
+		margin-right: var(--space-3);
 	}
 	.edit-pane {
 		background: var(--surface);
@@ -1089,6 +1106,23 @@
 	.notice {
 		border-bottom: 1px solid var(--line);
 		color: var(--text-2);
+	}
+	.offer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		padding: var(--space-2) var(--space-4);
+		border-bottom: 1px solid var(--line);
+		background: var(--surface);
+	}
+	.offer > :global(svg) {
+		flex: none;
+		color: var(--text-2);
+	}
+	.offer p {
+		flex: 1 1 20rem;
+		margin: 0;
 	}
 	/* The folders drawer in narrow windows: it slides in from the left over a dimmed page. */
 	.drawer {

@@ -7,7 +7,8 @@
 	 * Shows the current toast at the bottom of the window. The status region is always there, so screen readers hear
 	 * each new message. A toast goes after a while, but not while the pointer is over it or focus is inside it.
 	 */
-	let { toasts }: { toasts: ToastState } = $props();
+	/** `raised`: a floating batch panel is showing at the bottom, so the toast sits above it. */
+	let { toasts, raised = false }: { toasts: ToastState; raised?: boolean } = $props();
 
 	const SHOW_MS = 8000;
 	let held = $state(false);
@@ -28,7 +29,7 @@
 	});
 </script>
 
-<div class="region" role="status">
+<div class={['region', raised && 'raised']} role="status">
 	<!-- Keyed by id: each new toast is a fresh element (and animates in), and `t` stays the toast it was made for. -->
 	{#each toasts.current ? [toasts.current] : [] as t (t.id)}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -66,6 +67,10 @@
 		padding: 0 var(--space-4);
 		pointer-events: none;
 		z-index: 10;
+	}
+	/* Above the batch panel: its height (a button and its padding) and the gap below it. */
+	.region.raised {
+		bottom: calc(var(--target) + 2 * var(--space-1) + 2 * var(--space-4));
 	}
 	.toast {
 		display: flex;

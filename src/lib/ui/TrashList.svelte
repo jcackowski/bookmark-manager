@@ -99,6 +99,12 @@
 		padding: var(--space-3) var(--space-4);
 		border-bottom: 1px solid var(--line);
 	}
+	/* Narrow windows bring the sides in, as the toolbar does, so the rows line up with the search box. */
+	@media (max-width: 679px) {
+		li {
+			padding-inline: var(--space-3);
+		}
+	}
 	@media (hover: hover) {
 		li:hover {
 			background: var(--surface-2);
