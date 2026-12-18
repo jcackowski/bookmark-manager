@@ -46,6 +46,7 @@
 		andThen,
 		topmostFolders,
 		allBookmarks,
+		savePage,
 		trashBookmark,
 		trashContents,
 		trashBookmarks,
@@ -216,7 +217,10 @@
 		let stopSync = () => {};
 		lib.open().then(async (s) => {
 			stop = s;
-			if (sync && lib.phase === 'ready') stopSync = await sync.start();
+			if (lib.phase !== 'ready') return;
+			// Saved before sync starts, so the first sync takes it along.
+			await saveShared();
+			if (sync) stopSync = await sync.start();
 		});
 		return () => {
 			stop();
@@ -237,6 +241,30 @@
 	$effect(() => {
 		if (lib.phase === 'ready' && imagesAllowed && lib.library) void finder?.run();
 	});
+
+	/** Saves a page shared to the app as it opened into Unsorted, or says where it already is. */
+	async function saveShared() {
+		const shared = await platform.takeShared?.();
+		if (shared === undefined) return;
+		if (shared === null) {
+			toasts.show('Nothing to save: what was shared has no web address.');
+			return;
+		}
+		try {
+			let id = '';
+			let existing: BookmarkRecord | undefined;
+			await lib.apply((l, now, newId) => {
+				const saved = savePage(l, shared, UNSORTED_ID, now, (id = newId()));
+				existing = saved.existing;
+				return saved.change;
+			});
+			const shown = existing?.id ?? id;
+			const where = existing ? `Already in ${folderPath(lib.library, homeOf(lib.library, existing))}.` : 'Saved to Unsorted.';
+			toasts.show(where, { label: 'Edit', run: () => void edit(shown) });
+		} catch (e) {
+			toasts.show((e as Error).message);
+		}
+	}
 
 	/** Asks for leave to read saved pages for their images. It must be the first thing the click does. */
 	async function allowImages() {

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { syncBadge } from '#lib/ui/sync.svelte.ts';
+import { syncAgain, syncBadge } from '#lib/ui/sync.svelte.ts';
+
+describe('syncing again', () => {
+	it('happens when connected and not busy, including after a failed sync', () => {
+		expect(syncAgain('idle')).toBe(true);
+		expect(syncAgain('error')).toBe(true);
+	});
+
+	it("doesn't happen while off, connecting, syncing, or waiting for Sign in again", () => {
+		for (const phase of ['off', 'connecting', 'syncing', 'expired'] as const) expect(syncAgain(phase)).toBe(false);
+	});
+});
 
 describe('sync badge', () => {
 	it('is green once synced, blue while changes wait or go up, and pulses only while working', () => {

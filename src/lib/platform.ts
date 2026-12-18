@@ -1,5 +1,6 @@
 import { createContext } from 'svelte';
 import type { Folder } from '#lib/core/folder.ts';
+import type { SharedPage } from '#lib/core/shared-page.ts';
 import type { RemoteStore } from '#lib/core/sync.ts';
 
 /** A page someone is looking at, as quick save sees it. */
@@ -73,6 +74,11 @@ export interface Platform {
 	readonly pages?: PageReader;
 	/** Cloud sync; absent where this build has none set up. */
 	readonly sync?: SyncConnector;
+	/**
+	 * A page shared to the app as it opened (the web app's /add), taken once: undefined when nothing was shared,
+	 * null when what was shared held no web address. Absent where pages can't be shared to the app.
+	 */
+	takeShared?(): Promise<SharedPage | null | undefined>;
 }
 
 export const [getPlatform, setPlatform] = createContext<Platform>();

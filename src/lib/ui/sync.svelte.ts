@@ -18,6 +18,15 @@ export interface SyncBadge {
 	pulse: boolean;
 }
 
+/**
+ * Whether to sync when the page comes back to the front or the connection returns: when connected and not busy,
+ * so the page shows what other devices did and a sync that failed offline goes through. An expired sign-in waits
+ * for Sign in again.
+ */
+export function syncAgain(phase: SyncPhase): boolean {
+	return phase === 'idle' || phase === 'error';
+}
+
 export function syncBadge(phase: SyncPhase, pending: boolean): SyncBadge {
 	switch (phase) {
 		case 'off':
@@ -37,8 +46,8 @@ export function syncBadge(phase: SyncPhase, pending: boolean): SyncBadge {
 
 /**
  * Sync as the UI sees it: whether it's set up, what it's doing, and when it last finished. It syncs when the page
- * opens, a quiet spell after edits, when the page is hidden (so edits leave with you), and on Sync now. Pages share
- * one Web Lock, so only one syncs at a time.
+ * opens or comes back to the front, a quiet spell after edits, when the page is hidden (so edits leave with you),
+ * when the connection returns, and on Sync now. Pages share one Web Lock, so only one syncs at a time.
  */
 export class SyncState {
 	phase = $state<SyncPhase>('off');
@@ -66,10 +75,14 @@ export class SyncState {
 			clearTimeout(this.#timer);
 			this.#timer = setTimeout(() => void this.syncNow(), QUIET_MS);
 		});
-		const onHide = () => {
-			if (document.visibilityState === 'hidden' && this.pending) void this.syncNow();
+		const onVisibility = () => {
+			if (document.visibilityState === 'hidden' ? this.pending : syncAgain(this.phase)) void this.syncNow();
 		};
-		document.addEventListener('visibilitychange', onHide);
+		const onOnline = () => {
+			if (syncAgain(this.phase)) void this.syncNow();
+		};
+		document.addEventListener('visibilitychange', onVisibility);
+		window.addEventListener('online', onOnline);
 		if (this.connector.resume) {
 			this.phase = 'connecting';
 			try {
@@ -85,7 +98,8 @@ export class SyncState {
 		}
 		return () => {
 			offSave();
-			document.removeEventListener('visibilitychange', onHide);
+			document.removeEventListener('visibilitychange', onVisibility);
+			window.removeEventListener('online', onOnline);
 			clearTimeout(this.#timer);
 		};
 	}
@@ -118,6 +132,7 @@ export class SyncState {
 		clearTimeout(this.#timer);
 		this.phase = 'syncing';
 		this.message = '';
+		const waiting = this.pending;
 		this.pending = false;
 		try {
 			const result = await navigator.locks.request('bookmark-sync', () => this.#pass());
@@ -126,6 +141,8 @@ export class SyncState {
 			this.message = describe(result);
 			this.phase = 'idle';
 		} catch (e) {
+			// The edits didn't leave: they're still waiting (with any made meanwhile).
+			this.pending ||= waiting;
 			if (e instanceof SignInExpired) {
 				this.phase = 'expired';
 				this.message = `The ${this.connector.service} sign-in has expired. Sign in again to keep syncing.`;

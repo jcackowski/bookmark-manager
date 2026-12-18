@@ -8,5 +8,6 @@
 	"display": "standalone",
 	"background_color": "#eef1f4",
 	"theme_color": "#eef1f4",
+	"share_target": { "action": "/add", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } },
 	"icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }
