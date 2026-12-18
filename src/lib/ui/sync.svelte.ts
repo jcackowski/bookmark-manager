@@ -9,17 +9,44 @@ import type { LibraryState } from '#lib/ui/library.svelte.ts';
 export const QUIET_MS = 10_000;
 const LAST_KEY = 'sync-last';
 
+export type SyncPhase = 'off' | 'connecting' | 'idle' | 'syncing' | 'error' | 'expired';
+
+/** Sync at a glance, for the status dot: its colour (`tone`), a word or two, and whether it pulses (work under way). */
+export interface SyncBadge {
+	tone: 'ok' | 'busy' | 'warn' | 'error' | 'off';
+	label: string;
+	pulse: boolean;
+}
+
+export function syncBadge(phase: SyncPhase, pending: boolean): SyncBadge {
+	switch (phase) {
+		case 'off':
+			return { tone: 'off', label: 'Sync off', pulse: false };
+		case 'connecting':
+			return { tone: 'busy', label: 'Connecting…', pulse: true };
+		case 'syncing':
+			return { tone: 'busy', label: 'Syncing…', pulse: true };
+		case 'expired':
+			return { tone: 'warn', label: 'Sign in again', pulse: false };
+		case 'error':
+			return { tone: 'error', label: 'Sync failed', pulse: false };
+		case 'idle':
+			return pending ? { tone: 'busy', label: 'Changes waiting', pulse: false } : { tone: 'ok', label: 'Synced', pulse: false };
+	}
+}
+
 /**
  * Sync as the UI sees it: whether it's set up, what it's doing, and when it last finished. It syncs when the page
  * opens, a quiet spell after edits, when the page is hidden (so edits leave with you), and on Sync now. Pages share
  * one Web Lock, so only one syncs at a time.
  */
 export class SyncState {
-	phase = $state<'off' | 'connecting' | 'idle' | 'syncing' | 'error' | 'expired'>('off');
+	phase = $state<SyncPhase>('off');
 	last = $state<string | null>(null);
 	message = $state('');
 	/** Edits saved here that haven't been through a sync yet. */
 	pending = $state(false);
+	readonly badge = $derived(syncBadge(this.phase, this.pending));
 
 	readonly connector: SyncConnector;
 	#lib: LibraryState;

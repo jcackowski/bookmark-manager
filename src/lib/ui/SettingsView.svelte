@@ -29,7 +29,7 @@
 		<TransferPanel onshow={onshowfolder} />
 	</section>
 	{#if sync}
-		<section aria-labelledby="{id}-sync">
+		<section id="sync-settings" aria-labelledby="{id}-sync">
 			<h3 id="{id}-sync">Sync</h3>
 			<SyncPanel {sync} />
 		</section>

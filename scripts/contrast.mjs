@@ -44,7 +44,12 @@ const PAIRS = [
 	['focus', 'surface-2', 3, 'focus ring on the selected row'],
 	['danger', 'bg', 4.5, 'error text on the page'],
 	['danger', 'surface-2', 4.5, 'Move to Trash on a highlighted menu item'],
-	['surface', 'text', 4.5, 'toast text and focus ring']
+	['surface', 'text', 4.5, 'toast text and focus ring'],
+	['ok', 'bg', 3, 'synced dot in the sidebar'],
+	['warn', 'surface', 3, 'sign-in expired dot on panels'],
+	['warn', 'bg', 3, 'sign-in expired dot in the sidebar'],
+	['warn', 'surface-2', 3, 'sign-in expired dot on a hovered sync button'],
+	['control', 'surface-2', 3, 'sync off ring on a hovered sync button']
 ];
 
 const rows = [];

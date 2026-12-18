@@ -8,6 +8,7 @@ export function googleDriveSync(): SyncConnector | undefined {
 	if (!client) return undefined;
 	return {
 		service: 'Google Drive',
+		id: 'google-drive',
 		connected: async () => (await storedTokens()) !== null,
 		connect: async () => {
 			await signIn(client);

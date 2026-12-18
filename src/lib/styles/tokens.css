@@ -18,6 +18,8 @@
 	--focus: light-dark(#1d5c8f, #82b6e3);
 	--danger: light-dark(#a8262f, #f08a8f);
 	--ok: light-dark(#1f6b3a, #7fcf98);
+	/* Needs the person's attention, short of an error: the sync sign-in has expired. */
+	--warn: light-dark(#a35f00, #e8b35a);
 
 	--font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
 	/* Bookmark titles and the folder heading. */

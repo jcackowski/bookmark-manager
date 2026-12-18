@@ -33,6 +33,8 @@ export interface PageReader {
 export interface SyncConnector {
 	/** The service's name, for wording ("Google Drive"). */
 	readonly service: string;
+	/** Which service it is, for its logo. */
+	readonly id: 'google-drive';
 	/** Whether a sign-in is stored. */
 	connected(): Promise<boolean>;
 	/** Signs in, opening the service's own sign-in window. */

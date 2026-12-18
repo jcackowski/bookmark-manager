@@ -87,6 +87,7 @@
 	import { setToast, ToastState } from '#lib/ui/toast.svelte.ts';
 	import PlaceEntry from '#lib/ui/PlaceEntry.svelte';
 	import SettingsView from '#lib/ui/SettingsView.svelte';
+	import SyncDot from '#lib/ui/SyncDot.svelte';
 	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
@@ -254,6 +255,14 @@
 			pane = 'list';
 			closeDrawer('list');
 		}
+	}
+
+	/** Opens Settings at its Sync section: here, or in the manager when this is the side panel. */
+	async function openSyncSettings() {
+		if (platform.beside && platform.openManager) return platform.openManager('settings');
+		openPlace('settings');
+		await tick();
+		document.getElementById('sync-settings')?.scrollIntoView({ block: 'nearest' });
 	}
 
 	async function edit(id: string) {
@@ -750,6 +759,11 @@
 				><button type="button" class="icon-button" aria-label="Close folders" onclick={() => closeDrawer('button')}><X /></button></Tip
 			>
 		{/if}
+		{#if sync}
+			<button type="button" class="sync-button" onclick={openSyncSettings}
+				><SyncDot badge={sync.badge} /><span class="visually-hidden">, open sync settings</span></button
+			>
+		{/if}
 		<Tip text="Settings"
 			><button
 				type="button"
@@ -936,6 +950,21 @@
 		justify-content: space-between;
 		align-items: center;
 		margin: calc(-1 * var(--space-1)) 0 var(--space-2);
+	}
+	/* The sync status, as a quiet button: no border until hovered, its dot lined up with the rows below. */
+	.sync-button {
+		min-width: 0;
+		padding: 0 var(--space-2);
+		border-color: transparent;
+		background: none;
+	}
+	@media (hover: hover) {
+		.sync-button:hover {
+			background: var(--surface-2);
+		}
+		.sync-button:hover :global(.label) {
+			color: var(--text);
+		}
 	}
 	.settings-button.current {
 		background: var(--surface-2);
