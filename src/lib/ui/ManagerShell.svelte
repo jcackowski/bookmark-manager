@@ -15,7 +15,7 @@
 	import { search } from '#lib/core/search.ts';
 	import { shownTitle, UNSORTED_ID, type BookmarkRecord, type Sort } from '#lib/core/types.ts';
 	import { getPlatform } from '#lib/platform.ts';
-	import { bookmarkActions, folderActions, type BookmarkHandlers, type FolderHandlers } from '#lib/ui/actions.ts';
+	import { bookmarkActions, folderActions, widthActions, type BookmarkHandlers, type FolderHandlers } from '#lib/ui/actions.ts';
 	import AddBookmarkDialog from '#lib/ui/AddBookmarkDialog.svelte';
 	import BookmarkList from '#lib/ui/BookmarkList.svelte';
 	import EditPanel from '#lib/ui/EditPanel.svelte';
@@ -310,6 +310,7 @@
 						onpreview={(w) => sidebar.preview(w, width)}
 						onchange={(w) => sidebar.setWidth(w, width)}
 						onreset={() => sidebar.reset()}
+						onmenu={(at, trigger, keyboard) => menu.open({ label: 'Folders width', items: widthActions(treeWidth, width, (w) => sidebar.setWidth(w, width)), at, trigger, keyboard })}
 					/>
 				</div>
 			{/if}

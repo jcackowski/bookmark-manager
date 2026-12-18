@@ -1,8 +1,12 @@
 <script lang="ts">
+	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
+	import type { Anchor } from '#lib/ui/place.ts';
+
 	/**
 	 * A handle on a pane's right edge that changes its width (the WAI-ARIA window splitter): drag it, or focus it and
-	 * use Left and Right (Shift for bigger steps), Home and End. Double-click puts the default back. `onpreview` gets
-	 * each width while dragging and `onchange` the one to keep.
+	 * use Left and Right (Shift for bigger steps), Home and End. Double-click puts the default back. Right-click, a
+	 * long press or Shift+F10 opens `onmenu`, with set widths for anyone who can't drag. `onpreview` gets each width
+	 * while dragging and `onchange` the one to keep.
 	 */
 	let {
 		label,
@@ -12,7 +16,8 @@
 		max,
 		onpreview,
 		onchange,
-		onreset
+		onreset,
+		onmenu
 	}: {
 		label: string;
 		/** The id of the pane it sizes. */
@@ -23,6 +28,7 @@
 		onpreview: (width: number) => void;
 		onchange: (width: number) => void;
 		onreset: () => void;
+		onmenu: (at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
 	} = $props();
 
 	const STEP = 16;
@@ -97,13 +103,15 @@
 	aria-valuemin={min}
 	aria-valuemax={max}
 	tabindex="0"
-	title="Drag to resize. Double-click to reset."
+	aria-keyshortcuts="Shift+F10"
+	title="Drag to resize, or right-click for set widths. Double-click to reset."
 	{onpointerdown}
 	{onpointermove}
 	{onpointerup}
 	onpointercancel={onpointerup}
 	ondblclick={onreset}
 	{onkeydown}
+	{@attach menuTrigger((at, keyboard, el) => onmenu(at, el, keyboard))}
 ></div>
 
 <style>

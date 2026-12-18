@@ -8,6 +8,7 @@ import SquarePen from '@lucide/svelte/icons/square-pen';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import { SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type Sort } from '#lib/core/types.ts';
 import type { MenuEntry } from '#lib/ui/menu.svelte.ts';
+import { fitWidth, maxWidth, SIDEBAR_DEFAULT, SIDEBAR_MIN } from '#lib/ui/sidebar.svelte.ts';
 
 /**
  * What can be done to a folder or a bookmark, as menu items. Each kind is defined once here and used by every way of
@@ -61,4 +62,14 @@ export function bookmarkActions(b: BookmarkRecord, h: BookmarkHandlers): MenuEnt
 		'separator',
 		{ label: 'Move to Trash', icon: Trash2, danger: true, run: () => h.trash(b.id) }
 	];
+}
+
+/** Set widths for the folder sidebar: the way to resize it with a single click or tap, without dragging. */
+export function widthActions(current: number, windowWidth: number, set: (width: number) => void): MenuEntry[] {
+	const choices: [string, number][] = [
+		['Narrow', SIDEBAR_MIN],
+		['Default', SIDEBAR_DEFAULT],
+		['Wide', maxWidth(windowWidth)]
+	];
+	return choices.map(([label, w]) => ({ label, checked: current === fitWidth(w, windowWidth), run: () => set(w) }));
 }

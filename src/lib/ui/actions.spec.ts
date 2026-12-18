@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FORMAT, UNSORTED_ID, type FolderRecord } from '#lib/core/types.ts';
-import { folderActions, type FolderHandlers } from '#lib/ui/actions.ts';
+import { folderActions, widthActions, type FolderHandlers } from '#lib/ui/actions.ts';
 import type { MenuEntry, MenuItem } from '#lib/ui/menu.svelte.ts';
 
 const folder = (id: string): FolderRecord => ({ format: FORMAT, id, name: id, parentId: null, order: 0, sort: 'name-asc', updated: '2026-12-01T00:00:00.000Z', trashed: null, deleted: null });
@@ -23,5 +23,15 @@ describe('folderActions', () => {
 		expect(sort.filter((e) => e !== 'separator' && e.checked).map((e) => (e as MenuItem).label)).toEqual(['Name, A to Z']);
 		item(sort, 'Newest first').run!();
 		expect(h.sort).toHaveBeenCalledWith('recipes', 'date-desc');
+	});
+});
+
+describe('widthActions', () => {
+	it('offers narrow, default and wide, checking the current width', () => {
+		const set = vi.fn();
+		const items = widthActions(288, 1440, set) as MenuItem[];
+		expect(items.map((i) => `${i.label}${i.checked ? '*' : ''}`)).toEqual(['Narrow', 'Default*', 'Wide']);
+		items[2]!.run!();
+		expect(set).toHaveBeenCalledWith(576);
 	});
 });
