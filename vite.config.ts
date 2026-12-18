@@ -23,7 +23,8 @@ export default defineConfig({
 					'script-src': ['self'],
 					// Components may set inline style attributes; styles can't send data anywhere.
 					'style-src': ['self', 'unsafe-inline'],
-					'img-src': ['self', 'data:'],
+					// Bookmarks' preview images load from their own sites (https only: the app is served over https).
+					'img-src': ['self', 'data:', 'https:'],
 					'font-src': ['self'],
 					'connect-src': ['self'],
 					'manifest-src': ['self'],

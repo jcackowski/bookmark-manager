@@ -6,6 +6,21 @@ import type { RemoteStore } from '#lib/core/sync.ts';
 export interface Page {
 	url: string;
 	title: string;
+	/** Its preview image, when it could be read; '' or absent otherwise. */
+	image?: string;
+}
+
+/**
+ * Finding preview images for bookmarks by reading their pages (the extension). It needs leave to read pages on every
+ * site, which is optional and asked for once.
+ */
+export interface PageImages {
+	/** Whether that leave is given. */
+	allowed(): Promise<boolean>;
+	/** Asks for it. Browsers allow asking only straight from a click, so call it first thing in one. */
+	allow(): Promise<boolean>;
+	/** A page's preview image, or '' when it has none or can't be read. */
+	ofPage(url: string): Promise<string>;
 }
 
 /** A cloud service this build can sync with, and the sign-in it needs. */
@@ -44,6 +59,8 @@ export interface Platform {
 	};
 	/** Opens the full manager in a tab; absent where the app already is the full manager. */
 	openManager?(): void;
+	/** Finding preview images; absent where this build can't read other sites' pages (the web app). */
+	readonly images?: PageImages;
 	/** Cloud sync; absent where this build has none set up. */
 	readonly sync?: SyncConnector;
 }

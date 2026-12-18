@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { addBookmark, applyChange, editBookmark, emptyLibrary, ensureUnsorted, trashBookmark, type Library } from '#lib/core/library.ts';
+import { UNSORTED_ID } from '#lib/core/types.ts';
+import { wantingImages } from '#lib/ui/images.svelte.ts';
+
+const NOW = '2026-12-18T00:00:00.000Z';
+
+function lib(): Library {
+	let l = emptyLibrary();
+	l = applyChange(l, ensureUnsorted(l));
+	const add = (url: string, at: string, id: string) => (l = applyChange(l, addBookmark(l, { url, folderId: UNSORTED_ID }, at, id)));
+	add('https://old.test/', '2026-12-01T00:00:00.000Z', 'old');
+	add('https://new.test/', '2026-12-10T00:00:00.000Z', 'new');
+	add('https://pic.test/', '2026-12-05T00:00:00.000Z', 'pic');
+	add('https://bin.test/', '2026-12-06T00:00:00.000Z', 'bin');
+	l = applyChange(l, editBookmark(l, 'pic', { image: 'https://pic.test/i.png' }, NOW));
+	l = applyChange(l, trashBookmark(l, 'bin', NOW));
+	return l;
+}
+
+describe('wantingImages', () => {
+	it('lists bookmarks without an image, newest first, leaving out Trash', () => {
+		expect(wantingImages(lib(), {}, NOW).map((b) => b.id)).toEqual(['new', 'old']);
+	});
+
+	it('skips pages read in the last 30 days, and reads them again after', () => {
+		expect(wantingImages(lib(), { new: '2026-12-01T00:00:00.000Z' }, NOW).map((b) => b.id)).toEqual(['old']);
+		expect(wantingImages(lib(), { new: '2026-11-01T00:00:00.000Z' }, NOW).map((b) => b.id)).toEqual(['new', 'old']);
+	});
+});

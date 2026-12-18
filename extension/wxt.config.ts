@@ -27,10 +27,14 @@ export default defineConfig({
 		// https://<id>.chromiumapp.org/ address that cloud sign-in returns to. The ID is ghdoefnjjcmdgpcmijfnbodhgobfflla.
 		key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3RE2XFnzKuTgcrYVZozkzMsZwwl6wKjXuLY0VMnu5njbwYbsQD1psUCdpzROMtKEEZRqPGI8mZ7giGPFkHb032XN9mgUBF3ZwIxCQ2RKnLTV2DKxtoX/Fk9OTmxWUdu0ROKmXgWxbb2e69SdOt/PafGIP3k972DoHMfE746WWyeyfvM8vv0oc/RZz6w7RGHsMUwC5ixTBlj9EvIUqPROj2xbQYSBIN8DhnUHOWhf43wocJxsOQcBsV1MdJgGX2Lz9USr9+LFAip4t76Xs+1986NLhd2w/kdfcU8OcJmDuWlEk+9s1siH28QEGBa8IhmF8yJgUU0dEDGAEKPWaResXQIDAQAB',
 		// tabs: the address and title of the page in view, for quick save. contextMenus: Save page and Save link.
-		// identity: the browser's Google sign-in window for sync.
-		permissions: ['sidePanel', 'storage', 'tabs', 'contextMenus', 'identity'],
+		// identity: the browser's Google sign-in window for sync. scripting and activeTab: reading a page's preview
+		// image when it's saved from the right-click menu or the shortcut (neither shows an install warning).
+		permissions: ['sidePanel', 'storage', 'tabs', 'contextMenus', 'identity', 'scripting', 'activeTab'],
 		// Google's token endpoint and the Drive API, called from extension pages for sync.
 		host_permissions: ['https://oauth2.googleapis.com/*', 'https://www.googleapis.com/*'],
+		// Asked for once, from a button: reading pages on every site, to find preview images for the side panel's saves
+		// and for bookmarks saved before (see extension/page-image.ts).
+		optional_host_permissions: ['https://*/*', 'http://*/*'],
 		action: { default_title: 'Open Bookmarks' },
 		commands: {
 			'open-side-panel': { suggested_key: { default: 'Alt+Shift+B' }, description: 'Open Bookmarks in the side panel' },

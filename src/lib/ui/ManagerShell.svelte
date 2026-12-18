@@ -10,6 +10,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import Search from '@lucide/svelte/icons/search';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import ImageIcon from '@lucide/svelte/icons/image';
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/global.css';
 	import { onMount, tick } from 'svelte';
@@ -81,6 +82,7 @@
 	import { SyncState, setSync } from '#lib/ui/sync.svelte.ts';
 	import Toast from '#lib/ui/Toast.svelte';
 	import TrashList from '#lib/ui/TrashList.svelte';
+	import { ImageFinder } from '#lib/ui/images.svelte.ts';
 	import { setToast, ToastState } from '#lib/ui/toast.svelte.ts';
 	import TransferDialog from '#lib/ui/TransferDialog.svelte';
 
@@ -95,6 +97,9 @@
 	const sync = setSync(platform.sync ? new SyncState(lib, platform.sync) : null);
 	const menu = setMenu(new MenuState());
 	const toasts = setToast(new ToastState());
+	const finder = platform.images ? new ImageFinder(platform.images, lib) : null;
+	/** Whether this build may read other sites' pages for preview images; null until known, or where it can't. */
+	let imagesAllowed = $state<boolean | null>(null);
 	const sidebar = new SidebarState();
 	const selection = new SelectionState();
 
@@ -167,6 +172,7 @@
 	);
 
 	onMount(() => {
+		void platform.images?.allowed().then((v) => (imagesAllowed = v));
 		let stop = () => {};
 		let stopSync = () => {};
 		lib.open().then(async (s) => {
@@ -178,6 +184,18 @@
 			stopSync();
 		};
 	});
+
+	// Look for preview images whenever the library changes (an import, a save, another device's edits). The finder
+	// skips pages it has read lately, so most runs find nothing to do.
+	$effect(() => {
+		if (lib.phase === 'ready' && imagesAllowed && lib.library) void finder?.run();
+	});
+
+	/** Asks for leave to read saved pages for their images. It must be the first thing the click does. */
+	async function allowImages() {
+		imagesAllowed = (await platform.images?.allow()) ?? false;
+		toasts.show(imagesAllowed ? "Page images will appear as they're found." : "Page images stay off. Bookmarks show their site's first letter.");
+	}
 
 	/** Opens the folders around `id`, so a folder chosen elsewhere (a new folder, a move) can be seen. */
 	function reveal(id: string) {
@@ -701,6 +719,10 @@
 	{#if !platform.beside}
 		<div class="library-actions">
 			<button type="button" onclick={() => (dialog = { kind: 'transfer' })}>Import and export</button>
+			{#if imagesAllowed === false}
+				<button type="button" aria-describedby="images-hint" onclick={allowImages}><ImageIcon />Show page images</button>
+				<p id="images-hint" class="hint">Reads the pages you save to find their preview images. Your browser asks first.</p>
+			{/if}
 		</div>
 		{#if sync}
 			<SyncPanel {sync} />
@@ -916,9 +938,16 @@
 		display: flex;
 	}
 	.library-actions {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-2);
 		padding: var(--space-3) var(--space-2) 0;
 		margin-top: var(--space-2);
 		border-top: 1px solid var(--line);
+	}
+	.library-actions .hint {
+		margin: 0;
 	}
 	.list-pane {
 		background: var(--surface);

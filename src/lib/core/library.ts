@@ -513,7 +513,7 @@ export function findByUrl(lib: Library, url: string): BookmarkRecord | undefined
  */
 export function savePage(
 	lib: Library,
-	page: { url: string; title: string },
+	page: { url: string; title: string; image?: string },
 	folderId: string,
 	now: string,
 	id: string,
@@ -524,7 +524,7 @@ export function savePage(
 	const unsorted = folderId === UNSORTED_ID ? ensureUnsorted(lib) : NO_CHANGE;
 	// A title typed to match the page's own is no title of yours.
 	const title = ownTitle.trim() === page.title.trim() ? '' : ownTitle;
-	const added = addBookmark(applyChange(lib, unsorted), { url: page.url, pageTitle: page.title, title, folderId }, now, id);
+	const added = addBookmark(applyChange(lib, unsorted), { url: page.url, pageTitle: page.title, title, folderId, image: page.image ?? '' }, now, id);
 	return { change: { folders: unsorted.folders, bookmarks: added.bookmarks } };
 }
 
@@ -598,4 +598,16 @@ export function restoreBookmarks(lib: Library, ids: readonly string[], now: stri
 export function moveBookmarks(lib: Library, ids: readonly string[], folderId: string, now: string): Change {
 	if (!liveFolder(lib, folderId)) throw new Error('The folder to move them into no longer exists.');
 	return each(lib, liveBookmarkIds(lib, ids), (l, id) => (homeOf(l, l.bookmarks.get(id)!) === folderId ? NO_CHANGE : editBookmark(l, id, { folderId }, now)));
+}
+
+/**
+ * Preview images found for bookmarks that had none, as one change. A bookmark that got an image meanwhile (or went)
+ * is left alone, and an empty find changes nothing.
+ */
+export function setImages(lib: Library, found: ReadonlyMap<string, string>, now: string): Change {
+	return each(lib, [...found.keys()], (l, id) => {
+		const b = l.bookmarks.get(id);
+		const image = found.get(id) ?? '';
+		return !b || b.deleted || b.image || !image ? NO_CHANGE : editBookmark(l, id, { image }, now);
+	});
 }

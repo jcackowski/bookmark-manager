@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { absoluteImage, findPageImage } from '#lib/core/page-image.ts';
+
+const PAGE = 'https://example.test/articles/one';
+
+describe('findPageImage', () => {
+	it('reads og:image in either attribute order and quote style', () => {
+		expect(findPageImage('<meta property="og:image" content="https://cdn.test/a.jpg">', PAGE)).toBe('https://cdn.test/a.jpg');
+		expect(findPageImage("<META content='https://cdn.test/b.jpg' property='og:image' />", PAGE)).toBe('https://cdn.test/b.jpg');
+		expect(findPageImage('<meta name=og:image content=https://cdn.test/c.jpg>', PAGE)).toBe('https://cdn.test/c.jpg');
+	});
+
+	it('prefers og:image over twitter:image and image_src, whatever the order', () => {
+		const html = '<link rel="image_src" href="/l.png"><meta name="twitter:image" content="/t.png"><meta property="og:image" content="/o.png">';
+		expect(findPageImage(html, PAGE)).toBe('https://example.test/o.png');
+		expect(findPageImage('<link rel="image_src" href="/l.png"><meta name="twitter:image" content="/t.png">', PAGE)).toBe('https://example.test/t.png');
+		expect(findPageImage('<link rel="image_src" href="l.png">', PAGE)).toBe('https://example.test/articles/l.png');
+	});
+
+	it('resolves relative and protocol-relative addresses and decodes entities', () => {
+		expect(findPageImage('<meta property="og:image" content="//cdn.test/x.jpg?a=1&amp;b=2">', PAGE)).toBe('https://cdn.test/x.jpg?a=1&b=2');
+	});
+
+	it('skips what is not http or https, falling back to the next tag', () => {
+		const html = '<meta property="og:image" content="data:image/png;base64,AAAA"><meta name="twitter:image" content="https://cdn.test/t.jpg">';
+		expect(findPageImage(html, PAGE)).toBe('https://cdn.test/t.jpg');
+		expect(findPageImage('<meta property="og:image" content="javascript:alert(1)">', PAGE)).toBe('');
+	});
+
+	it('gives nothing for a page without one', () => {
+		expect(findPageImage('<html><head><title>x</title><meta property="og:title" content="x"></head></html>', PAGE)).toBe('');
+		expect(findPageImage('<meta property="og:image" content="">', PAGE)).toBe('');
+	});
+});
+
+describe('absoluteImage', () => {
+	it('keeps http and https only', () => {
+		expect(absoluteImage(' /a.png ', PAGE)).toBe('https://example.test/a.png');
+		expect(absoluteImage('ftp://x.test/a.png', PAGE)).toBe('');
+		expect(absoluteImage('http://[bad', PAGE)).toBe('');
+	});
+});

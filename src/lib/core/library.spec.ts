@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	setImages,
 	moveBookmarks,
 	moveFolders,
 	restoreBookmarks,
@@ -346,6 +347,22 @@ describe('trash', () => {
 		let lib = base();
 		lib = applyChange(lib, trashFolder(lib, 'clients', T2));
 		expect(ids(deleteFolder(lib, 'work', T3).folders).sort()).toEqual(['clients', 'work']);
+	});
+});
+
+describe('images', () => {
+	it('saves a page with its image', () => {
+		const { change } = savePage(base(), { url: 'https://new.test/', title: 'New', image: 'https://new.test/i.png' }, 'home', T2, 'n');
+		expect(change.bookmarks[0]!.image).toBe('https://new.test/i.png');
+	});
+
+	it('sets found images only where there was none', () => {
+		let lib = base();
+		lib = applyChange(lib, setImages(lib, new Map([['a', 'https://a.test/i.png']]), T2));
+		expect(lib.bookmarks.get('a')!.image).toBe('https://a.test/i.png');
+		expect(lib.bookmarks.get('a')!.updated).toBe(T2);
+		const again = setImages(lib, new Map([['a', 'https://a.test/other.png'], ['b', ''], ['gone', 'https://x.test/i.png']]), T3);
+		expect(again).toEqual({ folders: [], bookmarks: [] });
 	});
 });
 

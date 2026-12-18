@@ -8,6 +8,7 @@
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
 	import type { SelectionState } from '#lib/ui/selection.svelte.ts';
+	import Thumbnail from '#lib/ui/Thumbnail.svelte';
 
 	/**
 	 * A list of bookmarks. Each title opens its page in a new tab, and a click elsewhere on the row opens it in the edit
@@ -135,6 +136,7 @@
 						}}
 					/>
 				</label>
+				<Thumbnail url={b.url} image={b.image} />
 				<div class="text">
 					<a class="title" href={b.url} target="_blank" rel="noopener noreferrer" draggable="false">{title}</a>
 					<p class="meta">
@@ -206,6 +208,10 @@
 			display: inline-grid;
 		}
 		.picking .more {
+			display: none;
+		}
+		/* The checkbox takes the image's place, as the box takes the folder icon's in the tree. */
+		.picking :global(.thumb) {
 			display: none;
 		}
 	}

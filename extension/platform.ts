@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { browserFolder } from '#lib/core/browser-storage.ts';
 import type { Platform } from '#lib/platform.ts';
+import { pageImages, tabImage } from './page-image.ts';
 import { googleDriveSync } from './sync.ts';
 
 const sync = googleDriveSync();
@@ -9,6 +10,7 @@ const sync = googleDriveSync();
 export const managerPlatform: Platform = {
 	kind: 'extension',
 	folder: browserFolder,
+	images: pageImages,
 	sync
 };
 
@@ -16,11 +18,13 @@ export const managerPlatform: Platform = {
 export const sidePanelPlatform: Platform = {
 	kind: 'extension',
 	folder: browserFolder,
+	images: pageImages,
 	sync,
 	beside: {
 		async currentPage() {
 			const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-			return tab?.url ? { url: tab.url, title: tab.title ?? '' } : null;
+			// The side panel gets no activeTab grant, so its image needs the leave to read every site.
+			return tab?.url ? { url: tab.url, title: tab.title ?? '', image: await tabImage(tab.id) } : null;
 		},
 		watch(onChange) {
 			const activated = () => onChange();
