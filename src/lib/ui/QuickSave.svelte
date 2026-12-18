@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import { findByUrl, folderOptions, folderPath, homeOf, liveFolder, savePage } from '#lib/core/library.ts';
 	import { shownTitle, shownUrl, UNSORTED_ID } from '#lib/core/types.ts';
@@ -9,7 +10,8 @@
 	 * Saves the page in view (the extension's side panel): its title, which can be changed, and a folder, which is
 	 * remembered for next time. A page already saved shows where it is instead, with a way to edit it.
 	 */
-	let { onedit }: { onedit: (id: string) => void } = $props();
+	/** `aside`: controls at the end of the heading row, such as the way to the full manager. */
+	let { onedit, aside }: { onedit: (id: string) => void; aside?: Snippet } = $props();
 
 	const FOLDER_KEY = 'quick-save-folder';
 	const platform = getPlatform();
@@ -59,7 +61,10 @@
 </script>
 
 <section class="quick" aria-labelledby="{id}-heading">
-	<h2 id="{id}-heading" class="heading">This page</h2>
+	<div class="head">
+		<h2 id="{id}-heading" class="heading">This page</h2>
+		{@render aside?.()}
+	</div>
 	<div role="status">
 		{#if !checked}
 			<p class="note">Looking at the page in view…</p>
@@ -98,11 +103,18 @@
 		border-bottom: 1px solid var(--line);
 		background: var(--surface);
 	}
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		margin: calc(-1 * var(--space-2)) 0 var(--space-2);
+	}
 	.heading {
 		font-size: var(--step--1);
 		font-weight: 600;
 		color: var(--text-2);
-		margin: 0 0 var(--space-2);
+		margin: 0;
 	}
 	.note {
 		margin: 0;

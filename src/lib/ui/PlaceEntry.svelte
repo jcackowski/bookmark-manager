@@ -47,7 +47,7 @@
 	{@attach onmenu && menuTrigger((at, keyboard, el) => onmenu(at, el, keyboard))}
 >
 	<Icon class="icon" />
-	<span class="name">{name}</span>
+	<span class="name" title={name}>{name}</span>
 	<span class="count"><span class="visually-hidden">, </span>{count}<span class="visually-hidden"> {count === 1 ? noun[0] : noun[1]}</span></span>
 	{#if onmenu}
 		<!-- A pointer route to the menu; keyboard users open it with Shift+F10 or the menu key on the entry. -->
@@ -97,10 +97,13 @@
 	.place.current :global(.icon) {
 		color: var(--text);
 	}
+	/* One line, cut with an ellipsis when it doesn't fit; the full name is the row's accessible name. */
 	.name {
 		flex: 1;
 		min-width: 0;
-		overflow-wrap: anywhere;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.count {
 		color: var(--text-2);

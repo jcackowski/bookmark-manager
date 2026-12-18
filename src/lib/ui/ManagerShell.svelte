@@ -4,8 +4,6 @@
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import MenuIcon from '@lucide/svelte/icons/menu';
-	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
-	import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import Search from '@lucide/svelte/icons/search';
@@ -179,9 +177,9 @@
 
 	const narrow = $derived(columns === 1);
 	/** The folders as a pane beside the list; narrow windows have the drawer instead. */
-	const treeInPane = $derived(!narrow && !sidebar.hidden);
+	const treeInPane = $derived(!narrow);
 	const drawerShown = $derived(narrow && drawerOpen);
-	const showList = $derived(columns === 3 || (columns === 2 && (!edited || sidebar.hidden)) || (narrow && (pane === 'list' || !edited)));
+	const showList = $derived(columns === 3 || (columns === 2 && !edited) || (narrow && (pane === 'list' || !edited)));
 	const showEdit = $derived(!!edited && (!narrow || pane === 'edit'));
 	/** The sidebar's width, fitted to this window. */
 	const treeWidth = $derived(fitWidth(sidebar.width, width));
@@ -273,17 +271,8 @@
 		document.querySelector<HTMLElement>(`[data-bookmark="${id}"]`)?.focus();
 	}
 
-	/**
-	 * The folders buttons: in a narrow window the toolbar's opens the drawer; else the sidebar's hides it and the
-	 * toolbar's shows it again. Focus goes to the button that takes the place of the one pressed.
-	 */
-	async function toggleFolders() {
-		if (!narrow) {
-			sidebar.toggle();
-			await tick();
-			document.getElementById(sidebar.hidden ? 'folders-button' : 'hide-folders')?.focus();
-			return;
-		}
+	/** Opens the folders drawer in a narrow window, with focus on the open place or folder. */
+	async function openDrawer() {
 		drawerOpen = true;
 		await tick();
 		document.querySelector<HTMLElement>('#folders-pane [aria-current="page"], #folders-pane [role="tree"] [tabindex="0"]')?.focus();
@@ -603,7 +592,13 @@
 			</div>
 		{/if}
 		{#if platform.beside}
-			<QuickSave onedit={edit} />
+			<QuickSave onedit={edit}>
+				{#snippet aside()}
+					{#if platform.openManager}
+						<button type="button" class="open-manager" onclick={() => platform.openManager?.()}><ExternalLink />Open manager</button>
+					{/if}
+				{/snippet}
+			</QuickSave>
 		{/if}
 		<div class="panes" style:grid-template-columns={gridColumns}>
 			{#if treeInPane}
@@ -629,16 +624,16 @@
 				<section class="pane list-pane" aria-labelledby="list-heading" style:scroll-padding-top="{toolbarHeight}px">
 					<div class="toolbar" bind:offsetHeight={toolbarHeight}>
 						<div class="toolbar-row">
-							{#if narrow || sidebar.hidden}
-								<div class="folders-at"><Tip text={narrow ? 'Folders' : 'Show folders'}
+							{#if narrow}
+								<div class="folders-at"><Tip text="Folders"
 									><button
 										type="button"
 										id="folders-button"
 										class="icon-button"
-										aria-label={narrow ? 'Folders' : 'Show folders'}
-										aria-expanded={narrow ? drawerShown : false}
+										aria-label="Folders"
+										aria-expanded={drawerShown}
 										aria-controls="folders-pane"
-										onclick={toggleFolders}>{#if narrow}<MenuIcon />{:else}<PanelLeftOpen />{/if}</button
+										onclick={openDrawer}><MenuIcon /></button
 									></Tip
 								></div>
 							{/if}
@@ -661,11 +656,6 @@
 								/>
 							</div>
 							<div class="end">
-								{#if platform.openManager}
-									<Tip text="Open manager"
-										><button type="button" class="icon-button" aria-label="Open manager" onclick={() => platform.openManager?.()}><ExternalLink /></button></Tip
-									>
-								{/if}
 								<!-- Beside a page (the side panel), This page saves it; adding by address is in the manager. -->
 								{#if !platform.beside}
 									{#if narrow}
@@ -758,12 +748,6 @@
 		{#if narrow}
 			<Tip text="Close folders"
 				><button type="button" class="icon-button" aria-label="Close folders" onclick={() => closeDrawer('button')}><X /></button></Tip
-			>
-		{:else}
-			<Tip text="Hide folders"
-				><button type="button" id="hide-folders" class="icon-button" aria-label="Hide folders" aria-expanded="true" aria-controls="folders-pane" onclick={toggleFolders}
-					><PanelLeftClose /></button
-				></Tip
 			>
 		{/if}
 		<Tip text="Settings"
@@ -942,6 +926,10 @@
 	}
 	.tree-pane {
 		padding: var(--space-3) var(--space-2);
+	}
+	/* The gear sits at the end, with the drawer's close button, when there is one, at the start. */
+	.side-top :global(.settings-button) {
+		margin-left: auto;
 	}
 	.side-top {
 		display: flex;

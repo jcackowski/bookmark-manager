@@ -1,5 +1,5 @@
 /**
- * The folder sidebar's width and whether it's hidden, kept per device in localStorage (a phone and a desktop want
+ * The folder sidebar's width, kept per device in localStorage (a phone and a desktop want
  * different widths, so this doesn't sync). The width is stored as chosen and fitted to the window when shown.
  */
 
@@ -9,7 +9,6 @@ export const SIDEBAR_DEFAULT = 288;
 export const SIDEBAR_MAX_SHARE = 0.4;
 
 const WIDTH_KEY = 'sidebar-width';
-const HIDDEN_KEY = 'sidebar-hidden';
 
 /** The widest the sidebar can be in a window this wide, never below the minimum. */
 export function maxWidth(windowWidth: number): number {
@@ -39,12 +38,10 @@ function write(key: string, value: string): void {
 
 export class SidebarState {
 	width = $state(SIDEBAR_DEFAULT);
-	hidden = $state(false);
 
 	constructor() {
 		const w = Number(read(WIDTH_KEY));
 		if (Number.isFinite(w) && w > 0) this.width = w;
-		this.hidden = read(HIDDEN_KEY) === 'true';
 	}
 
 	/** Sets the width while dragging, without saving it. */
@@ -65,10 +62,5 @@ export class SidebarState {
 	reset(): void {
 		this.width = SIDEBAR_DEFAULT;
 		this.save();
-	}
-
-	toggle(): void {
-		this.hidden = !this.hidden;
-		write(HIDDEN_KEY, String(this.hidden));
 	}
 }

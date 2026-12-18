@@ -231,7 +231,7 @@
 			{:else}
 				<FolderIcon class="icon" />
 			{/if}
-			<span class="name">{row.folder.name}</span>
+			<span class="name" title={row.folder.name}>{row.folder.name}</span>
 			<span class="count"><span class="visually-hidden">, </span>{row.count}<span class="visually-hidden"> {row.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>
 			<!-- A pointer route to the menu; keyboard users open it with Shift+F10 or the menu key on the folder. -->
 			<Tip text="More actions (Shift+F10)"><span
@@ -336,10 +336,13 @@
 	li[aria-selected='true'] :global(.icon) {
 		color: var(--text);
 	}
+	/* One line, cut with an ellipsis when it doesn't fit; the full name is the row's accessible name. */
 	.name {
 		flex: 1;
 		min-width: 0;
-		overflow-wrap: anywhere;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.count {
 		color: var(--text-2);
