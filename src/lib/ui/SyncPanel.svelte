@@ -1,4 +1,6 @@
 <script lang="ts">
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import Unplug from '@lucide/svelte/icons/unplug';
 	import { createSubscriber } from 'svelte/reactivity';
 	import { ago } from '#lib/core/time.ts';
 	import ServiceLogo from '#lib/ui/ServiceLogo.svelte';
@@ -48,9 +50,9 @@
 			{#if sync.phase === 'expired'}
 				<button type="button" class="primary" onclick={() => sync.connect()}>Sign in again</button>
 			{:else}
-				<button type="button" onclick={() => sync.syncNow()} disabled={sync.phase !== 'idle' && sync.phase !== 'error'}>Sync now</button>
+				<button type="button" onclick={() => sync.syncNow()} disabled={sync.phase !== 'idle' && sync.phase !== 'error'}><RefreshCw />Sync now</button>
 			{/if}
-			<button type="button" onclick={() => sync.disconnect()} disabled={sync.phase === 'syncing' || sync.phase === 'connecting'}>Disconnect</button>
+			<button type="button" onclick={() => sync.disconnect()} disabled={sync.phase === 'syncing' || sync.phase === 'connecting'}><Unplug />Disconnect</button>
 		</div>
 	{/if}
 	{#if sync.message}

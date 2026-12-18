@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Save from '@lucide/svelte/icons/save';
 	import { exportHtml, exportJson, importHtml, mergedCounts, readExport } from '#lib/core/transfer.ts';
 	import { download } from '#lib/ui/download.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
@@ -82,8 +83,8 @@
 	<h4 id="{id}-export" class="sub">Export</h4>
 	<p class="hint">bookmarks.json keeps everything this app knows and can be imported here again. The .html file is the bookmarks file every browser can import.</p>
 	<div class="actions">
-		<button type="button" onclick={() => exportFile('json')}>Download bookmarks.json</button>
-		<button type="button" onclick={() => exportFile('html')}>Download .html for browsers</button>
+		<button type="button" onclick={() => exportFile('json')}><Save />Download bookmarks.json</button>
+		<button type="button" onclick={() => exportFile('html')}><Save />Download .html for browsers</button>
 	</div>
 </section>
 <section aria-labelledby="{id}-import">

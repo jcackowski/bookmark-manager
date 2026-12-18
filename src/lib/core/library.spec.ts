@@ -3,6 +3,8 @@ import {
 	folderPlaces,
 	setTopFolderSort,
 	topFolderSort,
+	topToManual,
+	andThen,
 	treeFolders,
 	liftFromUnsorted,
 	fillFromPages,
@@ -264,6 +266,24 @@ describe('top-level folder sort', () => {
 	it('leaves folders inside others in their own order', () => {
 		const asc = applyChange(lib(), setTopFolderSort(lib(), 'name-asc', T2));
 		expect(names(asc, 'w')).toEqual(['Zed', 'Alpha']);
+	});
+
+	it('switches to your own order from the order shown, then reorders from there', () => {
+		const asc = applyChange(lib(), setTopFolderSort(lib(), 'name-asc', T2));
+		expect(topToManual(lib(), T3)).toEqual({ folders: [], bookmarks: [] });
+		const change = andThen(asc, topToManual(asc, T3), (l) => placeFolders(l, ['w'], null, 0, T3));
+		const after = applyChange(asc, change);
+		expect(topFolderSort(after)).toBe('manual');
+		expect(names(after)).toEqual(['web', 'Apps', 'Recipes 9', 'Recipes 10']);
+		expect(new Set(change.folders.map((f) => f.id)).size).toBe(change.folders.length);
+	});
+
+	it('moves a folder to the end of the top level by your own order while it is listed by name', () => {
+		const asc = applyChange(lib(), setTopFolderSort(lib(), 'name-asc', T2));
+		const after = applyChange(asc, placeFolders(asc, ['z'], null, Number.MAX_SAFE_INTEGER, T3));
+		expect(topFolderSort(after)).toBe('name-asc');
+		const manual = applyChange(after, setTopFolderSort(after, 'manual', T3));
+		expect(names(manual)).toEqual(['web', 'Apps', 'Recipes 10', 'Recipes 9', 'Zed']);
 	});
 
 	it('saves one settings record, and nothing when the sort is already set', () => {

@@ -8,6 +8,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import Search from '@lucide/svelte/icons/search';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import Flame from '@lucide/svelte/icons/flame';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -29,6 +30,7 @@
 		folderPath,
 		liveFolder,
 		moveBookmarks,
+		NO_CHANGE,
 		parentFolder,
 		placeBookmarks,
 		placeFolders,
@@ -39,6 +41,8 @@
 		setSort,
 		setTopFolderSort,
 		topFolderSort,
+		topToManual,
+		andThen,
 		topmostFolders,
 		trashBookmark,
 		trashContents,
@@ -429,13 +433,15 @@
 		menu.open({ label: 'Sort folders', items: folderSortItems(folderSort, setFoldersSort), at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
 	}
 
-	/** Whether a folder sits among top-level folders listed by name, where they can't be put in your own order. */
-	function sortedAtTop(id: string): boolean {
-		return folderSort !== 'manual' && parentFolder(lib.library, id) === null;
-	}
-
-	function offerManualFolders() {
-		toasts.show(`Folders are sorted ${SORT_LABELS[folderSort].toLowerCase()}. Switch to Manual to put them in your own order.`, { label: 'Switch to Manual', run: () => setFoldersSort('manual') });
+	/**
+	 * Puts folders at `index` among `parent`'s folders as shown. At the top level while it's listed by name, the move
+	 * switches it to your own order first, starting from the order shown, and says so.
+	 */
+	async function placeShown(ids: string[], parent: string | null, index: number): Promise<boolean> {
+		const switching = parent === null && folderSort !== 'manual';
+		const ok = await attempt((l, now) => andThen(l, parent === null ? topToManual(l, now) : NO_CHANGE, (next) => placeFolders(next, ids, parent, index, now)));
+		if (ok && switching) toasts.show('Folders are now in your own order.');
+		return ok;
 	}
 
 	function offerManual() {
@@ -446,8 +452,7 @@
 		return manual ? { index: bookmarks.findIndex((b) => b.id === id), count: bookmarks.length } : null;
 	}
 
-	function folderPlace(id: string): Place | null {
-		if (sortedAtTop(id)) return null;
+	function folderPlace(id: string): Place {
 		const siblings = treeFolders(lib.library, parentFolder(lib.library, id));
 		return { index: siblings.findIndex((f) => f.id === id), count: siblings.length };
 	}
@@ -478,16 +483,12 @@
 
 	/** Moves a folder one place up or down among its siblings. */
 	async function reorderFolder(id: string, delta: -1 | 1) {
-		if (sortedAtTop(id)) {
-			offerManualFolders();
-			return;
-		}
 		const parent = parentFolder(lib.library, id);
 		const siblings = treeFolders(lib.library, parent);
 		const to = siblings.findIndex((f) => f.id === id) + delta;
 		if (to < 0 || to >= siblings.length) return;
 		const was = document.activeElement;
-		if (!(await attempt((l, now) => placeFolders(l, [id], parent, to, now)))) return;
+		if (!(await placeShown([id], parent, to))) return;
 		announcement = `Moved to ${to + 1} of ${siblings.length}.`;
 		keepFocus(was, `[role="treeitem"][data-id="${id}"]`);
 	}
@@ -505,18 +506,12 @@
 		const inside = (id: string) => p.ids.includes(id) || p.ids.some((m) => descendants(lib.library, m).some((d) => d.id === id));
 		if (inside(hit.id)) return null;
 		const where = dropZone(hit.rect, hit.y, { edges: true, inside: hit.id !== UNSORTED_ID });
-		if (!where) return null;
-		// Beside a top-level folder while they're listed by name, a place in the order means nothing. Just below an open
-		// folder with folders in it is first inside it, which is still allowed.
-		const opensInto = where === 'after' && expanded.has(hit.id) && childFolders(lib.library, hit.id).length > 0;
-		if (where !== 'inside' && !opensInto && sortedAtTop(hit.id)) return { ...at, where, blocked: 'folder-sort' };
-		return { ...at, where };
+		return where ? { ...at, where } : null;
 	}
 
 	async function dropped(p: DragPayload, t: DropTarget) {
 		if (t.blocked) {
-			if (t.blocked === 'folder-sort') offerManualFolders();
-			else offerManual();
+			offerManual();
 			return;
 		}
 		const moving = new Set(p.ids);
@@ -545,7 +540,7 @@
 				.filter((f) => !moving.has(f.id))
 				.findIndex((f) => f.id === t.id) + (t.where === 'after' ? 1 : 0);
 		}
-		if (!(await attempt((l, now) => placeFolders(l, p.ids, parent, index, now)))) return;
+		if (!(await (t.where === 'inside' || opensInto ? attempt((l, now) => placeFolders(l, p.ids, parent, index, now)) : placeShown(p.ids, parent, index)))) return;
 		if (parent) expanded.add(parent);
 		p.ids.forEach(reveal);
 	}
@@ -722,7 +717,7 @@
 							</div>
 							{#if inTrash && trashCount}
 								<div class="sort-at">
-									<button type="button" class="danger" onclick={() => confirmDelete('Empty Trash?', 'Empty Trash', emptyTrash)}>Empty Trash</button>
+									<button type="button" class="danger" onclick={() => confirmDelete('Empty Trash?', 'Empty Trash', emptyTrash)}><Flame />Empty Trash</button>
 								</div>
 							{:else if !inTrash && !inSettings && !searching && bookmarks.length > 1}
 								<div class="sort-at">

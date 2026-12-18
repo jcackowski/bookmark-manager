@@ -192,6 +192,23 @@ export function setTopFolderSort(lib: Library, sort: FolderSort, now: string): C
 	return { folders: [], bookmarks: [], settings: [checkSettings({ format: FORMAT, id: SETTINGS_ID, topFolderSort: sort, updated: now })] };
 }
 
+/**
+ * The top level switched to your own order, starting from the order it's shown in, so nothing moves: what a reorder
+ * there begins with while it's listed by name. Nothing when it's already in your own order.
+ */
+export function topToManual(lib: Library, now: string): Change {
+	if (topFolderSort(lib) === 'manual') return NO_CHANGE;
+	const folders = treeFolders(lib, null).flatMap((f, i) => (f.order === i ? [] : [checkFolder({ ...f, order: i, updated: now })]));
+	return { ...setTopFolderSort(lib, 'manual', now), folders };
+}
+
+/** Two edits as one change, the second made against the library as the first left it; a record changed twice appears once. */
+export function andThen(lib: Library, first: Change, next: (lib: Library) => Change): Change {
+	const second = next(applyChange(lib, first));
+	const merge = <R extends { id: string }>(a: R[] = [], b: R[] = []) => [...new Map([...a, ...b].map((r) => [r.id, r])).values()];
+	return { folders: merge(first.folders, second.folders), bookmarks: merge(first.bookmarks, second.bookmarks), settings: merge(first.settings, second.settings) };
+}
+
 /** The folders a folder can go inside: every one but Unsorted, `moving` and what's inside them. */
 export function folderPlaces(lib: Library, moving: readonly string[] = []): { id: string; label: string }[] {
 	return folderOptions(lib, [UNSORTED_ID, ...moving]);
@@ -336,7 +353,8 @@ export function placeFolders(lib: Library, ids: readonly string[], parentId: str
 	if (group.includes(UNSORTED_ID)) throw new Error("Unsorted stays where it is: it isn't in the folder tree.");
 	for (const id of group) checkNewParent(lib, id, parentId);
 	const moving = new Set(group);
-	const siblings = treeFolders(lib, parentId).filter((s) => !moving.has(s.id));
+	// In your own order: a top level listed by name keeps its order underneath, and a move to it goes by that.
+	const siblings = childFolders(lib, parentId).filter((s) => s.id !== UNSORTED_ID && !moving.has(s.id));
 	const folders = [...placeAt(siblings, group, index)].map(([id, order]) => {
 		const rec = lib.folders.get(id)!;
 		return checkFolder({ ...rec, order, ...(moving.has(id) ? { parentId } : {}), updated: now });
