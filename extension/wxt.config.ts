@@ -35,7 +35,12 @@ export default defineConfig({
 		// Asked for once, from a button: reading pages on every site, to find preview images for the side panel's saves
 		// and for bookmarks saved before (see extension/page-image.ts).
 		optional_host_permissions: ['https://*/*', 'http://*/*'],
-		action: { default_title: 'Open Bookmarks' },
+		// The web app's icon (static/icon.svg) as PNGs, since extension icons can't be SVG.
+		icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
+		action: {
+			default_title: 'Open Bookmarks',
+			default_icon: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' }
+		},
 		commands: {
 			'open-side-panel': { suggested_key: { default: 'Alt+Shift+B' }, description: 'Open Bookmarks in the side panel' },
 			'save-page': { suggested_key: { default: 'Alt+Shift+S' }, description: 'Save the current page to Unsorted' }
