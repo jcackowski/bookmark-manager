@@ -601,13 +601,15 @@ export function moveBookmarks(lib: Library, ids: readonly string[], folderId: st
 }
 
 /**
- * Preview images found for bookmarks that had none, as one change. A bookmark that got an image meanwhile (or went)
- * is left alone, and an empty find changes nothing.
+ * What was read from bookmarks' pages, as one change: an image where the bookmark has none, and the page's title where
+ * it has none. What a bookmark already has is kept, and a bookmark that went is left alone.
  */
-export function setImages(lib: Library, found: ReadonlyMap<string, string>, now: string): Change {
+export function fillFromPages(lib: Library, found: ReadonlyMap<string, { image: string; title: string }>, now: string): Change {
 	return each(lib, [...found.keys()], (l, id) => {
 		const b = l.bookmarks.get(id);
-		const image = found.get(id) ?? '';
-		return !b || b.deleted || b.image || !image ? NO_CHANGE : editBookmark(l, id, { image }, now);
+		const page = found.get(id);
+		if (!b || b.deleted || !page) return NO_CHANGE;
+		const input = { ...(!b.image && page.image ? { image: page.image } : {}), ...(!b.pageTitle && page.title ? { pageTitle: page.title } : {}) };
+		return Object.keys(input).length ? editBookmark(l, id, input, now) : NO_CHANGE;
 	});
 }

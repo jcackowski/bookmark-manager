@@ -1,6 +1,6 @@
 /**
- * Finding a page's preview image (its og:image) in its HTML. Framework-free and DOM-free, so the extension's
- * service worker can use it as well as its pages.
+ * Reading what a bookmark shows about its page (its preview image, the og:image, and its title) from the page's HTML.
+ * Framework-free and DOM-free, so the extension's service worker can use it as well as its pages.
  */
 
 /** Meta tags that name a preview image, best first. */
@@ -53,4 +53,20 @@ export function findPageImage(html: string, pageUrl: string): string {
 		if (url) return url;
 	}
 	return '';
+}
+
+/** The page's title (its <title>, else og:title), whitespace collapsed, or '' when it has none. */
+export function findPageTitle(html: string): string {
+	const head = html.slice(0, HEAD_LIMIT);
+	const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1] ?? '';
+	let text = decode(title.replace(/<[^>]*>/g, ''));
+	if (!text.trim()) {
+		for (const [tag] of head.matchAll(/<meta\b[^>]*>/gi)) {
+			if ((attribute(tag, 'property') || attribute(tag, 'name')).toLowerCase() === 'og:title') {
+				text = attribute(tag, 'content');
+				break;
+			}
+		}
+	}
+	return text.replace(/\s+/g, ' ').trim();
 }

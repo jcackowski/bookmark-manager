@@ -82,7 +82,7 @@
 	import { SyncState, setSync } from '#lib/ui/sync.svelte.ts';
 	import Toast from '#lib/ui/Toast.svelte';
 	import TrashList from '#lib/ui/TrashList.svelte';
-	import { ImageFinder } from '#lib/ui/images.svelte.ts';
+	import { PageFinder } from '#lib/ui/page-finder.svelte.ts';
 	import { setToast, ToastState } from '#lib/ui/toast.svelte.ts';
 	import TransferDialog from '#lib/ui/TransferDialog.svelte';
 
@@ -97,7 +97,7 @@
 	const sync = setSync(platform.sync ? new SyncState(lib, platform.sync) : null);
 	const menu = setMenu(new MenuState());
 	const toasts = setToast(new ToastState());
-	const finder = platform.images ? new ImageFinder(platform.images, lib) : null;
+	const finder = platform.pages ? new PageFinder(platform.pages, lib) : null;
 	/** Whether this build may read other sites' pages for preview images; null until known, or where it can't. */
 	let imagesAllowed = $state<boolean | null>(null);
 	const sidebar = new SidebarState();
@@ -172,7 +172,7 @@
 	);
 
 	onMount(() => {
-		void platform.images?.allowed().then((v) => (imagesAllowed = v));
+		void platform.pages?.allowed().then((v) => (imagesAllowed = v));
 		let stop = () => {};
 		let stopSync = () => {};
 		lib.open().then(async (s) => {
@@ -185,15 +185,15 @@
 		};
 	});
 
-	// Look for preview images whenever the library changes (an import, a save, another device's edits). The finder
-	// skips pages it has read lately, so most runs find nothing to do.
+	// Read pages for missing images and titles whenever the library changes (an import, a save, another device's
+	// edits). The finder skips pages it has read lately, so most runs find nothing to do.
 	$effect(() => {
 		if (lib.phase === 'ready' && imagesAllowed && lib.library) void finder?.run();
 	});
 
 	/** Asks for leave to read saved pages for their images. It must be the first thing the click does. */
 	async function allowImages() {
-		imagesAllowed = (await platform.images?.allow()) ?? false;
+		imagesAllowed = (await platform.pages?.allow()) ?? false;
 		toasts.show(imagesAllowed ? "Page images will appear as they're found." : "Page images stay off. Bookmarks show their site's first letter.");
 	}
 

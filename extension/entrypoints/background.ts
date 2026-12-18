@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { pageImages, tabImage } from '../page-image.ts';
+import { pageReader, tabImage } from '../page-image.ts';
 import { saveAndShow } from '../save.ts';
 import { openSidePanel, openSidePanelOnToolbarClick } from '../side-panel.ts';
 
@@ -21,11 +21,11 @@ export default defineBackground(() => {
 
 	browser.contextMenus.onClicked.addListener((info, tab) => {
 		if (info.menuItemId === 'save-page') void saveTab(tab);
-		// Chrome doesn't give a link's text, so the bookmark shows its address until it gets a title. Its image needs
-		// the optional leave to read every site.
+		// Chrome doesn't give a link's text, so the linked page is read for its title and image when the optional leave
+		// to read every site is given; otherwise the bookmark shows its address until it gets a title.
 		if (info.menuItemId === 'save-link' && info.linkUrl) {
 			const url = info.linkUrl;
-			void pageImages.ofPage(url).then((image) => saveAndShow({ url, title: '', image }, tab?.id));
+			void pageReader.readPage(url).then(({ image, title }) => saveAndShow({ url, title, image }, tab?.id));
 		}
 	});
 

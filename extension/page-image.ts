@@ -1,9 +1,9 @@
 import { browser } from 'wxt/browser';
-import { absoluteImage, findPageImage, HEAD_LIMIT } from '#lib/core/page-image.ts';
-import type { PageImages } from '#lib/platform.ts';
+import { absoluteImage, findPageImage, findPageTitle, HEAD_LIMIT } from '#lib/core/page-image.ts';
+import type { PageFound, PageReader } from '#lib/platform.ts';
 
 /*
- * Reading pages' preview images. An open tab is read in place (`scripting`), which needs access to its site: the
+ * Reading pages' preview images (and, for pages fetched, their titles). An open tab is read in place (`scripting`), which needs access to its site: the
  * `activeTab` grant that the right-click menu and the shortcut give, or the optional leave to read every site, which
  * the side panel and finding images for older bookmarks need. Without access these give '' and the bookmark shows a
  * letter tile.
@@ -36,15 +36,17 @@ export async function tabImage(tabId: number | undefined): Promise<string> {
 	}
 }
 
-/** A page's preview image, fetched; '' without leave to read every site, or when the page can't be read. */
-async function fetchedImage(url: string): Promise<string> {
+const NOTHING: PageFound = { image: '', title: '' };
+
+/** A page's preview image and title, fetched; nothing when the page can't be read. */
+async function fetchPage(url: string): Promise<PageFound> {
 	try {
 		const res = await fetch(url, { credentials: 'omit', redirect: 'follow', signal: AbortSignal.timeout(15_000) });
-		if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) return '';
+		if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) return NOTHING;
 		const html = await readHead(res);
-		return findPageImage(html, res.url || url);
+		return { image: findPageImage(html, res.url || url), title: findPageTitle(html) };
 	} catch {
-		return '';
+		return NOTHING;
 	}
 }
 
@@ -64,10 +66,10 @@ async function readHead(res: Response): Promise<string> {
 	return text;
 }
 
-export const pageImages: PageImages = {
+export const pageReader: PageReader = {
 	allowed: () => browser.permissions.contains({ origins: ALL_SITES }),
 	allow: () => browser.permissions.request({ origins: ALL_SITES }),
-	async ofPage(url) {
-		return (await this.allowed()) ? fetchedImage(url) : '';
+	async readPage(url) {
+		return (await this.allowed()) ? fetchPage(url) : NOTHING;
 	}
 };

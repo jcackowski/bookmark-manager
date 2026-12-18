@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	setImages,
+	fillFromPages,
 	moveBookmarks,
 	moveFolders,
 	restoreBookmarks,
@@ -356,12 +356,13 @@ describe('images', () => {
 		expect(change.bookmarks[0]!.image).toBe('https://new.test/i.png');
 	});
 
-	it('sets found images only where there was none', () => {
+	it('fills in images and page titles only where there were none', () => {
 		let lib = base();
-		lib = applyChange(lib, setImages(lib, new Map([['a', 'https://a.test/i.png']]), T2));
-		expect(lib.bookmarks.get('a')!.image).toBe('https://a.test/i.png');
-		expect(lib.bookmarks.get('a')!.updated).toBe(T2);
-		const again = setImages(lib, new Map([['a', 'https://a.test/other.png'], ['b', ''], ['gone', 'https://x.test/i.png']]), T3);
+		const page = (image: string, title: string) => ({ image, title });
+		lib = applyChange(lib, fillFromPages(lib, new Map([['a', page('https://a.test/i.png', 'Page A')], ['b', page('', 'Page B')]]), T2));
+		expect(lib.bookmarks.get('a')).toMatchObject({ image: 'https://a.test/i.png', pageTitle: 'A', updated: T2 });
+		expect(lib.bookmarks.get('b')).toMatchObject({ image: '', pageTitle: 'Page B' });
+		const again = fillFromPages(lib, new Map([['a', page('https://a.test/other.png', 'Other')], ['b', page('', 'Other')], ['gone', page('https://x.test/i.png', 'X')]]), T3);
 		expect(again).toEqual({ folders: [], bookmarks: [] });
 	});
 });

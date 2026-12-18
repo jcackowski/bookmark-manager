@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { absoluteImage, findPageImage } from '#lib/core/page-image.ts';
+import { absoluteImage, findPageImage, findPageTitle } from '#lib/core/page-image.ts';
 
 const PAGE = 'https://example.test/articles/one';
 
@@ -38,5 +38,16 @@ describe('absoluteImage', () => {
 		expect(absoluteImage(' /a.png ', PAGE)).toBe('https://example.test/a.png');
 		expect(absoluteImage('ftp://x.test/a.png', PAGE)).toBe('');
 		expect(absoluteImage('http://[bad', PAGE)).toBe('');
+	});
+});
+
+describe('findPageTitle', () => {
+	it('reads the title, decoded and with whitespace collapsed', () => {
+		expect(findPageTitle('<head><title>\n  Ben &amp; Jerry&#39;s   menu </title></head>')).toBe("Ben & Jerry's menu");
+	});
+
+	it('falls back to og:title, and gives nothing without either', () => {
+		expect(findPageTitle('<title> </title><meta property="og:title" content="From OG">')).toBe('From OG');
+		expect(findPageTitle('<head><meta charset="utf-8"></head>')).toBe('');
 	});
 });

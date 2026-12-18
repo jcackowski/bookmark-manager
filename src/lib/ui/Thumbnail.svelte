@@ -52,4 +52,10 @@
 			height: 2.5rem;
 		}
 	}
+	@media (max-width: 359px) {
+		.thumb {
+			width: 2.25rem;
+			height: 2rem;
+		}
+	}
 </style>

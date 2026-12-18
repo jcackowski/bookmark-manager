@@ -10,17 +10,23 @@ export interface Page {
 	image?: string;
 }
 
+/** What reading a page found: its preview image and its title, each '' when there's none. */
+export interface PageFound {
+	image: string;
+	title: string;
+}
+
 /**
- * Finding preview images for bookmarks by reading their pages (the extension). It needs leave to read pages on every
- * site, which is optional and asked for once.
+ * Reading bookmarks' pages for their preview images and titles (the extension). It needs leave to read pages on
+ * every site, which is optional and asked for once.
  */
-export interface PageImages {
+export interface PageReader {
 	/** Whether that leave is given. */
 	allowed(): Promise<boolean>;
 	/** Asks for it. Browsers allow asking only straight from a click, so call it first thing in one. */
 	allow(): Promise<boolean>;
-	/** A page's preview image, or '' when it has none or can't be read. */
-	ofPage(url: string): Promise<string>;
+	/** What the page shows; both '' when it can't be read. */
+	readPage(url: string): Promise<PageFound>;
 }
 
 /** A cloud service this build can sync with, and the sign-in it needs. */
@@ -59,8 +65,8 @@ export interface Platform {
 	};
 	/** Opens the full manager in a tab; absent where the app already is the full manager. */
 	openManager?(): void;
-	/** Finding preview images; absent where this build can't read other sites' pages (the web app). */
-	readonly images?: PageImages;
+	/** Reading bookmarks' pages; absent where this build can't read other sites' pages (the web app). */
+	readonly pages?: PageReader;
 	/** Cloud sync; absent where this build has none set up. */
 	readonly sync?: SyncConnector;
 }

@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { browserFolder } from '#lib/core/browser-storage.ts';
 import type { Platform } from '#lib/platform.ts';
-import { pageImages, tabImage } from './page-image.ts';
+import { pageReader, tabImage } from './page-image.ts';
 import { googleDriveSync } from './sync.ts';
 
 const sync = googleDriveSync();
@@ -10,7 +10,7 @@ const sync = googleDriveSync();
 export const managerPlatform: Platform = {
 	kind: 'extension',
 	folder: browserFolder,
-	images: pageImages,
+	pages: pageReader,
 	sync
 };
 
@@ -18,7 +18,7 @@ export const managerPlatform: Platform = {
 export const sidePanelPlatform: Platform = {
 	kind: 'extension',
 	folder: browserFolder,
-	images: pageImages,
+	pages: pageReader,
 	sync,
 	beside: {
 		async currentPage() {
