@@ -29,7 +29,7 @@ const newId = () => `id-${++n}`;
 describe('exportJson', () => {
 	it('holds every live record in tree order', () => {
 		const file = exportJson(lib(), T2);
-		expect(file).toMatchObject({ app: 'bookmark-manager', format: 1, exported: T2 });
+		expect(file).toMatchObject({ app: 'bookmark-manager', format: 2, exported: T2 });
 		expect(file.folders.map((f) => f.id)).toEqual([UNSORTED_ID, 'grills', 'recipes']);
 		expect(file.bookmarks.map((b) => b.id)).toEqual(['b2', 'b1']);
 	});
@@ -57,6 +57,16 @@ describe('exportHtml and importHtml', () => {
 	});
 });
 
+describe('importHtml order', () => {
+	it("keeps each folder's bookmarks in the file's order, under a manual sort", () => {
+		const html = '<DL><p><DT><A HREF="https://z.test/" ADD_DATE="1">Zed</A><DT><A HREF="https://a.test/" ADD_DATE="3">Ay</A><DT><A HREF="https://m.test/" ADD_DATE="2">Em</A></DL><p>';
+		const { change, rootId } = importHtml(emptyLibrary(), html, 'Imported', T2, newId);
+		const imported = applyChange(emptyLibrary(), change);
+		expect(imported.folders.get(rootId!)?.sort).toBe('manual');
+		expect(bookmarksIn(imported, rootId!).map((b) => b.pageTitle)).toEqual(['Zed', 'Ay', 'Em']);
+	});
+});
+
 describe('importHtml with nothing new', () => {
 	it('makes no folders when every page is already saved, or the file has none', () => {
 		const again = importHtml(lib(), exportHtml(lib()), 'Imported', T2, newId);
@@ -77,7 +87,7 @@ describe('readExport', () => {
 	it('refuses files that are not this app’s, or from another version, and counts bad records', () => {
 		expect(() => readExport('{')).toThrow(/valid JSON/);
 		expect(() => readExport('{"app":"other"}')).toThrow(/exported from this app/);
-		expect(() => readExport('{"app":"bookmark-manager","format":9}')).toThrow(/another version/);
+		expect(() => readExport('{"app":"bookmark-manager","format":9}')).toThrow(/newer version/);
 		const file = exportJson(lib(), T2);
 		const bad = { ...file, bookmarks: [...file.bookmarks, { id: 'nope' }] };
 		expect(readExport(JSON.stringify(bad)).invalid).toBe(1);

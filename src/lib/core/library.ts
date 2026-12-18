@@ -1,9 +1,12 @@
-import { FORMAT, UNSORTED_ID, type BookmarkRecord, type FolderRecord } from '#lib/core/types.ts';
+import { FORMAT, shownTitle, startOrder, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type Sort } from '#lib/core/types.ts';
 import { checkBookmark, checkFolder, checkUrl } from '#lib/core/validate.ts';
 
 /**
  * The bookmarks in memory, tombstones included, and the edits made to them. Every edit is a pure function: it reads
  * the library and returns the records to save, stamped with `now`. Nothing here reads or writes storage.
+ *
+ * Three states a record can be in: live; in Trash (`trashed` set on it, or on a folder it's inside); deleted for
+ * good (`deleted` set, a tombstone kept so the deletion reaches other devices).
  */
 
 export interface Library {
@@ -32,29 +35,52 @@ export function applyChange(lib: Library, change: Change): Library {
 	return { folders, bookmarks };
 }
 
+/** Two changes as one. */
+function both(a: Change, b: Change): Change {
+	return { folders: [...a.folders, ...b.folders], bookmarks: [...a.bookmarks, ...b.bookmarks] };
+}
+
 const byOrder = (a: FolderRecord, b: FolderRecord) => a.order - b.order || a.name.localeCompare(b.name);
 
-/** A folder that isn't deleted, or undefined. */
-export function liveFolder(lib: Library, id: string): FolderRecord | undefined {
+/** A folder that isn't deleted for good (it may be in Trash), or undefined. */
+function existingFolder(lib: Library, id: string): FolderRecord | undefined {
 	const f = lib.folders.get(id);
 	return f && !f.deleted ? f : undefined;
 }
 
+/** The folder a folder is inside: its parent while that exists, else null (the top level). */
+function parentOf(lib: Library, f: FolderRecord): string | null {
+	return f.parentId !== null && existingFolder(lib, f.parentId) ? f.parentId : null;
+}
+
+/** Whether a folder is in Trash: moved there itself, or inside a folder that was. */
+export function folderInTrash(lib: Library, id: string): boolean {
+	const seen = new Set<string>();
+	for (let f = existingFolder(lib, id); f && !seen.has(f.id); f = f.parentId ? existingFolder(lib, f.parentId) : undefined) {
+		if (f.trashed) return true;
+		seen.add(f.id);
+	}
+	return false;
+}
+
+/** A folder that is neither deleted nor in Trash, or undefined. */
+export function liveFolder(lib: Library, id: string): FolderRecord | undefined {
+	const f = existingFolder(lib, id);
+	return f && !folderInTrash(lib, id) ? f : undefined;
+}
+
 /**
- * The folders directly inside `parentId` (null for the top level), in order. A folder whose parent is missing or
- * deleted shows at the top level, so nothing is ever unreachable.
+ * The folders directly inside `parentId` (null for the top level) and not in Trash themselves, in order. A folder
+ * whose parent is deleted for good shows at the top level, so nothing is ever unreachable. Inside a folder that is in
+ * Trash this lists its contents, which are in Trash with it.
  */
 export function childFolders(lib: Library, parentId: string | null): FolderRecord[] {
 	const out: FolderRecord[] = [];
-	for (const f of lib.folders.values()) {
-		if (f.deleted) continue;
-		const parent = f.parentId !== null && liveFolder(lib, f.parentId) ? f.parentId : null;
-		if (parent === parentId) out.push(f);
-	}
+	for (const f of lib.folders.values()) if (!f.deleted && !f.trashed && parentOf(lib, f) === parentId) out.push(f);
 	return out.sort(byOrder);
 }
 
-/** Every live folder under `id`, at any depth. */
+/** Every folder under `id` at any depth, leaving out those moved to Trash on their own. */
 export function descendants(lib: Library, id: string): FolderRecord[] {
 	const out: FolderRecord[] = [];
 	const visit = (parent: string) => {
@@ -67,25 +93,47 @@ export function descendants(lib: Library, id: string): FolderRecord[] {
 	return out;
 }
 
-/** The folder a bookmark shows in: its own, or Unsorted when that folder is missing or deleted. */
+/** The folder a bookmark shows in: its own, or Unsorted when that folder is deleted for good. */
 export function homeOf(lib: Library, b: BookmarkRecord): string {
-	return liveFolder(lib, b.folderId) ? b.folderId : UNSORTED_ID;
+	return existingFolder(lib, b.folderId) ? b.folderId : UNSORTED_ID;
 }
 
-/** The live bookmarks in a folder, newest first. */
-export function bookmarksIn(lib: Library, folderId: string): BookmarkRecord[] {
-	return [...lib.bookmarks.values()].filter((b) => !b.deleted && homeOf(lib, b) === folderId).sort(newestFirst);
+/** Whether a bookmark is in Trash: moved there itself, or in a folder that is. */
+export function bookmarkInTrash(lib: Library, b: BookmarkRecord): boolean {
+	return !!b.trashed || folderInTrash(lib, homeOf(lib, b));
 }
+
+/** Bookmarks in the order a sort lists them. Returns a new array. */
+export function sortBookmarks(list: readonly BookmarkRecord[], sort: Sort): BookmarkRecord[] {
+	const out = [...list];
+	return out.sort(COMPARE[sort]);
+}
+
+const byName = (a: BookmarkRecord, b: BookmarkRecord) => shownTitle(a).localeCompare(shownTitle(b), undefined, { numeric: true, sensitivity: 'base' });
 
 export function newestFirst(a: BookmarkRecord, b: BookmarkRecord): number {
 	return b.created.localeCompare(a.created) || a.id.localeCompare(b.id);
+}
+
+const COMPARE: Record<Sort, (a: BookmarkRecord, b: BookmarkRecord) => number> = {
+	manual: (a, b) => a.order - b.order || a.id.localeCompare(b.id),
+	'date-desc': newestFirst,
+	'date-asc': (a, b) => newestFirst(b, a),
+	'name-asc': (a, b) => byName(a, b) || newestFirst(a, b),
+	'name-desc': (a, b) => byName(b, a) || newestFirst(a, b)
+};
+
+/** The bookmarks in a folder that aren't in Trash themselves, in the folder's sort. */
+export function bookmarksIn(lib: Library, folderId: string): BookmarkRecord[] {
+	const list = [...lib.bookmarks.values()].filter((b) => !b.deleted && !b.trashed && homeOf(lib, b) === folderId);
+	return sortBookmarks(list, existingFolder(lib, folderId)?.sort ?? 'date-desc');
 }
 
 /** The folder's name with the names of the folders it is inside: "Work / Clients". */
 export function folderPath(lib: Library, id: string): string {
 	const names: string[] = [];
 	const seen = new Set<string>();
-	for (let f = liveFolder(lib, id); f && !seen.has(f.id); f = f.parentId ? liveFolder(lib, f.parentId) : undefined) {
+	for (let f = existingFolder(lib, id); f && !seen.has(f.id); f = f.parentId ? existingFolder(lib, f.parentId) : undefined) {
 		seen.add(f.id);
 		names.unshift(f.name);
 	}
@@ -119,7 +167,6 @@ function cleanName(name: string): string {
 	return n;
 }
 
-/** The Unsorted folder, made when it is missing (a new library, or one whose Unsorted was never saved). */
 /**
  * When a newly made Unsorted says it was last changed. Every device makes its own Unsorted when it has none, so it
  * carries this fixed early time rather than the moment it was made: then any real change to Unsorted, on any device,
@@ -127,27 +174,42 @@ function cleanName(name: string): string {
  */
 export const UNSORTED_MADE = '2000-01-01T00:00:00.000Z';
 
+/** The Unsorted folder, made when it is missing (a new library, or one whose Unsorted was never saved). */
 export function ensureUnsorted(lib: Library): Change {
 	if (liveFolder(lib, UNSORTED_ID)) return NO_CHANGE;
-	const f = checkFolder({ format: FORMAT, id: UNSORTED_ID, name: 'Unsorted', parentId: null, order: 0, updated: UNSORTED_MADE, deleted: null });
+	const f = checkFolder({ format: FORMAT, id: UNSORTED_ID, name: 'Unsorted', parentId: null, order: 0, sort: 'date-desc', updated: UNSORTED_MADE, trashed: null, deleted: null });
 	return { folders: [f], bookmarks: [] };
 }
 
 export function addFolder(lib: Library, input: { name: string; parentId: string | null }, now: string, id: string): Change {
 	if (input.parentId !== null && !liveFolder(lib, input.parentId)) throw new Error('That folder no longer exists.');
-	const f = checkFolder({ format: FORMAT, id, name: cleanName(input.name), parentId: input.parentId, order: nextOrder(lib, input.parentId), updated: now, deleted: null });
+	const f = checkFolder({
+		format: FORMAT,
+		id,
+		name: cleanName(input.name),
+		parentId: input.parentId,
+		order: nextOrder(lib, input.parentId),
+		sort: 'date-desc',
+		updated: now,
+		trashed: null,
+		deleted: null
+	});
 	return { folders: [f], bookmarks: [] };
 }
 
-/** Renames a folder and/or moves it inside another (null for the top level). A folder can't go inside itself. */
+/** Checks that `id` can go inside `parentId` (null for the top level): it exists, and isn't `id` or inside it. */
+function checkNewParent(lib: Library, id: string, parentId: string | null): void {
+	if (parentId === null) return;
+	if (!liveFolder(lib, parentId)) throw new Error('The folder to move it into no longer exists.');
+	if (parentId === id || descendants(lib, id).some((d) => d.id === parentId)) throw new Error("A folder can't go inside itself.");
+}
+
+/** Renames a folder and/or moves it inside another (null for the top level), at the end. A folder can't go inside itself. */
 export function editFolder(lib: Library, id: string, input: { name?: string; parentId?: string | null }, now: string): Change {
 	const f = liveFolder(lib, id);
 	if (!f) throw new Error('That folder no longer exists.');
 	const parentId = input.parentId === undefined ? f.parentId : input.parentId;
-	if (parentId !== null) {
-		if (!liveFolder(lib, parentId)) throw new Error('The folder to move it into no longer exists.');
-		if (parentId === id || descendants(lib, id).some((d) => d.id === parentId)) throw new Error("A folder can't go inside itself.");
-	}
+	checkNewParent(lib, id, parentId);
 	const moved = parentId !== f.parentId;
 	const next = checkFolder({
 		...f,
@@ -159,23 +221,194 @@ export function editFolder(lib: Library, id: string, input: { name?: string; par
 	return { folders: [next], bookmarks: [] };
 }
 
-/** What deleting a folder takes with it, for the confirmation. */
+/** Changes how a folder's bookmarks are listed. */
+export function setSort(lib: Library, id: string, sort: Sort, now: string): Change {
+	const f = liveFolder(lib, id);
+	if (!f) throw new Error('That folder no longer exists.');
+	if (f.sort === sort) return NO_CHANGE;
+	return { folders: [checkFolder({ ...f, sort, updated: now })], bookmarks: [] };
+}
+
+/**
+ * The order for an item put at `index` among siblings with these orders (sorted, the moved item left out): halfway
+ * between its new neighbours, or one past the end it goes to. Null when the neighbours are too close to fit a number
+ * between, and the siblings have to be renumbered.
+ */
+export function orderAt(orders: readonly number[], index: number): number | null {
+	const before = orders[index - 1];
+	const after = orders[index];
+	if (before === undefined && after === undefined) return 0;
+	if (before === undefined) return after! - 1;
+	if (after === undefined) return before + 1;
+	const mid = before + (after - before) / 2;
+	return mid > before && mid < after ? mid : null;
+}
+
+/**
+ * New orders when `id` goes to `index` among `siblings` (in order, `id` left out). Normally only the moved item
+ * changes; when there's no room between its neighbours, every sibling is renumbered one apart from the first's order.
+ */
+function placeAt<R extends { id: string; order: number }>(siblings: readonly R[], id: string, index: number): Map<string, number> {
+	const at = Math.max(0, Math.min(index, siblings.length));
+	const order = orderAt(
+		siblings.map((s) => s.order),
+		at
+	);
+	if (order !== null) return new Map([[id, order]]);
+	const ids = siblings.map((s) => s.id);
+	ids.splice(at, 0, id);
+	const base = Math.floor(siblings[0]!.order);
+	return new Map(ids.map((sid, i) => [sid, base + i]));
+}
+
+/** Moves a folder to `index` among the folders inside `parentId` (null for the top level), counted without it. */
+export function moveFolder(lib: Library, id: string, parentId: string | null, index: number, now: string): Change {
+	const f = liveFolder(lib, id);
+	if (!f) throw new Error('That folder no longer exists.');
+	checkNewParent(lib, id, parentId);
+	const siblings = childFolders(lib, parentId).filter((s) => s.id !== id);
+	const orders = placeAt(siblings, id, index);
+	const folders = [...orders].map(([fid, order]) => {
+		const rec = fid === id ? f : lib.folders.get(fid)!;
+		return checkFolder({ ...rec, order, ...(fid === id ? { parentId } : {}), updated: now });
+	});
+	return { folders, bookmarks: [] };
+}
+
+/**
+ * Moves a bookmark to `index` in a folder's manual order, counted without it. The folder's own sort doesn't change:
+ * the caller switches it to manual when the move should show.
+ */
+export function moveBookmark(lib: Library, id: string, folderId: string, index: number, now: string): Change {
+	const b = lib.bookmarks.get(id);
+	if (!b || b.deleted || bookmarkInTrash(lib, b)) throw new Error('That bookmark no longer exists.');
+	if (!liveFolder(lib, folderId)) throw new Error('That folder no longer exists.');
+	const live = [...lib.bookmarks.values()].filter((s) => s.id !== id && !s.deleted && !s.trashed && homeOf(lib, s) === folderId);
+	const orders = placeAt(sortBookmarks(live, 'manual'), id, index);
+	const bookmarks = [...orders].map(([bid, order]) => {
+		const rec = bid === id ? b : lib.bookmarks.get(bid)!;
+		return checkBookmark({ ...rec, order, ...(bid === id ? { folderId } : {}), updated: now });
+	});
+	return { folders: [], bookmarks };
+}
+
+/** What a folder holds, for the confirmation before it goes. */
 export function folderContents(lib: Library, id: string): { folders: number; bookmarks: number } {
 	const ids = [id, ...descendants(lib, id).map((f) => f.id)];
 	return { folders: ids.length - 1, bookmarks: ids.reduce((n, f) => n + bookmarksIn(lib, f).length, 0) };
 }
 
-/** Deletes a folder with every folder and bookmark inside it. Unsorted can't be deleted. */
+/** A folder and every record inside it at any depth, in Trash or not, leaving out tombstones. */
+function withEverythingInside(lib: Library, id: string): Change {
+	const folders: FolderRecord[] = [];
+	const seen = new Set<string>();
+	const visit = (f: FolderRecord) => {
+		if (seen.has(f.id)) return;
+		seen.add(f.id);
+		folders.push(f);
+		for (const c of lib.folders.values()) if (!c.deleted && parentOf(lib, c) === f.id) visit(c);
+	};
+	const root = existingFolder(lib, id);
+	if (root) visit(root);
+	const bookmarks = [...lib.bookmarks.values()].filter((b) => !b.deleted && seen.has(homeOf(lib, b)));
+	return { folders, bookmarks };
+}
+
+/** Tombstones for these records. */
+function tombstones(change: Change, now: string): Change {
+	return {
+		folders: change.folders.map((f) => ({ ...f, updated: now, deleted: now })),
+		bookmarks: change.bookmarks.map((b) => ({ ...b, updated: now, deleted: now }))
+	};
+}
+
+/** Deletes a folder for good, with every folder and bookmark inside it (in Trash or not). Unsorted can't be deleted. */
 export function deleteFolder(lib: Library, id: string, now: string): Change {
 	if (id === UNSORTED_ID) throw new Error("Unsorted can't be deleted: new bookmarks go there.");
+	return tombstones(withEverythingInside(lib, id), now);
+}
+
+/** Deletes a bookmark for good. */
+export function deleteBookmark(lib: Library, id: string, now: string): Change {
+	const b = lib.bookmarks.get(id);
+	if (!b || b.deleted) return NO_CHANGE;
+	return tombstones({ folders: [], bookmarks: [b] }, now);
+}
+
+/** How long something stays in Trash before it's deleted for good. */
+export const TRASH_DAYS = 30;
+
+/** When something moved to Trash at `trashed` is deleted for good. */
+export function trashEnds(trashed: string): string {
+	return new Date(Date.parse(trashed) + TRASH_DAYS * 86_400_000).toISOString();
+}
+
+/** Moves a folder, with everything inside it, to Trash. Unsorted can't go. */
+export function trashFolder(lib: Library, id: string, now: string): Change {
+	if (id === UNSORTED_ID) throw new Error("Unsorted can't be moved to Trash: new bookmarks go there.");
 	const f = liveFolder(lib, id);
 	if (!f) return NO_CHANGE;
-	const gone = [f, ...descendants(lib, id)];
-	const ids = new Set(gone.map((g) => g.id));
-	return {
-		folders: gone.map((g) => ({ ...g, updated: now, deleted: now })),
-		bookmarks: [...lib.bookmarks.values()].filter((b) => !b.deleted && ids.has(homeOf(lib, b))).map((b) => ({ ...b, updated: now, deleted: now }))
-	};
+	return { folders: [checkFolder({ ...f, trashed: now, updated: now })], bookmarks: [] };
+}
+
+export function trashBookmark(lib: Library, id: string, now: string): Change {
+	const b = lib.bookmarks.get(id);
+	if (!b || b.deleted || bookmarkInTrash(lib, b)) return NO_CHANGE;
+	return { folders: [], bookmarks: [checkBookmark({ ...b, trashed: now, updated: now })] };
+}
+
+/**
+ * What Trash shows: the folders and bookmarks moved there that aren't inside another folder in Trash, most recently
+ * trashed first. What's inside a trashed folder goes and comes back with it.
+ */
+export function trashContents(lib: Library): Change {
+	const newest = (a: { trashed: string | null }, b: { trashed: string | null }) => b.trashed!.localeCompare(a.trashed!);
+	const outsideTrash = (parent: string | null) => parent === null || !folderInTrash(lib, parent);
+	const folders = [...lib.folders.values()].filter((f) => !f.deleted && f.trashed && outsideTrash(parentOf(lib, f))).sort(newest);
+	const bookmarks = [...lib.bookmarks.values()].filter((b) => !b.deleted && b.trashed && outsideTrash(homeOf(lib, b))).sort(newest);
+	return { folders, bookmarks };
+}
+
+/**
+ * Takes a folder out of Trash, with what's inside it, back where it was. If the folder it was in is gone or in Trash,
+ * it goes to the top level.
+ */
+export function restoreFolder(lib: Library, id: string, now: string): Change {
+	const f = existingFolder(lib, id);
+	if (!f?.trashed) return NO_CHANGE;
+	const parent = parentOf(lib, f);
+	const homeless = parent !== null && folderInTrash(lib, parent);
+	const next = checkFolder({ ...f, trashed: null, ...(homeless ? { parentId: null, order: nextOrder(lib, null) } : {}), updated: now });
+	return { folders: [next], bookmarks: [] };
+}
+
+/** Takes a bookmark out of Trash, back into its folder, or into Unsorted if that folder is gone or in Trash. */
+export function restoreBookmark(lib: Library, id: string, now: string): Change {
+	const b = lib.bookmarks.get(id);
+	if (!b || b.deleted || !b.trashed) return NO_CHANGE;
+	const homeless = folderInTrash(lib, homeOf(lib, b));
+	const unsorted = homeless ? ensureUnsorted(lib) : NO_CHANGE;
+	const next = checkBookmark({ ...b, trashed: null, ...(homeless ? { folderId: UNSORTED_ID } : {}), updated: now });
+	return { folders: unsorted.folders, bookmarks: [next] };
+}
+
+/** Deletes for good everything Trash shows, with what's inside it. */
+export function emptyTrash(lib: Library, now: string): Change {
+	return purge(lib, trashContents(lib), now);
+}
+
+/** Deletes for good whatever has been in Trash for TRASH_DAYS or more. Any device does this when it opens the library. */
+export function expireTrash(lib: Library, now: string): Change {
+	const { folders, bookmarks } = trashContents(lib);
+	const due = (r: { trashed: string | null }) => trashEnds(r.trashed!) <= now;
+	return purge(lib, { folders: folders.filter(due), bookmarks: bookmarks.filter(due) }, now);
+}
+
+/** Tombstones for these Trash entries and everything inside the folders among them. */
+function purge(lib: Library, entries: Change, now: string): Change {
+	let out: Change = { folders: [], bookmarks: entries.bookmarks };
+	for (const f of entries.folders) out = both(out, withEverythingInside(lib, f.id));
+	return tombstones(out, now);
 }
 
 export interface BookmarkInput {
@@ -184,6 +417,8 @@ export interface BookmarkInput {
 	title?: string;
 	description?: string;
 	folderId: string;
+	/** The page's preview image address, or ''. */
+	image?: string;
 }
 
 /** Adds https:// to an address typed without a scheme ("example.com"), then checks it. */
@@ -204,8 +439,11 @@ export function addBookmark(lib: Library, input: BookmarkInput, now: string, id:
 		description: input.description?.trim() ?? '',
 		folderId: input.folderId,
 		tags: [],
+		order: startOrder(now),
+		image: input.image ?? '',
 		created: now,
 		updated: now,
+		trashed: null,
 		deleted: null
 	});
 	return { folders: [], bookmarks: [b] };
@@ -222,15 +460,10 @@ export function editBookmark(lib: Library, id: string, input: Partial<BookmarkIn
 		title: input.title === undefined ? b.title : input.title.trim(),
 		description: input.description === undefined ? b.description : input.description.trim(),
 		folderId: input.folderId ?? b.folderId,
+		image: input.image ?? b.image,
 		updated: now
 	});
 	return { folders: [], bookmarks: [next] };
-}
-
-export function deleteBookmark(lib: Library, id: string, now: string): Change {
-	const b = lib.bookmarks.get(id);
-	if (!b || b.deleted) return NO_CHANGE;
-	return { folders: [], bookmarks: [{ ...b, updated: now, deleted: now }] };
 }
 
 /** An address in one standard form, so `https://a.test` and `https://a.test/` count as the same page. */
@@ -242,10 +475,10 @@ export function sameUrlKey(url: string): string {
 	}
 }
 
-/** The live bookmark saved for this address, if there is one. */
+/** The bookmark saved for this address, if there is one outside Trash. */
 export function findByUrl(lib: Library, url: string): BookmarkRecord | undefined {
 	const key = sameUrlKey(url);
-	for (const b of lib.bookmarks.values()) if (!b.deleted && sameUrlKey(b.url) === key) return b;
+	for (const b of lib.bookmarks.values()) if (!b.deleted && sameUrlKey(b.url) === key && !bookmarkInTrash(lib, b)) return b;
 	return undefined;
 }
 

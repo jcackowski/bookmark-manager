@@ -1,4 +1,4 @@
-import { FORMAT, type BookmarkRecord, type FolderRecord } from '#lib/core/types.ts';
+import { FORMAT, SORTS, type BookmarkRecord, type FolderRecord, type Sort } from '#lib/core/types.ts';
 
 /**
  * One check per stored record type, run on every read and before every write. Each returns the value with exactly
@@ -50,6 +50,24 @@ function timeOrNull(o: Fields, key: string): string | null {
 	return o[key] === null ? null : time(o, key);
 }
 
+function number(o: Fields, key: string): number {
+	const v = o[key];
+	if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`"${key}" is missing or not a number`);
+	return v;
+}
+
+function sort(o: Fields): Sort {
+	const v = o.sort;
+	if (!SORTS.includes(v as Sort)) throw new Error('"sort" is not one of the sorts');
+	return v as Sort;
+}
+
+/** A preview image's address: '' for none, else http or https. */
+function image(o: Fields): string {
+	const v = text(o, 'image');
+	return v === '' ? v : checkUrl(v);
+}
+
 /** A web address the app will open: http or https only. */
 export function checkUrl(value: string): string {
 	let u: URL;
@@ -69,18 +87,16 @@ export function checkFolder(value: unknown, expectedId?: string): FolderRecord {
 		id: id(o, 'id'),
 		name: text(o, 'name'),
 		parentId: idOrNull(o, 'parentId'),
-		order: typeof o.order === 'number' && Number.isFinite(o.order) ? o.order : badOrder(),
+		order: number(o, 'order'),
+		sort: sort(o),
 		updated: time(o, 'updated'),
+		trashed: timeOrNull(o, 'trashed'),
 		deleted: timeOrNull(o, 'deleted')
 	};
 	if (expectedId !== undefined && r.id !== expectedId) throw new Error('its id does not match its file name');
 	if (r.name.trim() === '') throw new Error('its name is empty');
 	if (r.parentId === r.id) throw new Error('it is inside itself');
 	return r;
-}
-
-function badOrder(): never {
-	throw new Error('"order" is missing or not a number');
 }
 
 export function checkBookmark(value: unknown, expectedId?: string): BookmarkRecord {
@@ -95,8 +111,11 @@ export function checkBookmark(value: unknown, expectedId?: string): BookmarkReco
 		description: text(o, 'description', MAX_DESCRIPTION),
 		folderId: id(o, 'folderId'),
 		tags: o.tags.map((t, i) => id({ [`tags[${i}]`]: t }, `tags[${i}]`)),
+		order: number(o, 'order'),
+		image: image(o),
 		created: time(o, 'created'),
 		updated: time(o, 'updated'),
+		trashed: timeOrNull(o, 'trashed'),
 		deleted: timeOrNull(o, 'deleted')
 	};
 	if (expectedId !== undefined && r.id !== expectedId) throw new Error('its id does not match its file name');

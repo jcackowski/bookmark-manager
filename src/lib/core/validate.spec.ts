@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { checkBookmark, checkFolder, checkUrl } from '#lib/core/validate.ts';
 
 const T = '2026-12-17T12:00:00.000Z';
-const folder = { format: 1, id: 'f1', name: 'Work', parentId: null, order: 0, updated: T, deleted: null };
-const bookmark = { format: 1, id: 'b1', url: 'https://example.com/', pageTitle: 'Example', title: '', description: '', folderId: 'f1', tags: [], created: T, updated: T, deleted: null };
+const folder = { format: 2, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', updated: T, trashed: null, deleted: null };
+const bookmark = { format: 2, id: 'b1', url: 'https://example.com/', pageTitle: 'Example', title: '', description: '', folderId: 'f1', tags: [], order: -5, image: '', created: T, updated: T, trashed: null, deleted: null };
 
 describe('checkFolder', () => {
 	it('keeps exactly the fields of a folder', () => {
@@ -11,7 +11,9 @@ describe('checkFolder', () => {
 	});
 
 	it('refuses another format, a wrong file name, an empty name and a folder inside itself', () => {
-		expect(() => checkFolder({ ...folder, format: 2 })).toThrow(/another version/);
+		expect(() => checkFolder({ ...folder, format: 1 })).toThrow(/another version/);
+		expect(() => checkFolder({ ...folder, sort: 'random' })).toThrow(/sort/);
+		expect(() => checkFolder({ ...folder, trashed: 'soon' })).toThrow(/date and time/);
 		expect(() => checkFolder(folder, 'other')).toThrow(/file name/);
 		expect(() => checkFolder({ ...folder, name: '  ' })).toThrow(/name is empty/);
 		expect(() => checkFolder({ ...folder, parentId: 'f1' })).toThrow(/inside itself/);
@@ -31,6 +33,13 @@ describe('checkBookmark', () => {
 		expect(() => checkBookmark({ ...bookmark, url: 'not a url' })).toThrow(/not a web address/);
 		expect(() => checkBookmark({ ...bookmark, tags: ['ok', 'Not OK'] })).toThrow(/tags\[1\]/);
 		expect(() => checkBookmark({ ...bookmark, tags: 'x' })).toThrow(/not a list/);
+	});
+
+	it('takes an empty or web preview image and a finite order', () => {
+		expect(checkBookmark({ ...bookmark, image: 'https://a.test/og.png' }).image).toBe('https://a.test/og.png');
+		expect(() => checkBookmark({ ...bookmark, image: 'data:image/png;base64,AA' })).toThrow(/only http and https/);
+		expect(() => checkBookmark({ ...bookmark, order: Infinity })).toThrow(/order/);
+		expect(() => checkBookmark({ ...bookmark, order: undefined })).toThrow(/order/);
 	});
 
 	it('refuses text past the length limits', () => {

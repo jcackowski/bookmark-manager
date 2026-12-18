@@ -3,8 +3,22 @@ import {
 	addBookmark,
 	addFolder,
 	applyChange,
+	bookmarkInTrash,
 	bookmarksIn,
 	childFolders,
+	emptyTrash,
+	expireTrash,
+	folderInTrash,
+	liveFolder,
+	moveBookmark,
+	moveFolder,
+	orderAt,
+	restoreBookmark,
+	restoreFolder,
+	setSort,
+	trashBookmark,
+	trashContents,
+	trashFolder,
 	deleteBookmark,
 	deleteFolder,
 	editBookmark,
@@ -149,5 +163,152 @@ describe('savePage', () => {
 
 	it('refuses pages that are not on the web', () => {
 		expect(() => savePage(base(), { url: 'chrome://extensions/', title: 'Extensions' }, UNSORTED_ID, T2, 'z')).toThrow(/only http and https/);
+	});
+});
+
+const T3 = '2026-12-17T14:00:00.000Z';
+const ids = (list: { id: string }[]) => list.map((r) => r.id);
+
+describe('sort', () => {
+	const named = () =>
+		build(
+			(l) => ensureUnsorted(l),
+			(l) => addBookmark(l, { url: 'https://1.test/', pageTitle: 'banana 10', folderId: UNSORTED_ID }, T1, 'x'),
+			(l) => addBookmark(l, { url: 'https://2.test/', pageTitle: 'Apple', folderId: UNSORTED_ID }, T2, 'y'),
+			(l) => addBookmark(l, { url: 'https://3.test/', pageTitle: 'banana 9', folderId: UNSORTED_ID }, T3, 'z')
+		);
+
+	it('lists a folder by its own sort: date either way, or name in natural order', () => {
+		const lib = named();
+		expect(ids(bookmarksIn(lib, UNSORTED_ID))).toEqual(['z', 'y', 'x']);
+		const sorted = (sort: Parameters<typeof setSort>[2]) => ids(bookmarksIn(applyChange(lib, setSort(lib, UNSORTED_ID, sort, T3)), UNSORTED_ID));
+		expect(sorted('date-asc')).toEqual(['x', 'y', 'z']);
+		expect(sorted('name-asc')).toEqual(['y', 'z', 'x']);
+		expect(sorted('name-desc')).toEqual(['x', 'z', 'y']);
+	});
+
+	it('starts manual order newest first, so switching to manual changes nothing', () => {
+		const lib = named();
+		expect(ids(bookmarksIn(applyChange(lib, setSort(lib, UNSORTED_ID, 'manual', T3)), UNSORTED_ID))).toEqual(['z', 'y', 'x']);
+	});
+
+	it('makes no change when the sort is already the one chosen', () => {
+		expect(setSort(named(), UNSORTED_ID, 'date-desc', T3)).toEqual({ folders: [], bookmarks: [] });
+	});
+});
+
+describe('moving', () => {
+	it('puts an item halfway between its new neighbours, or one past an end', () => {
+		expect(orderAt([], 0)).toBe(0);
+		expect(orderAt([1, 2], 0)).toBe(0);
+		expect(orderAt([1, 2], 2)).toBe(3);
+		expect(orderAt([1, 2], 1)).toBe(1.5);
+		expect(orderAt([1, 1], 1)).toBeNull();
+	});
+
+	it('changes only the moved bookmark when there is room', () => {
+		let lib = build(
+			(l) => ensureUnsorted(l),
+			(l) => addBookmark(l, { url: 'https://1.test/', folderId: UNSORTED_ID }, T1, 'x'),
+			(l) => addBookmark(l, { url: 'https://2.test/', folderId: UNSORTED_ID }, T2, 'y'),
+			(l) => addBookmark(l, { url: 'https://3.test/', folderId: UNSORTED_ID }, T3, 'z'),
+			(l) => setSort(l, UNSORTED_ID, 'manual', T3)
+		);
+		const change = moveBookmark(lib, 'z', UNSORTED_ID, 2, T3);
+		expect(ids(change.bookmarks)).toEqual(['z']);
+		lib = applyChange(lib, change);
+		expect(ids(bookmarksIn(lib, UNSORTED_ID))).toEqual(['y', 'x', 'z']);
+	});
+
+	it('renumbers the folder when neighbours are too close to split', () => {
+		let lib = build(
+			(l) => ensureUnsorted(l),
+			(l) => addBookmark(l, { url: 'https://1.test/', folderId: UNSORTED_ID }, T1, 'x'),
+			(l) => addBookmark(l, { url: 'https://2.test/', folderId: UNSORTED_ID }, T2, 'y'),
+			(l) => addBookmark(l, { url: 'https://3.test/', folderId: UNSORTED_ID }, T3, 'z'),
+			(l) => setSort(l, UNSORTED_ID, 'manual', T3)
+		);
+		const y = lib.bookmarks.get('y')!;
+		lib = applyChange(lib, { folders: [], bookmarks: [{ ...lib.bookmarks.get('x')!, order: y.order }] });
+		const change = moveBookmark(lib, 'z', UNSORTED_ID, 1, T3);
+		expect(ids(change.bookmarks).sort()).toEqual(['x', 'y', 'z']);
+		// x and y now share an order (x first by id), so z has no room between them.
+		expect(ids(bookmarksIn(applyChange(lib, change), UNSORTED_ID))).toEqual(['x', 'z', 'y']);
+	});
+
+	it('moves a bookmark into another folder at a position', () => {
+		let lib = base();
+		lib = applyChange(lib, moveBookmark(lib, 'b', 'clients', 1, T3));
+		expect(lib.bookmarks.get('b')?.folderId).toBe('clients');
+		expect(bookmarksIn(lib, 'work')).toEqual([]);
+	});
+
+	it('moves a folder among its new siblings, and never inside itself', () => {
+		let lib = base();
+		lib = applyChange(lib, moveFolder(lib, 'home', null, 0, T3));
+		expect(ids(childFolders(lib, null))).toEqual(['home', 'unsorted', 'work']);
+		lib = applyChange(lib, moveFolder(lib, 'home', 'work', 0, T3));
+		expect(ids(childFolders(lib, 'work'))).toEqual(['home', 'clients']);
+		expect(() => moveFolder(lib, 'work', 'clients', 0, T3)).toThrow(/inside itself/);
+	});
+});
+
+describe('trash', () => {
+	it('hides a trashed folder and everything in it from the tree, lists, search and saved-page checks', () => {
+		let lib = base();
+		lib = applyChange(lib, trashFolder(lib, 'work', T3));
+		expect(ids(childFolders(lib, null))).toEqual(['unsorted', 'home']);
+		expect(folderInTrash(lib, 'clients')).toBe(true);
+		expect(liveFolder(lib, 'clients')).toBeUndefined();
+		expect(bookmarkInTrash(lib, lib.bookmarks.get('a')!)).toBe(true);
+		expect(findByUrl(lib, 'https://a.test/')).toBeUndefined();
+		expect(ids(trashContents(lib).folders)).toEqual(['work']);
+		expect(trashContents(lib).bookmarks).toEqual([]);
+	});
+
+	it('restores a folder with its contents, back where it was', () => {
+		let lib = base();
+		lib = applyChange(lib, trashFolder(lib, 'clients', T2));
+		lib = applyChange(lib, restoreFolder(lib, 'clients', T3));
+		expect(ids(childFolders(lib, 'work'))).toEqual(['clients']);
+		expect(ids(bookmarksIn(lib, 'clients'))).toEqual(['a']);
+	});
+
+	it('restores a bookmark into Unsorted when its folder is in Trash', () => {
+		let lib = base();
+		lib = applyChange(lib, trashBookmark(lib, 'a', T2));
+		expect(ids(trashContents(lib).bookmarks)).toEqual(['a']);
+		lib = applyChange(lib, trashFolder(lib, 'clients', T2));
+		expect(trashContents(lib).bookmarks).toEqual([]);
+		lib = applyChange(lib, restoreBookmark(lib, 'a', T3));
+		expect(lib.bookmarks.get('a')).toMatchObject({ trashed: null, folderId: UNSORTED_ID });
+	});
+
+	it("won't trash Unsorted", () => {
+		expect(() => trashFolder(base(), UNSORTED_ID, T3)).toThrow(/Unsorted/);
+	});
+
+	it('empties Trash with what is inside trashed folders, even things trashed on their own', () => {
+		let lib = base();
+		lib = applyChange(lib, trashBookmark(lib, 'a', T1));
+		lib = applyChange(lib, trashFolder(lib, 'work', T2));
+		const change = emptyTrash(lib, T3);
+		expect(ids(change.folders).sort()).toEqual(['clients', 'work']);
+		expect(ids(change.bookmarks).sort()).toEqual(['a', 'b']);
+		expect(change.bookmarks.every((b) => b.deleted === T3)).toBe(true);
+	});
+
+	it('deletes for good only what has been in Trash for 30 days', () => {
+		let lib = base();
+		lib = applyChange(lib, trashBookmark(lib, 'a', '2026-11-01T00:00:00.000Z'));
+		lib = applyChange(lib, trashBookmark(lib, 'b', '2026-12-10T00:00:00.000Z'));
+		expect(ids(expireTrash(lib, '2026-12-01T00:00:00.000Z').bookmarks)).toEqual(['a']);
+		expect(expireTrash(lib, '2026-11-30T00:00:00.000Z').bookmarks).toEqual([]);
+	});
+
+	it('deletes a folder for good with what was trashed inside it', () => {
+		let lib = base();
+		lib = applyChange(lib, trashFolder(lib, 'clients', T2));
+		expect(ids(deleteFolder(lib, 'work', T3).folders).sort()).toEqual(['clients', 'work']);
 	});
 });

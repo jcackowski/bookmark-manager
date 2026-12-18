@@ -4,11 +4,15 @@
  * deletion reaches other devices instead of the old copy coming back.
  */
 
-/** The record format. Raise it when a stored shape changes, and add an upgrade step for the old one. */
-export const FORMAT = 1;
+/** The record format. Raise it when a stored shape changes, and add an upgrade step for the old one (upgrade.ts). */
+export const FORMAT = 2;
 
 /** The folder every device has, under the same id, so quick saves always have somewhere to go. */
 export const UNSORTED_ID = 'unsorted';
+
+/** How a folder's bookmarks are listed. `manual` is by each bookmark's `order`, which dragging changes. */
+export const SORTS = ['manual', 'date-desc', 'date-asc', 'name-asc', 'name-desc'] as const;
+export type Sort = (typeof SORTS)[number];
 
 export interface FolderRecord {
 	format: typeof FORMAT;
@@ -18,7 +22,11 @@ export interface FolderRecord {
 	parentId: string | null;
 	/** Position among its siblings, lowest first. */
 	order: number;
+	/** How its bookmarks are listed. */
+	sort: Sort;
 	updated: string;
+	/** When it was moved to Trash, with everything inside it; null when it isn't in Trash. */
+	trashed: string | null;
 	deleted: string | null;
 }
 
@@ -34,8 +42,14 @@ export interface BookmarkRecord {
 	folderId: string;
 	/** Tag ids (the tags phase); empty until then. */
 	tags: string[];
+	/** Position in its folder under the manual sort, lowest first. New bookmarks get minus their creation time, so they come first. */
+	order: number;
+	/** The page's preview image (its og:image), or ''. */
+	image: string;
 	created: string;
 	updated: string;
+	/** When it was moved to Trash; null when it isn't in Trash. */
+	trashed: string | null;
 	deleted: string | null;
 }
 
@@ -56,4 +70,9 @@ export function shownTitle(b: Pick<BookmarkRecord, 'title' | 'pageTitle' | 'url'
 /** An address as shown under a title: no scheme, no "www.", no trailing slash. */
 export function shownUrl(url: string): string {
 	return url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '');
+}
+
+/** The manual-sort position a new bookmark starts at: minus its creation time, so newer bookmarks come first. */
+export function startOrder(created: string): number {
+	return -Date.parse(created);
 }

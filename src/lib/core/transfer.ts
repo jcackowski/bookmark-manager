@@ -1,6 +1,7 @@
 import { bookmarksIn, childFolders, findByUrl, sameUrlKey, type Change, type Library } from '#lib/core/library.ts';
 import { parseNetscape, writeNetscape, type ExportNode, type ParsedFolder } from '#lib/core/netscape.ts';
 import { FORMAT, shownTitle, type BookmarkRecord, type FolderRecord } from '#lib/core/types.ts';
+import { upgradeBookmark, upgradeFolder } from '#lib/core/upgrade.ts';
 import { checkBookmark, checkFolder } from '#lib/core/validate.ts';
 
 /**
@@ -18,7 +19,7 @@ export interface ExportFile {
 	bookmarks: BookmarkRecord[];
 }
 
-/** Every live folder and bookmark, folders in tree order and bookmarks by folder, newest first. */
+/** Every folder and bookmark outside Trash, folders in tree order and bookmarks by folder in each folder's sort. */
 export function exportJson(lib: Library, now: string): ExportFile {
 	const folders: FolderRecord[] = [];
 	const bookmarks: BookmarkRecord[] = [];
@@ -65,13 +66,15 @@ export function importHtml(lib: Library, html: string, rootName: string, now: st
 	const topOrder = childFolders(lib, null).reduce((max, f) => Math.max(max, f.order + 1), 0);
 
 	const addFolder = (name: string, parentId: string | null, order: number): string => {
-		const f = checkFolder({ format: FORMAT, id: newId(), name: name.slice(0, 2000), parentId, order, updated: now, deleted: null });
+		// Browsers keep bookmarks in the order you put them, so imported folders list them that way.
+		const f = checkFolder({ format: FORMAT, id: newId(), name: name.slice(0, 2000), parentId, order, sort: 'manual', updated: now, trashed: null, deleted: null });
 		change.folders.push(f);
 		return f.id;
 	};
 
 	const fill = (folder: ParsedFolder, folderId: string) => {
 		let order = 0;
+		let position = 0;
 		for (const item of folder.children) {
 			if (item.kind === 'folder') {
 				counts.folders++;
@@ -86,9 +89,25 @@ export function importHtml(lib: Library, html: string, rootName: string, now: st
 			const created = item.addDate ? new Date(item.addDate * 1000).toISOString() : now;
 			try {
 				change.bookmarks.push(
-					checkBookmark({ format: FORMAT, id: newId(), url: item.url, pageTitle: item.title.slice(0, 2000), title: '', description: item.description.slice(0, 10_000), folderId, tags: [], created, updated: now, deleted: null })
+					checkBookmark({
+						format: FORMAT,
+						id: newId(),
+						url: item.url,
+						pageTitle: item.title.slice(0, 2000),
+						title: '',
+						description: item.description.slice(0, 10_000),
+						folderId,
+						tags: [],
+						order: position,
+						image: '',
+						created,
+						updated: now,
+						trashed: null,
+						deleted: null
+					})
 				);
 				seen.add(key);
+				position++;
 				counts.bookmarks++;
 			} catch {
 				counts.skipped++;
@@ -115,19 +134,19 @@ export function readExport(text: string): { change: Change; invalid: number } {
 	}
 	const o = data as Partial<ExportFile> | null;
 	if (!o || typeof o !== 'object' || o.app !== EXPORT_APP) throw new Error("This isn't a bookmarks.json exported from this app.");
-	if (o.format !== FORMAT) throw new Error('This bookmarks.json was made by another version of the app.');
+	if (typeof o.format !== 'number' || o.format > FORMAT) throw new Error('This bookmarks.json was made by a newer version of the app.');
 	const change: Change = { folders: [], bookmarks: [] };
 	let invalid = 0;
 	for (const f of Array.isArray(o.folders) ? o.folders : []) {
 		try {
-			change.folders.push(checkFolder(f));
+			change.folders.push(checkFolder(upgradeFolder(f)));
 		} catch {
 			invalid++;
 		}
 	}
 	for (const b of Array.isArray(o.bookmarks) ? o.bookmarks : []) {
 		try {
-			change.bookmarks.push(checkBookmark(b));
+			change.bookmarks.push(checkBookmark(upgradeBookmark(b)));
 		} catch {
 			invalid++;
 		}

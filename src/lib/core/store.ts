@@ -1,6 +1,7 @@
 import { readText, type Folder } from '#lib/core/folder.ts';
 import type { Change, Library } from '#lib/core/library.ts';
 import { recordPath, type BookmarkRecord, type FolderRecord, type RecordKind } from '#lib/core/types.ts';
+import { upgradeBookmark, upgradeFolder } from '#lib/core/upgrade.ts';
 import { checkBookmark, checkFolder, ID } from '#lib/core/validate.ts';
 
 /**
@@ -30,7 +31,8 @@ export interface Unreadable {
 	reason: string;
 }
 
-const check = (kind: RecordKind, value: unknown, id: string) => (kind === 'folder' ? checkFolder(value, id) : checkBookmark(value, id));
+/** A stored record in the current format and checked, or an Error saying why it can't be read. */
+const check = (kind: RecordKind, value: unknown, id: string) => (kind === 'folder' ? checkFolder(upgradeFolder(value), id) : checkBookmark(upgradeBookmark(value), id));
 
 async function readChecked(folder: Folder, ref: RecordRef): Promise<FolderRecord | BookmarkRecord | null> {
 	const text = await readText(folder, recordPath(ref.kind, ref.id));
