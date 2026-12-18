@@ -1,0 +1,63 @@
+/**
+ * The few Google Drive v3 calls sync needs. With the drive.file scope the app sees only files it made (or that the
+ * person opened with it), so listing finds nothing else of theirs.
+ */
+
+const API = 'https://www.googleapis.com/drive/v3';
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+
+export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+export interface DriveFile {
+	id: string;
+	name: string;
+	modifiedTime: string;
+}
+
+export class DriveError extends Error {
+	constructor(
+		readonly status: number,
+		message: string
+	) {
+		super(message);
+		this.name = 'DriveError';
+	}
+}
+
+async function call(fetcher: Fetch, token: string, url: string, init: RequestInit = {}): Promise<Response> {
+	const res = await fetcher(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
+	if (!res.ok) {
+		let detail = res.statusText;
+		try {
+			detail = ((await res.json()) as { error?: { message?: string } }).error?.message ?? detail;
+		} catch {
+			/* the body wasn't JSON */
+		}
+		throw new DriveError(res.status, `Google Drive answered ${res.status}: ${detail}`);
+	}
+	return res;
+}
+
+/** Makes a JSON file in the top of the person's Drive and returns it. */
+export async function createJson(fetcher: Fetch, token: string, name: string, content: unknown): Promise<DriveFile> {
+	const boundary = `bm${crypto.randomUUID()}`;
+	const body = [`--${boundary}`, 'Content-Type: application/json; charset=UTF-8', '', JSON.stringify({ name, mimeType: 'application/json' }), `--${boundary}`, 'Content-Type: application/json; charset=UTF-8', '', JSON.stringify(content), `--${boundary}--`, ''].join('\r\n');
+	const res = await call(fetcher, token, `${UPLOAD}/files?uploadType=multipart&fields=id,name,modifiedTime`, {
+		method: 'POST',
+		headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+		body
+	});
+	return (await res.json()) as DriveFile;
+}
+
+/** The app's files with this name, newest first. */
+export async function findByName(fetcher: Fetch, token: string, name: string): Promise<DriveFile[]> {
+	const q = new URLSearchParams({ q: `name = '${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed = false`, fields: 'files(id,name,modifiedTime)', orderBy: 'modifiedTime desc', spaces: 'drive' });
+	const res = await call(fetcher, token, `${API}/files?${q}`);
+	return ((await res.json()) as { files: DriveFile[] }).files;
+}
+
+export async function readJson(fetcher: Fetch, token: string, id: string): Promise<unknown> {
+	const res = await call(fetcher, token, `${API}/files/${encodeURIComponent(id)}?alt=media`);
+	return res.json();
+}
