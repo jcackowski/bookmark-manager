@@ -1,7 +1,11 @@
 <script lang="ts">
 	import '@fontsource-variable/atkinson-hyperlegible-next';
 	import '@fontsource-variable/literata';
+	import MenuIcon from '@lucide/svelte/icons/menu';
+	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
+	import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
 	import Plus from '@lucide/svelte/icons/plus';
+	import X from '@lucide/svelte/icons/x';
 	import Search from '@lucide/svelte/icons/search';
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/global.css';
@@ -23,6 +27,8 @@
 	import MoveDialog from '#lib/ui/MoveDialog.svelte';
 	import type { Anchor } from '#lib/ui/place.ts';
 	import QuickSave from '#lib/ui/QuickSave.svelte';
+	import ResizeHandle from '#lib/ui/ResizeHandle.svelte';
+	import { fitWidth, maxWidth, SIDEBAR_MIN, SidebarState } from '#lib/ui/sidebar.svelte.ts';
 	import SyncPanel from '#lib/ui/SyncPanel.svelte';
 	import { SyncState, setSync } from '#lib/ui/sync.svelte.ts';
 	import Toast from '#lib/ui/Toast.svelte';
@@ -31,16 +37,18 @@
 
 	/**
 	 * The app: folders, the bookmarks in the chosen folder (or matching a search), and the edit panel. Wide windows
-	 * show all three side by side, medium ones two (the edit panel takes the list's place), and narrow ones (the side
-	 * panel, phones) one at a time.
+	 * show all three side by side, medium ones two (the edit panel takes the list's place unless the folders are
+	 * hidden), and narrow ones (the side panel, phones) one at a time, with the folders in a drawer. The folder
+	 * sidebar can be resized and hidden; both choices stay on the device.
 	 */
 	const platform = getPlatform();
 	const lib = setLibrary(new LibraryState(platform));
 	const sync = setSync(platform.sync ? new SyncState(lib, platform.sync) : null);
 	const menu = setMenu(new MenuState());
 	const toasts = setToast(new ToastState());
+	const sidebar = new SidebarState();
 
-	type Pane = 'tree' | 'list' | 'edit';
+	type Pane = 'list' | 'edit';
 	type DialogState =
 		| { kind: 'add' }
 		| { kind: 'new-folder'; parentId: string | null }
@@ -54,6 +62,7 @@
 	let editing = $state<string | null>(null);
 	let query = $state('');
 	let pane = $state<Pane>('list');
+	let drawerOpen = $state(false);
 	let dialog = $state<DialogState>(null);
 	let searchInput: HTMLInputElement | undefined = $state();
 	/** The folders open in the tree. */
@@ -73,11 +82,20 @@
 	const menuFolder = $derived(menu.current?.trigger.closest<HTMLElement>('[role="treeitem"]')?.dataset.id ?? null);
 	const menuBookmark = $derived(menu.current?.trigger.dataset.bookmark ?? null);
 
-	const showTree = $derived(columns >= 2 || pane === 'tree');
-	const showList = $derived(columns === 3 || (columns === 2 && !edited) || (columns === 1 && (pane === 'list' || (pane === 'edit' && !edited))));
-	const showEdit = $derived(!!edited && (columns >= 2 || pane === 'edit'));
+	const narrow = $derived(columns === 1);
+	/** The folders as a pane beside the list; narrow windows have the drawer instead. */
+	const treeInPane = $derived(!narrow && !sidebar.hidden);
+	const drawerShown = $derived(narrow && drawerOpen);
+	const showList = $derived(columns === 3 || (columns === 2 && (!edited || sidebar.hidden)) || (narrow && (pane === 'list' || !edited)));
+	const showEdit = $derived(!!edited && (!narrow || pane === 'edit'));
+	/** The sidebar's width, fitted to this window. */
+	const treeWidth = $derived(fitWidth(sidebar.width, width));
 	/** The panes in view side by side: wide windows show the edit pane only while a bookmark is being edited. */
-	const shownColumns = $derived(columns === 3 && !edited ? 2 : columns);
+	const gridColumns = $derived(
+		[treeInPane && `${treeWidth}px`, showList && (showEdit ? 'minmax(0, 1.4fr)' : 'minmax(0, 1fr)'), showEdit && (showList ? 'minmax(20rem, 1fr)' : 'minmax(0, 1fr)')]
+			.filter(Boolean)
+			.join(' ')
+	);
 
 	onMount(() => {
 		let stop = () => {};
@@ -121,10 +139,22 @@
 		document.querySelector<HTMLElement>(`[data-bookmark="${id}"]`)?.focus();
 	}
 
-	async function showFolders() {
-		pane = 'tree';
+	/** The bar's folders button: opens the drawer in a narrow window, else shows or hides the sidebar. */
+	async function toggleFolders() {
+		if (!narrow) {
+			sidebar.toggle();
+			return;
+		}
+		drawerOpen = true;
 		await tick();
-		document.querySelector<HTMLElement>('[role="tree"] [tabindex="0"]')?.focus();
+		document.querySelector<HTMLElement>('#folders-pane [role="tree"] [tabindex="0"]')?.focus();
+	}
+
+	/** Closes the drawer, with focus on the list's heading (after choosing a folder) or back on the folders button. */
+	async function closeDrawer(focus: 'list' | 'button') {
+		drawerOpen = false;
+		await tick();
+		document.getElementById(focus === 'list' ? 'list-heading' : 'folders-button')?.focus();
 	}
 
 	function onWindowKey(e: KeyboardEvent) {
@@ -207,8 +237,20 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
-<div class={['app', columns >= 2 && 'side-by-side']} bind:clientWidth={width}>
+<!-- While the drawer is open, the rest of the app is inert: focus and screen readers stay in the drawer. -->
+<div class={['app', columns >= 2 && 'side-by-side']} bind:clientWidth={width} inert={drawerShown}>
 	<header class="bar">
+		<button
+			type="button"
+			id="folders-button"
+			class="icon-button folders-button"
+			aria-label="Folders"
+			aria-expanded={narrow ? drawerShown : treeInPane}
+			aria-controls="folders-pane"
+			title={narrow ? 'Folders' : sidebar.hidden ? 'Show folders' : 'Hide folders'}
+			onclick={toggleFolders}
+			>{#if narrow}<MenuIcon />{:else if sidebar.hidden}<PanelLeftOpen />{:else}<PanelLeftClose />{/if}</button
+		>
 		<h1 class="app-name">Bookmarks</h1>
 		<div class="search" role="search">
 			<label for="search" class="visually-hidden">Search bookmarks</label>
@@ -231,7 +273,7 @@
 			{/if}
 			<!-- Beside a page (the side panel), This page saves it; adding by address is in the manager. -->
 			{#if !platform.beside}
-				<button type="button" class="primary" onclick={() => (dialog = { kind: 'add' })} disabled={lib.phase !== 'ready'}><Plus />Add bookmark</button>
+				<button type="button" class="primary" onclick={() => (dialog = { kind: 'add' })} disabled={lib.phase !== 'ready'}><Plus /><span class="add-label">Add bookmark</span></button>
 			{/if}
 		</div>
 	</header>
@@ -253,39 +295,28 @@
 		{#if platform.beside}
 			<QuickSave onedit={edit} />
 		{/if}
-		<div class="panes" style:--columns={shownColumns}>
-			{#if showTree}
-				<nav class="pane tree-pane" aria-labelledby="folders-heading">
-					<div class="pane-head">
-						<h2 id="folders-heading" class="pane-heading">Folders</h2>
-						<button type="button" class="icon-button" aria-label="New folder" title="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button>
-					</div>
-					<FolderTree
-						library={lib.library}
-						selected={folderId}
-						{expanded}
-						menuFor={menuFolder}
-						onselect={chooseFolder}
-						onactivate={() => columns === 1 && (pane = 'list')}
-						onmenu={folderMenu}
-					/>
-					{#if !platform.beside}
-						<div class="library-actions">
-							<button type="button" onclick={() => (dialog = { kind: 'transfer' })}>Import and export</button>
-						</div>
-						{#if sync}
-							<SyncPanel {sync} />
-						{/if}
-					{/if}
+		<div class="panes" style:grid-template-columns={gridColumns}>
+			{#if treeInPane}
+				<nav class="pane tree-pane" id="folders-pane" aria-labelledby="folders-heading">
+					{@render folders()}
 				</nav>
+				<div class="handle-at" style:left="{treeWidth}px">
+					<ResizeHandle
+						label="Resize folders"
+						controls="folders-pane"
+						value={treeWidth}
+						min={SIDEBAR_MIN}
+						max={maxWidth(width)}
+						onpreview={(w) => sidebar.preview(w, width)}
+						onchange={(w) => sidebar.setWidth(w, width)}
+						onreset={() => sidebar.reset()}
+					/>
+				</div>
 			{/if}
 
 			{#if showList}
 				<section class="pane list-pane" aria-labelledby="list-heading">
 					<div class="list-head">
-						{#if columns === 1}
-							<button type="button" class="back" onclick={showFolders}>Folders</button>
-						{/if}
 						<h2 id="list-heading" class="list-heading" tabindex="-1">{searching ? 'Search results' : folderPath(lib.library, folderId)}</h2>
 						<p class="count" role="status">
 							{bookmarks.length}
@@ -314,6 +345,61 @@
 		</div>
 	{/if}
 </div>
+
+{#snippet folders()}
+	<div class="pane-head">
+		<h2 id="folders-heading" class="pane-heading">Folders</h2>
+		<div class="pane-head-actions">
+			<button type="button" class="icon-button" aria-label="New folder" title="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button>
+			{#if narrow}
+				<button type="button" class="icon-button" aria-label="Close folders" title="Close folders" onclick={() => closeDrawer('button')}><X /></button>
+			{/if}
+		</div>
+	</div>
+	<FolderTree
+		library={lib.library}
+		selected={folderId}
+		{expanded}
+		menuFor={menuFolder}
+		onselect={chooseFolder}
+		onactivate={() => {
+			if (!narrow) return;
+			pane = 'list';
+			closeDrawer('list');
+		}}
+		onmenu={folderMenu}
+	/>
+	{#if !platform.beside}
+		<div class="library-actions">
+			<button type="button" onclick={() => (dialog = { kind: 'transfer' })}>Import and export</button>
+		</div>
+		{#if sync}
+			<SyncPanel {sync} />
+		{/if}
+	{/if}
+{/snippet}
+
+{#if narrow && lib.phase === 'ready'}
+	<!-- The scrim is a pointer shortcut for closing; keyboard users have Escape and the close button. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class={['scrim', drawerShown && 'open']} onclick={() => closeDrawer('button')}></div>
+	<div
+		class={['drawer', drawerShown && 'open']}
+		id="folders-pane"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="folders-heading"
+		tabindex="-1"
+		inert={!drawerShown}
+		onkeydown={(e) => {
+			if (e.key !== 'Escape' || menu.current) return;
+			e.preventDefault();
+			closeDrawer('button');
+		}}
+	>
+		{@render folders()}
+	</div>
+{/if}
 
 {#if dialog?.kind === 'add'}
 	<AddBookmarkDialog
@@ -383,14 +469,18 @@
 	}
 	.bar {
 		display: grid;
-		grid-template-columns: auto minmax(0, 36rem) auto;
-		grid-template-areas: 'name search add';
+		grid-template-columns: auto auto minmax(0, 36rem) auto;
+		grid-template-areas: 'folders name search add';
 		justify-content: start;
 		align-items: center;
 		gap: var(--space-2) var(--space-4);
 		padding: var(--space-2) var(--space-4);
 		border-bottom: 1px solid var(--line);
 		background: var(--surface);
+	}
+	.folders-button {
+		grid-area: folders;
+		margin-left: calc(-1 * var(--space-2));
 	}
 	.app-name {
 		grid-area: name;
@@ -419,24 +509,36 @@
 		display: flex;
 		gap: var(--space-2);
 	}
+	/* The smallest phones have no room for the label beside the folders button and the name: "+" alone shows, and
+	   the label stays as the button's accessible name. */
+	@media (max-width: 359px) {
+		.add-label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
 	/* Narrow (the side panel, phones): the name and Add bookmark on one row, search across the next. */
 	@media (max-width: 679px) {
 		.bar {
-			grid-template-columns: 1fr auto;
-			grid-template-areas: 'name add' 'search search';
+			grid-template-columns: auto 1fr auto;
+			grid-template-areas: 'folders name add' 'search search search';
 			justify-content: stretch;
 		}
 	}
 	.panes {
 		flex: 1;
 		display: grid;
-		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+		position: relative;
 	}
-	.panes[style*='--columns: 2'] {
-		grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
-	}
-	.panes[style*='--columns: 3'] {
-		grid-template-columns: minmax(14rem, 18rem) minmax(0, 1.4fr) minmax(20rem, 1fr);
+	/* The resize handle sits on the line between the folders and the list, outside the scrolling pane. */
+	.handle-at {
+		position: absolute;
+		top: 0;
+		bottom: 0;
 	}
 	.pane {
 		min-width: 0;
@@ -462,6 +564,9 @@
 	}
 	.pane-head .pane-heading {
 		margin-bottom: 0;
+	}
+	.pane-head-actions {
+		display: flex;
 	}
 	.library-actions {
 		padding: var(--space-3) var(--space-2) 0;
@@ -492,12 +597,6 @@
 		color: var(--text-2);
 		font-size: var(--step--1);
 	}
-	.back {
-		flex-basis: 100%;
-		justify-self: start;
-		max-width: max-content;
-		margin-bottom: var(--space-2);
-	}
 	.edit-pane {
 		background: var(--surface);
 	}
@@ -509,5 +608,58 @@
 	.notice {
 		border-bottom: 1px solid var(--line);
 		color: var(--text-2);
+	}
+	/* The folders drawer in narrow windows: it slides in from the left over a dimmed page. */
+	.drawer {
+		position: fixed;
+		inset: 0 auto 0 0;
+		z-index: 5;
+		width: min(20rem, 85vw);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: var(--space-3) var(--space-2);
+		background: var(--bg);
+		box-shadow: var(--shadow-float);
+		translate: -100% 0;
+		visibility: hidden;
+		transition:
+			translate 300ms var(--ease-drawer),
+			visibility 0s 300ms;
+	}
+	.drawer.open {
+		translate: 0 0;
+		visibility: visible;
+		transition:
+			translate 300ms var(--ease-drawer),
+			visibility 0s;
+	}
+	.scrim {
+		position: fixed;
+		inset: 0;
+		z-index: 4;
+		background: var(--scrim);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 300ms var(--ease-drawer);
+	}
+	.scrim.open {
+		opacity: 1;
+		pointer-events: auto;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.drawer,
+		.drawer.open {
+			translate: 0 0;
+			opacity: 0;
+			transition:
+				opacity 200ms ease,
+				visibility 0s 200ms;
+		}
+		.drawer.open {
+			opacity: 1;
+			transition:
+				opacity 200ms ease,
+				visibility 0s;
+		}
 	}
 </style>
