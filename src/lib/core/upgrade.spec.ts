@@ -23,7 +23,15 @@ describe('upgrade', () => {
 	});
 
 	it('gives a format 1 bookmark a manual position in newest-first order, no image, and not in Trash', () => {
-		expect(checkBookmark(upgradeBookmark(bookmark1))).toEqual({ ...bookmark1, format: FORMAT, order: startOrder(T), image: '', trashed: null });
+		const { description, ...rest } = bookmark1;
+		expect(checkBookmark(upgradeBookmark(bookmark1))).toEqual({ ...rest, notes: description, format: FORMAT, order: startOrder(T), image: '', trashed: null });
+	});
+
+	it('moves a format 2 bookmark\'s description to its notes', () => {
+		const bookmark2 = { ...bookmark1, format: 2, description: 'Low and slow', order: 1, image: '', trashed: null };
+		const upgraded = checkBookmark(upgradeBookmark(bookmark2));
+		expect(upgraded.notes).toBe('Low and slow');
+		expect(upgraded).not.toHaveProperty('description');
 	});
 
 	it('leaves current records and things that are not records as they are', () => {

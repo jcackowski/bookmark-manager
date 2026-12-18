@@ -11,7 +11,7 @@ import SquareCheck from '@lucide/svelte/icons/square-check';
 import SquarePen from '@lucide/svelte/icons/square-pen';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import X from '@lucide/svelte/icons/x';
-import { SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type Sort } from '#lib/core/types.ts';
+import { FOLDER_SORTS, SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type Sort } from '#lib/core/types.ts';
 import type { MenuEntry } from '#lib/ui/menu.svelte.ts';
 import { fitWidth, maxWidth, SIDEBAR_DEFAULT, SIDEBAR_MIN } from '#lib/ui/sidebar.svelte.ts';
 
@@ -31,6 +31,11 @@ export const SORT_LABELS: Record<Sort, string> = {
 /** The five sorts as radio items, the current one ticked. */
 export function sortItems(current: Sort, set: (sort: Sort) => void): MenuEntry[] {
 	return SORTS.map((s) => ({ label: SORT_LABELS[s], checked: current === s, run: () => set(s) }));
+}
+
+/** The top-level folder sorts as radio items, the current one ticked. */
+export function folderSortItems(current: FolderSort, set: (sort: FolderSort) => void): MenuEntry[] {
+	return FOLDER_SORTS.map((s) => ({ label: SORT_LABELS[s], checked: current === s, run: () => set(s) }));
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago } from '#lib/core/time.ts';
+import { ago, shortDate } from '#lib/core/time.ts';
 
 describe('ago', () => {
 	const t = Date.parse('2026-12-17T12:00:00.000Z');
@@ -9,5 +9,11 @@ describe('ago', () => {
 		expect(ago('2026-12-17T09:00:00.000Z', t)).toBe('3 h ago');
 		expect(ago('2026-12-10T12:00:00.000Z', t)).toMatch(/^on /);
 		expect(ago('2026-12-17T12:00:05.000Z', t)).toBe('just now');
+	});
+});
+
+describe('shortDate', () => {
+	it('gives month, day and year', () => {
+		expect(shortDate('2026-12-12T12:00:00.000Z', 'en-US')).toBe('Dec 12, 2026');
 	});
 });

@@ -4,7 +4,7 @@
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 
 	/**
-	 * Edits one bookmark: your own title, its description, its address and its folder. The fields start from the
+	 * Edits one bookmark: your own title, your notes, its address and its folder. The fields start from the
 	 * bookmark as saved, and start again when it changes (a save here or in another page). `ontrash` moves it to Trash.
 	 */
 	let { bookmark, onclose, ontrash, headingLevel = 2 }: { bookmark: BookmarkRecord; onclose: () => void; ontrash: () => void; headingLevel?: 2 | 3 } = $props();
@@ -13,7 +13,7 @@
 	const id = $props.id();
 
 	let title = $derived(bookmark.title);
-	let description = $derived(bookmark.description);
+	let notes = $derived(bookmark.notes);
 	let url = $derived(bookmark.url);
 	let folder = $derived(bookmark.folderId);
 	let error = $state('');
@@ -25,7 +25,7 @@
 		error = '';
 		saved = false;
 		try {
-			await lib.apply((l, now) => editBookmark(l, bookmark.id, { title, description, url, folderId: folder }, now));
+			await lib.apply((l, now) => editBookmark(l, bookmark.id, { title, notes, url, folderId: folder }, now));
 			saved = true;
 		} catch (err) {
 			error = (err as Error).message;
@@ -44,8 +44,8 @@
 			</p>
 		</div>
 		<div class="field">
-			<label for="{id}-description">Description</label>
-			<textarea id="{id}-description" bind:value={description}></textarea>
+			<label for="{id}-notes">Notes</label>
+			<textarea id="{id}-notes" bind:value={notes}></textarea>
 		</div>
 		<div class="field">
 			<label for="{id}-url">Address</label>

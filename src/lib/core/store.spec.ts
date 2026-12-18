@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
-import { addBookmark, addFolder, applyChange, editBookmark, emptyLibrary, ensureUnsorted } from '#lib/core/library.ts';
+import { addBookmark, addFolder, applyChange, editBookmark, emptyLibrary, ensureUnsorted, setTopFolderSort, topFolderSort } from '#lib/core/library.ts';
 import { loadLibrary, readRecord, saveChange, type RecordRef } from '#lib/core/store.ts';
 import { UNSORTED_ID } from '#lib/core/types.ts';
 
@@ -22,6 +22,14 @@ describe('store', () => {
 		expect(unreadable).toEqual([]);
 		expect([...library.folders.keys()].sort()).toEqual(['unsorted', 'work']);
 		expect(library.bookmarks.get('a')?.url).toBe('https://a.test/');
+	});
+
+	it('saves the settings record and loads it back', async () => {
+		const folder = memoryFolder();
+		const coord = memoryCoordinators().page();
+		await saveChange(folder, coord, setTopFolderSort(emptyLibrary(), 'name-desc', T1));
+		expect([...folder.files.keys()]).toEqual(['settings/settings.json']);
+		expect(topFolderSort((await loadLibrary(folder)).library)).toBe('name-desc');
 	});
 
 	it('lists files that fail their check, and ignores files that are not records', async () => {

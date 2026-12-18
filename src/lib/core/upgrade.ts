@@ -13,13 +13,20 @@ type Step = (r: Fields) => Fields;
 /** The step from each format to the next, by the format it starts from. Every format below FORMAT has one. */
 export const FOLDER_STEPS: Record<number, Step> = {
 	// Format 2: a sort per folder (format 1 always listed newest first) and Trash.
-	1: (r) => ({ ...r, format: 2, sort: 'date-desc', trashed: null })
+	1: (r) => ({ ...r, format: 2, sort: 'date-desc', trashed: null }),
+	// Format 3 changed only bookmarks.
+	2: (r) => ({ ...r, format: 3 })
 };
 
 export const BOOKMARK_STEPS: Record<number, Step> = {
 	// Format 2: a manual-sort position that keeps the newest-first order, Trash, and a preview image.
-	1: (r) => ({ ...r, format: 2, order: typeof r.created === 'string' ? startOrder(r.created) : undefined, trashed: null, image: '' })
+	1: (r) => ({ ...r, format: 2, order: typeof r.created === 'string' ? startOrder(r.created) : undefined, trashed: null, image: '' }),
+	// Format 3: `description` is called `notes`.
+	2: ({ description, ...r }) => ({ ...r, format: 3, notes: description })
 };
+
+/** Settings records began at format 3. */
+export const SETTINGS_STEPS: Record<number, Step> = {};
 
 function upgrade(value: unknown, steps: Record<number, Step>): unknown {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
@@ -35,6 +42,11 @@ function upgrade(value: unknown, steps: Record<number, Step>): unknown {
 /** A stored folder in the current format, when there are steps from its own; anything else is returned as it is, for the check to refuse. */
 export function upgradeFolder(value: unknown): unknown {
 	return upgrade(value, FOLDER_STEPS);
+}
+
+/** A stored settings record in the current format, when there are steps from its own; anything else is returned as it is, for the check to refuse. */
+export function upgradeSettings(value: unknown): unknown {
+	return upgrade(value, SETTINGS_STEPS);
 }
 
 /** A stored bookmark in the current format, when there are steps from its own; anything else is returned as it is, for the check to refuse. */

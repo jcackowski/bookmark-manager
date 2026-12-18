@@ -1,8 +1,8 @@
 import { readText, type Folder } from '#lib/core/folder.ts';
 import type { Change, Library } from '#lib/core/library.ts';
-import { recordPath, type BookmarkRecord, type FolderRecord, type RecordKind } from '#lib/core/types.ts';
-import { upgradeBookmark, upgradeFolder } from '#lib/core/upgrade.ts';
-import { checkBookmark, checkFolder, ID } from '#lib/core/validate.ts';
+import { RECORD_DIRS, recordPath, type BookmarkRecord, type FolderRecord, type RecordKind, type SettingsRecord } from '#lib/core/types.ts';
+import { upgradeBookmark, upgradeFolder, upgradeSettings } from '#lib/core/upgrade.ts';
+import { checkBookmark, checkFolder, checkSettings, ID } from '#lib/core/validate.ts';
 
 /**
  * Reads and saves records in the bookmarks folder. Several pages may use the folder at once (the extension's side
@@ -31,16 +31,22 @@ export interface Unreadable {
 	reason: string;
 }
 
-/** A stored record in the current format and checked, or an Error saying why it can't be read. */
-const check = (kind: RecordKind, value: unknown, id: string) => (kind === 'folder' ? checkFolder(upgradeFolder(value), id) : checkBookmark(upgradeBookmark(value), id));
+type StoredRecord = FolderRecord | BookmarkRecord | SettingsRecord;
 
-async function readChecked(folder: Folder, ref: RecordRef): Promise<FolderRecord | BookmarkRecord | null> {
+/** A stored record in the current format and checked, or an Error saying why it can't be read. */
+function check(kind: RecordKind, value: unknown, id: string): StoredRecord {
+	if (kind === 'folder') return checkFolder(upgradeFolder(value), id);
+	if (kind === 'bookmark') return checkBookmark(upgradeBookmark(value), id);
+	return checkSettings(upgradeSettings(value), id);
+}
+
+async function readChecked(folder: Folder, ref: RecordRef): Promise<StoredRecord | null> {
 	const text = await readText(folder, recordPath(ref.kind, ref.id));
 	return text === null ? null : check(ref.kind, JSON.parse(text), ref.id);
 }
 
 /** One record as it is in the folder; null when it isn't there or can't be read. */
-export async function readRecord(folder: Folder, ref: RecordRef): Promise<FolderRecord | BookmarkRecord | null> {
+export async function readRecord(folder: Folder, ref: RecordRef): Promise<StoredRecord | null> {
 	try {
 		return await readChecked(folder, ref);
 	} catch {
@@ -52,9 +58,10 @@ export async function readRecord(folder: Folder, ref: RecordRef): Promise<Folder
 export async function loadLibrary(folder: Folder): Promise<{ library: Library; unreadable: Unreadable[] }> {
 	const folders = new Map<string, FolderRecord>();
 	const bookmarks = new Map<string, BookmarkRecord>();
+	const settings = new Map<string, SettingsRecord>();
 	const unreadable: Unreadable[] = [];
-	for (const kind of ['folder', 'bookmark'] as const) {
-		const dir = kind === 'folder' ? 'folders' : 'bookmarks';
+	for (const kind of ['folder', 'bookmark', 'settings'] as const) {
+		const dir = RECORD_DIRS[kind];
 		const entries = await folder.list(dir);
 		await Promise.all(
 			entries.map(async (e) => {
@@ -65,7 +72,8 @@ export async function loadLibrary(folder: Folder): Promise<{ library: Library; u
 					const r = await readChecked(folder, { kind, id });
 					if (!r) return;
 					if (kind === 'folder') folders.set(id, r as FolderRecord);
-					else bookmarks.set(id, r as BookmarkRecord);
+					else if (kind === 'bookmark') bookmarks.set(id, r as BookmarkRecord);
+					else settings.set(id, r as SettingsRecord);
 				} catch (err) {
 					unreadable.push({ path, reason: (err as Error).message });
 				}
@@ -73,7 +81,7 @@ export async function loadLibrary(folder: Folder): Promise<{ library: Library; u
 		);
 	}
 	unreadable.sort((a, b) => a.path.localeCompare(b.path));
-	return { library: { folders, bookmarks }, unreadable };
+	return { library: { folders, bookmarks, settings }, unreadable };
 }
 
 /**
@@ -82,8 +90,8 @@ export async function loadLibrary(folder: Folder): Promise<{ library: Library; u
  */
 export async function saveChange(folder: Folder, coordinator: Coordinator, change: Change): Promise<Change> {
 	const saved = await coordinator.exclusive(async () => {
-		const out: Change = { folders: [], bookmarks: [] };
-		const one = async <R extends FolderRecord | BookmarkRecord>(kind: RecordKind, r: R): Promise<R> => {
+		const out = { folders: [] as FolderRecord[], bookmarks: [] as BookmarkRecord[], settings: [] as SettingsRecord[] };
+		const one = async <R extends StoredRecord>(kind: RecordKind, r: R): Promise<R> => {
 			const valid = check(kind, r, r.id) as R;
 			const existing = (await readRecord(folder, { kind, id: r.id })) as R | null;
 			if (existing && existing.updated > valid.updated) return existing;
@@ -92,9 +100,14 @@ export async function saveChange(folder: Folder, coordinator: Coordinator, chang
 		};
 		for (const f of change.folders) out.folders.push(await one('folder', f));
 		for (const b of change.bookmarks) out.bookmarks.push(await one('bookmark', b));
+		for (const s of change.settings ?? []) out.settings.push(await one('settings', s));
 		return out;
 	});
-	const refs: RecordRef[] = [...saved.folders.map((f) => ({ kind: 'folder' as const, id: f.id })), ...saved.bookmarks.map((b) => ({ kind: 'bookmark' as const, id: b.id }))];
+	const refs: RecordRef[] = [
+		...saved.folders.map((f) => ({ kind: 'folder' as const, id: f.id })),
+		...saved.bookmarks.map((b) => ({ kind: 'bookmark' as const, id: b.id })),
+		...(saved.settings ?? []).map((s) => ({ kind: 'settings' as const, id: s.id }))
+	];
 	if (refs.length) coordinator.announce(refs);
 	return saved;
 }

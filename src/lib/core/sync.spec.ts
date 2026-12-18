@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
-import { addBookmark, addFolder, deleteBookmark, editBookmark, editFolder, emptyLibrary, ensureUnsorted, type Change, type Library } from '#lib/core/library.ts';
+import { addBookmark, addFolder, deleteBookmark, editBookmark, editFolder, emptyLibrary, ensureUnsorted, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
 import { loadLibrary, saveChange } from '#lib/core/store.ts';
 import { merge, newer, snapshot, syncOnce, type RemoteStore } from '#lib/core/sync.ts';
 import { UNSORTED_ID } from '#lib/core/types.ts';
@@ -50,7 +50,7 @@ const live = (lib: Library) => [...lib.bookmarks.values()].filter((b) => !b.dele
 
 describe('newer', () => {
 	it('keeps the later edit, and picks the same copy on a tie whichever way round', () => {
-		const a = { format: 2, id: 'x', name: 'A', parentId: null, order: 0, sort: 'date-desc', updated: '2026-01-01T00:00:00.000Z', trashed: null, deleted: null } as const;
+		const a = { format: 3, id: 'x', name: 'A', parentId: null, order: 0, sort: 'date-desc', updated: '2026-01-01T00:00:00.000Z', trashed: null, deleted: null } as const;
 		const b = { ...a, name: 'B', updated: '2026-01-02T00:00:00.000Z' };
 		expect(newer(a, b)).toBe(b);
 		const tie = { ...a, name: 'Z' };
@@ -63,10 +63,10 @@ describe('merge', () => {
 		const t1 = tick();
 		const t2 = tick();
 		let local = emptyLibrary();
-		local = { ...local, folders: new Map([['f', { format: 2, id: 'f', name: 'Local newer', parentId: null, order: 0, sort: 'date-desc', updated: t2, trashed: null, deleted: null }]]) };
-		const remote: Change = { folders: [{ format: 2, id: 'f', name: 'Remote older', parentId: null, order: 0, sort: 'date-desc', updated: t1, trashed: null, deleted: null }], bookmarks: [] };
+		local = { ...local, folders: new Map([['f', { format: 3, id: 'f', name: 'Local newer', parentId: null, order: 0, sort: 'date-desc', updated: t2, trashed: null, deleted: null }]]) };
+		const remote: Change = { folders: [{ format: 3, id: 'f', name: 'Remote older', parentId: null, order: 0, sort: 'date-desc', updated: t1, trashed: null, deleted: null }], bookmarks: [] };
 		expect(merge(local, remote)).toMatchObject({ toLocal: { folders: [], bookmarks: [] }, remoteStale: true });
-		const remoteNewer: Change = { folders: [{ format: 2, id: 'f', name: 'Remote newest', parentId: null, order: 0, sort: 'date-desc', updated: tick(), trashed: null, deleted: null }], bookmarks: [] };
+		const remoteNewer: Change = { folders: [{ format: 3, id: 'f', name: 'Remote newest', parentId: null, order: 0, sort: 'date-desc', updated: tick(), trashed: null, deleted: null }], bookmarks: [] };
 		const m = merge(local, remoteNewer);
 		expect(m.toLocal.folders.map((f) => f.name)).toEqual(['Remote newest']);
 		expect(m.remoteStale).toBe(false);
@@ -78,7 +78,7 @@ describe('snapshot', () => {
 		let lib = emptyLibrary();
 		const now = tick();
 		const apply = (c: Change) => {
-			lib = { folders: new Map([...lib.folders, ...c.folders.map((f) => [f.id, f] as const)]), bookmarks: new Map([...lib.bookmarks, ...c.bookmarks.map((b) => [b.id, b] as const)]) };
+			lib = { folders: new Map([...lib.folders, ...c.folders.map((f) => [f.id, f] as const)]), bookmarks: new Map([...lib.bookmarks, ...c.bookmarks.map((b) => [b.id, b] as const)]), settings: lib.settings };
 		};
 		apply(ensureUnsorted(lib));
 		apply(addBookmark(lib, { url: 'https://b.test/', folderId: UNSORTED_ID }, now, 'b'));
@@ -112,6 +112,24 @@ describe('syncOnce', () => {
 		await a.sync(store);
 		await b.sync(store);
 		expect(live(await b.lib())).toEqual(['https://one.test/']);
+	});
+
+	it('carries the settings between two devices, the later change winning', async () => {
+		const { store } = memoryRemote();
+		const a = device();
+		const b = device();
+		await a.edit((l) => setTopFolderSort(l, 'name-asc', tick()));
+		await a.sync(store);
+		await b.sync(store);
+		expect(topFolderSort(await b.lib())).toBe('name-asc');
+
+		await b.edit((l) => setTopFolderSort(l, 'name-desc', tick()));
+		await a.edit((l) => setTopFolderSort(l, 'manual', tick()));
+		await b.sync(store);
+		await a.sync(store);
+		await b.sync(store);
+		expect(topFolderSort(await a.lib())).toBe('manual');
+		expect(topFolderSort(await b.lib())).toBe('manual');
 	});
 
 	it('keeps a renamed Unsorted when a fresh device makes its own Unsorted', async () => {

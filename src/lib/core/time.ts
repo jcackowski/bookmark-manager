@@ -6,5 +6,10 @@ export function ago(iso: string, now: number): string {
 	if (minutes < 60) return `${minutes} min ago`;
 	const hours = Math.round(minutes / 60);
 	if (hours < 24) return `${hours} h ago`;
-	return `on ${new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+	return `on ${shortDate(iso)}`;
+}
+
+/** A date in the reader's locale, short: "Dec 12, 2026" in English. */
+export function shortDate(iso: string, locale?: string): string {
+	return new Date(iso).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
 }

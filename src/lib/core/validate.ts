@@ -1,4 +1,4 @@
-import { FORMAT, SORTS, type BookmarkRecord, type FolderRecord, type Sort } from '#lib/core/types.ts';
+import { FOLDER_SORTS, FORMAT, SETTINGS_ID, SORTS, type BookmarkRecord, type FolderRecord, type FolderSort, type SettingsRecord, type Sort } from '#lib/core/types.ts';
 
 /**
  * One check per stored record type, run on every read and before every write. Each returns the value with exactly
@@ -11,7 +11,7 @@ export const ID = /^[a-z0-9-]{1,64}$/;
 
 /** The longest name, title or address kept; longer values are refused rather than cut. */
 export const MAX_TEXT = 2000;
-export const MAX_DESCRIPTION = 10_000;
+export const MAX_NOTES = 10_000;
 
 function fields(value: unknown): Fields {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('it is not an object');
@@ -99,6 +99,20 @@ export function checkFolder(value: unknown, expectedId?: string): FolderRecord {
 	return r;
 }
 
+export function checkSettings(value: unknown, expectedId?: string): SettingsRecord {
+	const o = fields(value);
+	if (!FOLDER_SORTS.includes(o.topFolderSort as FolderSort)) throw new Error('"topFolderSort" is not one of the folder sorts');
+	const r: SettingsRecord = {
+		format: checkFormat(o),
+		id: id(o, 'id'),
+		topFolderSort: o.topFolderSort as FolderSort,
+		updated: time(o, 'updated')
+	};
+	if (expectedId !== undefined && r.id !== expectedId) throw new Error('its id does not match its file name');
+	if (r.id !== SETTINGS_ID) throw new Error(`its id is not "${SETTINGS_ID}"`);
+	return r;
+}
+
 export function checkBookmark(value: unknown, expectedId?: string): BookmarkRecord {
 	const o = fields(value);
 	if (!Array.isArray(o.tags)) throw new Error('"tags" is not a list');
@@ -108,7 +122,7 @@ export function checkBookmark(value: unknown, expectedId?: string): BookmarkReco
 		url: checkUrl(text(o, 'url')),
 		pageTitle: text(o, 'pageTitle'),
 		title: text(o, 'title'),
-		description: text(o, 'description', MAX_DESCRIPTION),
+		notes: text(o, 'notes', MAX_NOTES),
 		folderId: id(o, 'folderId'),
 		tags: o.tags.map((t, i) => id({ [`tags[${i}]`]: t }, `tags[${i}]`)),
 		order: number(o, 'order'),

@@ -4,7 +4,8 @@
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import type { Snippet } from 'svelte';
 	import { folderPath, homeOf, type Library } from '#lib/core/library.ts';
-	import { shownTitle, shownUrl, type BookmarkRecord } from '#lib/core/types.ts';
+	import { shortDate } from '#lib/core/time.ts';
+	import { clippedUrl, shownHost, shownTitle, type BookmarkRecord } from '#lib/core/types.ts';
 	import type { DragPayload, DragState } from '#lib/ui/drag.svelte.ts';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
@@ -145,10 +146,10 @@
 				<div class="text">
 					<a class="title" href={b.url} target="_blank" rel="noopener noreferrer" draggable="false">{title}</a>
 					<p class="meta">
-						<span class="url">{shownUrl(b.url)}</span>
+						<Tip text={clippedUrl(b.url)}><span class="url">{shownHost(b.url)}</span></Tip>
+						<time datetime={b.created}>{shortDate(b.created)}</time>
 						{#if showFolder}<span class="folder">in {folderPath(library, homeOf(library, b))}</span>{/if}
 					</p>
-					{#if b.description}<p class="description">{b.description}</p>{/if}
 				</div>
 				<Tip text="More actions"><button
 					type="button"
@@ -282,21 +283,15 @@
 		color: var(--text-2);
 		font-size: var(--step--1);
 	}
-	/* One line; the full address is in the edit panel and the link itself. */
+	/* The host on one line; a longer address is in its tooltip, and the whole one in the edit panel and the link. */
 	.url {
 		max-width: 100%;
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
-	.description {
-		margin: var(--space-1) 0 0;
-		font-size: var(--step-0);
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
+	time {
+		white-space: nowrap;
 	}
 	.more {
 		margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) 0 0;

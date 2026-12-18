@@ -1,5 +1,5 @@
-import { FORMAT, shownTitle, startOrder, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type Sort } from '#lib/core/types.ts';
-import { checkBookmark, checkFolder, checkUrl } from '#lib/core/validate.ts';
+import { FORMAT, SETTINGS_ID, shownTitle, startOrder, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type SettingsRecord, type Sort } from '#lib/core/types.ts';
+import { checkBookmark, checkFolder, checkSettings, checkUrl } from '#lib/core/validate.ts';
 
 /**
  * The bookmarks in memory, tombstones included, and the edits made to them. Every edit is a pure function: it reads
@@ -12,18 +12,21 @@ import { checkBookmark, checkFolder, checkUrl } from '#lib/core/validate.ts';
 export interface Library {
 	folders: ReadonlyMap<string, FolderRecord>;
 	bookmarks: ReadonlyMap<string, BookmarkRecord>;
+	/** The settings record, under SETTINGS_ID, once anything was set. */
+	settings: ReadonlyMap<string, SettingsRecord>;
 }
 
-/** Records to save: new versions of existing records, or new ones. */
+/** Records to save: new versions of existing records, or new ones. Most edits change no settings, so they may leave them out. */
 export interface Change {
 	folders: FolderRecord[];
 	bookmarks: BookmarkRecord[];
+	settings?: SettingsRecord[];
 }
 
 export const NO_CHANGE: Change = { folders: [], bookmarks: [] };
 
 export function emptyLibrary(): Library {
-	return { folders: new Map(), bookmarks: new Map() };
+	return { folders: new Map(), bookmarks: new Map(), settings: new Map() };
 }
 
 /** The library with these records in place of the ones they replace. */
@@ -32,12 +35,15 @@ export function applyChange(lib: Library, change: Change): Library {
 	const bookmarks = new Map(lib.bookmarks);
 	for (const f of change.folders) folders.set(f.id, f);
 	for (const b of change.bookmarks) bookmarks.set(b.id, b);
-	return { folders, bookmarks };
+	if (!change.settings?.length) return { folders, bookmarks, settings: lib.settings };
+	const settings = new Map(lib.settings);
+	for (const s of change.settings) settings.set(s.id, s);
+	return { folders, bookmarks, settings };
 }
 
 /** Two changes as one. */
 function both(a: Change, b: Change): Change {
-	return { folders: [...a.folders, ...b.folders], bookmarks: [...a.bookmarks, ...b.bookmarks] };
+	return { folders: [...a.folders, ...b.folders], bookmarks: [...a.bookmarks, ...b.bookmarks], settings: [...(a.settings ?? []), ...(b.settings ?? [])] };
 }
 
 const byOrder = (a: FolderRecord, b: FolderRecord) => a.order - b.order || a.name.localeCompare(b.name);
@@ -164,9 +170,26 @@ export function folderOptions(lib: Library, except: readonly string[] = []): { i
 	return out;
 }
 
-/** The folders shown in the folder tree under `parentId`: Unsorted is a fixed place of its own, not one of them. */
+/**
+ * The folders shown in the folder tree under `parentId`: Unsorted is a fixed place of its own, not one of them. The
+ * top level is in its folder sort; folders inside others are in their own order.
+ */
 export function treeFolders(lib: Library, parentId: string | null): FolderRecord[] {
-	return childFolders(lib, parentId).filter((f) => f.id !== UNSORTED_ID);
+	const out = childFolders(lib, parentId).filter((f) => f.id !== UNSORTED_ID);
+	const sort = parentId === null ? topFolderSort(lib) : 'manual';
+	if (sort === 'manual') return out;
+	const dir = sort === 'name-asc' ? 1 : -1;
+	return out.sort((a, b) => dir * a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) || a.order - b.order);
+}
+
+/** How the top-level folders are listed: the synced setting, else in your own order. */
+export function topFolderSort(lib: Library): FolderSort {
+	return lib.settings.get(SETTINGS_ID)?.topFolderSort ?? 'manual';
+}
+
+export function setTopFolderSort(lib: Library, sort: FolderSort, now: string): Change {
+	if (topFolderSort(lib) === sort) return NO_CHANGE;
+	return { folders: [], bookmarks: [], settings: [checkSettings({ format: FORMAT, id: SETTINGS_ID, topFolderSort: sort, updated: now })] };
 }
 
 /** The folders a folder can go inside: every one but Unsorted, `moving` and what's inside them. */
@@ -471,7 +494,7 @@ export interface BookmarkInput {
 	url: string;
 	pageTitle?: string;
 	title?: string;
-	description?: string;
+	notes?: string;
 	folderId: string;
 	/** The page's preview image address, or ''. */
 	image?: string;
@@ -492,7 +515,7 @@ export function addBookmark(lib: Library, input: BookmarkInput, now: string, id:
 		url: normalizeUrl(input.url),
 		pageTitle: input.pageTitle?.trim() ?? '',
 		title: input.title?.trim() ?? '',
-		description: input.description?.trim() ?? '',
+		notes: input.notes?.trim() ?? '',
 		folderId: input.folderId,
 		tags: [],
 		order: startOrder(now),
@@ -514,7 +537,7 @@ export function editBookmark(lib: Library, id: string, input: Partial<BookmarkIn
 		url: input.url === undefined ? b.url : normalizeUrl(input.url),
 		pageTitle: input.pageTitle === undefined ? b.pageTitle : input.pageTitle.trim(),
 		title: input.title === undefined ? b.title : input.title.trim(),
-		description: input.description === undefined ? b.description : input.description.trim(),
+		notes: input.notes === undefined ? b.notes : input.notes.trim(),
 		folderId: input.folderId ?? b.folderId,
 		image: input.image ?? b.image,
 		updated: now

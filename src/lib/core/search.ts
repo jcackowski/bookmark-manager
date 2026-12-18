@@ -6,9 +6,9 @@ export function searchWords(query: string): string[] {
 	return query.toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-/** Whether every word appears in the bookmark's titles, address or description. */
+/** Whether every word appears in the bookmark's titles, address or notes. */
 export function matches(b: BookmarkRecord, words: string[]): boolean {
-	const hay = `${b.title}\n${b.pageTitle}\n${b.url}\n${b.description}`.toLowerCase();
+	const hay = `${b.title}\n${b.pageTitle}\n${b.url}\n${b.notes}`.toLowerCase();
 	return words.every((w) => hay.includes(w));
 }
 

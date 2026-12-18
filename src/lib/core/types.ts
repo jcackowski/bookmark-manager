@@ -5,7 +5,7 @@
  */
 
 /** The record format. Raise it when a stored shape changes, and add an upgrade step for the old one (upgrade.ts). */
-export const FORMAT = 2;
+export const FORMAT = 3;
 
 /** The folder every device has, under the same id, so quick saves always have somewhere to go. */
 export const UNSORTED_ID = 'unsorted';
@@ -13,6 +13,22 @@ export const UNSORTED_ID = 'unsorted';
 /** How a folder's bookmarks are listed. `manual` is by each bookmark's `order`, which dragging changes. */
 export const SORTS = ['manual', 'date-desc', 'date-asc', 'name-asc', 'name-desc'] as const;
 export type Sort = (typeof SORTS)[number];
+
+/** How the top-level folders are listed in the sidebar. `manual` is by each folder's `order`, which dragging changes. */
+export const FOLDER_SORTS = ['manual', 'name-asc', 'name-desc'] as const;
+export type FolderSort = (typeof FOLDER_SORTS)[number];
+
+/** The id of the one settings record. */
+export const SETTINGS_ID = 'settings';
+
+/** Settings that follow you to every device, in one record under SETTINGS_ID. Without it, each has its default. */
+export interface SettingsRecord {
+	format: typeof FORMAT;
+	id: string;
+	/** How the top-level folders are listed. */
+	topFolderSort: FolderSort;
+	updated: string;
+}
 
 export interface FolderRecord {
 	format: typeof FORMAT;
@@ -38,7 +54,8 @@ export interface BookmarkRecord {
 	pageTitle: string;
 	/** Your own title, shown in place of the page's when not empty. */
 	title: string;
-	description: string;
+	/** Your own notes about the page. */
+	notes: string;
 	folderId: string;
 	/** Tag ids (the tags phase); empty until then. */
 	tags: string[];
@@ -53,13 +70,14 @@ export interface BookmarkRecord {
 	deleted: string | null;
 }
 
-export type RecordKind = 'folder' | 'bookmark';
+export type RecordKind = 'folder' | 'bookmark' | 'settings';
 
-export type AnyRecord = ({ kind: 'folder' } & FolderRecord) | ({ kind: 'bookmark' } & BookmarkRecord);
+/** The folder in the bookmarks folder that holds each kind of record. */
+export const RECORD_DIRS: Record<RecordKind, string> = { folder: 'folders', bookmark: 'bookmarks', settings: 'settings' };
 
 /** Where a record of this kind is stored. */
 export function recordPath(kind: RecordKind, id: string): string {
-	return `${kind === 'folder' ? 'folders' : 'bookmarks'}/${id}.json`;
+	return `${RECORD_DIRS[kind]}/${id}.json`;
 }
 
 /** The title to show for a bookmark: yours, else the page's, else its address. */
@@ -70,6 +88,23 @@ export function shownTitle(b: Pick<BookmarkRecord, 'title' | 'pageTitle' | 'url'
 /** An address as shown under a title: no scheme, no "www.", no trailing slash. */
 export function shownUrl(url: string): string {
 	return url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '');
+}
+
+/** A page's host, without "www.", as shown beside a bookmark: the shortened address when it has none. */
+export function shownHost(url: string): string {
+	try {
+		const host = new URL(url).hostname.replace(/^www\./i, '');
+		if (host) return host;
+	} catch {
+		// Not an address the browser can read: fall through to the address itself.
+	}
+	return shownUrl(url);
+}
+
+/** The shortened address, cut to `max` characters with an ellipsis: a hint at the page without a line of noise. */
+export function clippedUrl(url: string, max = 80): string {
+	const shown = shownUrl(url);
+	return shown.length > max ? `${shown.slice(0, max - 1)}…` : shown;
 }
 
 /** The manual-sort position a new bookmark starts at: minus its creation time, so newer bookmarks come first. */

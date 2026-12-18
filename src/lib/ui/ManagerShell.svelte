@@ -37,6 +37,8 @@
 		restoreFolder,
 		restoreFolders,
 		setSort,
+		setTopFolderSort,
+		topFolderSort,
 		topmostFolders,
 		trashBookmark,
 		trashContents,
@@ -47,12 +49,13 @@
 		type Library
 	} from '#lib/core/library.ts';
 	import { search } from '#lib/core/search.ts';
-	import { shownTitle, UNSORTED_ID, type BookmarkRecord, type Sort } from '#lib/core/types.ts';
+	import { shownTitle, UNSORTED_ID, type BookmarkRecord, type FolderSort, type Sort } from '#lib/core/types.ts';
 	import { getPlatform } from '#lib/platform.ts';
 	import {
 		batchActions,
 		bookmarkActions,
 		folderActions,
+		folderSortItems,
 		SORT_LABELS,
 		sortItems,
 		trashActions,
@@ -414,6 +417,27 @@
 	}
 
 	/** The way to put bookmarks in order when the folder has another sort: say so, and offer to switch. */
+	/** How the top-level folders are listed in the sidebar. */
+	const folderSort = $derived(topFolderSort(lib.library));
+
+	function setFoldersSort(s: FolderSort) {
+		void attempt((l, now) => setTopFolderSort(l, s, now));
+	}
+
+	function folderSortMenu(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
+		const trigger = e.currentTarget;
+		menu.open({ label: 'Sort folders', items: folderSortItems(folderSort, setFoldersSort), at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
+	}
+
+	/** Whether a folder sits among top-level folders listed by name, where they can't be put in your own order. */
+	function sortedAtTop(id: string): boolean {
+		return folderSort !== 'manual' && parentFolder(lib.library, id) === null;
+	}
+
+	function offerManualFolders() {
+		toasts.show(`Folders are sorted ${SORT_LABELS[folderSort].toLowerCase()}. Switch to Manual to put them in your own order.`, { label: 'Switch to Manual', run: () => setFoldersSort('manual') });
+	}
+
 	function offerManual() {
 		toasts.show(`This folder is sorted ${SORT_LABELS[sort].toLowerCase()}. Switch to Manual to put its bookmarks in your own order.`, { label: 'Switch to Manual', run: () => setFolderSort('manual') });
 	}
@@ -422,7 +446,8 @@
 		return manual ? { index: bookmarks.findIndex((b) => b.id === id), count: bookmarks.length } : null;
 	}
 
-	function folderPlace(id: string): Place {
+	function folderPlace(id: string): Place | null {
+		if (sortedAtTop(id)) return null;
 		const siblings = treeFolders(lib.library, parentFolder(lib.library, id));
 		return { index: siblings.findIndex((f) => f.id === id), count: siblings.length };
 	}
@@ -453,6 +478,10 @@
 
 	/** Moves a folder one place up or down among its siblings. */
 	async function reorderFolder(id: string, delta: -1 | 1) {
+		if (sortedAtTop(id)) {
+			offerManualFolders();
+			return;
+		}
 		const parent = parentFolder(lib.library, id);
 		const siblings = treeFolders(lib.library, parent);
 		const to = siblings.findIndex((f) => f.id === id) + delta;
@@ -476,12 +505,18 @@
 		const inside = (id: string) => p.ids.includes(id) || p.ids.some((m) => descendants(lib.library, m).some((d) => d.id === id));
 		if (inside(hit.id)) return null;
 		const where = dropZone(hit.rect, hit.y, { edges: true, inside: hit.id !== UNSORTED_ID });
-		return where ? { ...at, where } : null;
+		if (!where) return null;
+		// Beside a top-level folder while they're listed by name, a place in the order means nothing. Just below an open
+		// folder with folders in it is first inside it, which is still allowed.
+		const opensInto = where === 'after' && expanded.has(hit.id) && childFolders(lib.library, hit.id).length > 0;
+		if (where !== 'inside' && !opensInto && sortedAtTop(hit.id)) return { ...at, where, blocked: 'folder-sort' };
+		return { ...at, where };
 	}
 
 	async function dropped(p: DragPayload, t: DropTarget) {
 		if (t.blocked) {
-			offerManual();
+			if (t.blocked === 'folder-sort') offerManualFolders();
+			else offerManual();
 			return;
 		}
 		const moving = new Set(p.ids);
@@ -715,7 +750,7 @@
 						<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={searching} menuFor={menuBookmark} {selection} {drag} onedit={edit} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
 							{#snippet empty()}
 								{#if searching}
-									No bookmarks match "{query.trim()}". Search looks at titles, addresses and descriptions in every folder.
+									No bookmarks match "{query.trim()}". Search looks at titles, addresses and notes in every folder.
 								{:else if platform.beside}
 									Nothing in this folder yet. Use Save page above to save the page you're reading.
 								{:else}
@@ -800,9 +835,21 @@
 	</div>
 	<div class="pane-head">
 		<h2 id="folders-heading" class="pane-heading">Folders</h2>
-		<Tip text="New folder"
-			><button type="button" class="icon-button" aria-label="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button></Tip
-		>
+		<div class="pane-actions">
+			<Tip text="Sort folders: {SORT_LABELS[folderSort]}"
+				><button
+					type="button"
+					class={['icon-button', folderSort !== 'manual' && 'sorted']}
+					aria-label="Sort folders: {SORT_LABELS[folderSort]}"
+					aria-haspopup="menu"
+					aria-expanded={menu.current?.label === 'Sort folders'}
+					onclick={folderSortMenu}><ArrowUpDown /></button
+				></Tip
+			>
+			<Tip text="New folder"
+				><button type="button" class="icon-button" aria-label="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button></Tip
+			>
+		</div>
 	</div>
 	<FolderTree
 		library={lib.library}
@@ -1001,6 +1048,13 @@
 		justify-content: space-between;
 		margin-bottom: var(--space-1);
 	}
+	.pane-actions {
+		display: flex;
+	}
+	/* Tinted while the folders are sorted by name, so the order's source is visible. */
+	.pane-actions .sorted {
+		color: var(--accent);
+	}
 	.list-pane {
 		background: var(--surface);
 	}
@@ -1019,8 +1073,10 @@
 		gap: var(--space-2) var(--space-3);
 		padding: var(--space-2) var(--space-4) 0;
 	}
+	/* Tall enough for a button (Sort, Empty Trash) beside the heading, with or without one, so the list doesn't move
+	   between folders that have one and those that don't. */
 	.head-row {
-		min-height: var(--target);
+		min-height: calc(var(--target) + var(--space-2) + var(--space-1));
 		padding-bottom: var(--space-1);
 	}
 	.folders-at {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	folderPlaces,
+	setTopFolderSort,
+	topFolderSort,
 	treeFolders,
 	liftFromUnsorted,
 	fillFromPages,
@@ -148,9 +150,9 @@ describe('bookmarks', () => {
 		expect(bookmarksIn(lib, 'work').map((b) => b.id)).toEqual(['b', 'c']);
 	});
 
-	it('edits your title, description and folder, keeping what is not given', () => {
-		const b = editBookmark(base(), 'a', { title: ' Mine ', description: 'notes', folderId: 'home' }, T2).bookmarks[0];
-		expect(b).toMatchObject({ title: 'Mine', description: 'notes', folderId: 'home', pageTitle: 'A', url: 'https://a.test/', created: T1, updated: T2 });
+	it('edits your title, notes and folder, keeping what is not given', () => {
+		const b = editBookmark(base(), 'a', { title: ' Mine ', notes: 'notes', folderId: 'home' }, T2).bookmarks[0];
+		expect(b).toMatchObject({ title: 'Mine', notes: 'notes', folderId: 'home', pageTitle: 'A', url: 'https://a.test/', created: T1, updated: T2 });
 		expect(() => editBookmark(base(), 'a', { folderId: 'nope' }, T2)).toThrow(/no longer exists/);
 	});
 
@@ -231,6 +233,43 @@ describe('sort', () => {
 
 	it('makes no change when the sort is already the one chosen', () => {
 		expect(setSort(named(), UNSORTED_ID, 'date-desc', T3)).toEqual({ folders: [], bookmarks: [] });
+	});
+});
+
+describe('top-level folder sort', () => {
+	const names = (l: Library, parent: string | null = null) => treeFolders(l, parent).map((f) => f.name);
+	const lib = () =>
+		build(
+			(l) => ensureUnsorted(l),
+			(l) => addFolder(l, { name: 'web', parentId: null }, T1, 'w'),
+			(l) => addFolder(l, { name: 'Apps', parentId: null }, T1, 'a'),
+			(l) => addFolder(l, { name: 'Recipes 10', parentId: null }, T1, 'r10'),
+			(l) => addFolder(l, { name: 'Recipes 9', parentId: null }, T1, 'r9'),
+			(l) => addFolder(l, { name: 'Zed', parentId: 'w' }, T1, 'z'),
+			(l) => addFolder(l, { name: 'Alpha', parentId: 'w' }, T1, 'al')
+		);
+
+	it('is manual until set, in the order the folders were placed', () => {
+		expect(topFolderSort(lib())).toBe('manual');
+		expect(names(lib())).toEqual(['web', 'Apps', 'Recipes 10', 'Recipes 9']);
+	});
+
+	it('lists the top level by name either way, ignoring case and reading numbers as numbers', () => {
+		const asc = applyChange(lib(), setTopFolderSort(lib(), 'name-asc', T2));
+		expect(names(asc)).toEqual(['Apps', 'Recipes 9', 'Recipes 10', 'web']);
+		const desc = applyChange(asc, setTopFolderSort(asc, 'name-desc', T3));
+		expect(names(desc)).toEqual(['web', 'Recipes 10', 'Recipes 9', 'Apps']);
+	});
+
+	it('leaves folders inside others in their own order', () => {
+		const asc = applyChange(lib(), setTopFolderSort(lib(), 'name-asc', T2));
+		expect(names(asc, 'w')).toEqual(['Zed', 'Alpha']);
+	});
+
+	it('saves one settings record, and nothing when the sort is already set', () => {
+		const change = setTopFolderSort(lib(), 'name-asc', T2);
+		expect(change.settings).toEqual([{ format: 3, id: 'settings', topFolderSort: 'name-asc', updated: T2 }]);
+		expect(setTopFolderSort(lib(), 'manual', T2)).toEqual({ folders: [], bookmarks: [] });
 	});
 });
 

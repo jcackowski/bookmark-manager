@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
-import { addBookmark, addFolder, applyChange, bookmarksIn, childFolders, editBookmark, emptyLibrary, ensureUnsorted, type Change, type Library } from '#lib/core/library.ts';
+import { addBookmark, addFolder, applyChange, bookmarksIn, childFolders, editBookmark, emptyLibrary, ensureUnsorted, setTopFolderSort, type Change, type Library } from '#lib/core/library.ts';
 import { exportHtml, exportJson, importHtml, mergedCounts, readExport } from '#lib/core/transfer.ts';
 import { saveChange } from '#lib/core/store.ts';
-import { UNSORTED_ID } from '#lib/core/types.ts';
+import { FORMAT, UNSORTED_ID } from '#lib/core/types.ts';
 
 const T1 = '2026-12-17T12:00:00.000Z';
 const T2 = '2026-12-17T13:00:00.000Z';
@@ -19,7 +19,7 @@ const lib = () =>
 		(l) => ensureUnsorted(l),
 		(l) => addFolder(l, { name: 'Grills', parentId: null }, T1, 'grills'),
 		(l) => addFolder(l, { name: 'Recipes', parentId: 'grills' }, T1, 'recipes'),
-		(l) => addBookmark(l, { url: 'https://brisket.test/', pageTitle: 'Brisket', title: 'My brisket', description: 'Low and slow', folderId: 'recipes' }, T1, 'b1'),
+		(l) => addBookmark(l, { url: 'https://brisket.test/', pageTitle: 'Brisket', title: 'My brisket', notes: 'Low and slow', folderId: 'recipes' }, T1, 'b1'),
 		(l) => addBookmark(l, { url: 'https://inbox.test/', folderId: UNSORTED_ID }, T1, 'b2')
 	);
 
@@ -29,14 +29,14 @@ const newId = () => `id-${++n}`;
 describe('exportJson', () => {
 	it('holds every live record in tree order', () => {
 		const file = exportJson(lib(), T2);
-		expect(file).toMatchObject({ app: 'bookmark-manager', format: 2, exported: T2 });
+		expect(file).toMatchObject({ app: 'bookmark-manager', format: FORMAT, exported: T2 });
 		expect(file.folders.map((f) => f.id)).toEqual([UNSORTED_ID, 'grills', 'recipes']);
 		expect(file.bookmarks.map((b) => b.id)).toEqual(['b2', 'b1']);
 	});
 });
 
 describe('exportHtml and importHtml', () => {
-	it('round-trips through a browser file into a new folder, with your titles and descriptions', () => {
+	it('round-trips through a browser file into a new folder, with your titles and notes', () => {
 		const html = exportHtml(lib());
 		const { change, rootId, counts } = importHtml(emptyLibrary(), html, 'Imported 2026-12-17', T2, newId);
 		expect(counts).toEqual({ folders: 3, bookmarks: 2, alreadySaved: 0, skipped: 0 });
@@ -45,7 +45,7 @@ describe('exportHtml and importHtml', () => {
 		expect(childFolders(after, rootId).map((f) => f.name)).toEqual(['Unsorted', 'Grills']);
 		const recipes = childFolders(after, childFolders(after, rootId)[1]!.id)[0]!;
 		expect(recipes.name).toBe('Recipes');
-		expect(bookmarksIn(after, recipes.id)[0]).toMatchObject({ url: 'https://brisket.test/', pageTitle: 'My brisket', description: 'Low and slow', created: T1 });
+		expect(bookmarksIn(after, recipes.id)[0]).toMatchObject({ url: 'https://brisket.test/', pageTitle: 'My brisket', notes: 'Low and slow', created: T1 });
 	});
 
 	it('leaves out pages already saved, repeats in the file, and addresses that are not web pages', () => {
@@ -82,6 +82,11 @@ describe('readExport', () => {
 		expect(invalid).toBe(0);
 		expect(change.folders).toHaveLength(3);
 		expect(change.bookmarks).toHaveLength(2);
+	});
+
+	it('carries the settings', () => {
+		const l = applyChange(lib(), setTopFolderSort(lib(), 'name-asc', T2));
+		expect(readExport(JSON.stringify(exportJson(l, T2))).change.settings).toEqual([{ format: FORMAT, id: 'settings', topFolderSort: 'name-asc', updated: T2 }]);
 	});
 
 	it('refuses files that are not this app’s, or from another version, and counts bad records', () => {

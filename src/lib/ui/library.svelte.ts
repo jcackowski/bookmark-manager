@@ -4,7 +4,7 @@ import type { Folder } from '#lib/core/folder.ts';
 import { applyChange, emptyLibrary, ensureUnsorted, expireTrash, liftFromUnsorted, type Change, type Library } from '#lib/core/library.ts';
 import { loadLibrary, readRecord, saveChange, type Coordinator, type RecordRef, type Unreadable } from '#lib/core/store.ts';
 import { syncOnce, type RemoteStore, type SyncResult } from '#lib/core/sync.ts';
-import type { BookmarkRecord, FolderRecord } from '#lib/core/types.ts';
+import type { BookmarkRecord, FolderRecord, SettingsRecord } from '#lib/core/types.ts';
 import type { Platform } from '#lib/platform.ts';
 
 /** An edit: reads the library and returns the records to save, stamped with `now`; `newId` makes ids for new records. */
@@ -54,7 +54,7 @@ export class LibraryState {
 	async apply(edit: Edit): Promise<Change> {
 		if (!this.#folder || !this.#coordinator) throw new Error('The bookmarks are not open yet.');
 		const change = edit(this.library, new Date().toISOString(), () => crypto.randomUUID());
-		if (!change.folders.length && !change.bookmarks.length) return change;
+		if (!change.folders.length && !change.bookmarks.length && !change.settings?.length) return change;
 		const saved = await saveChange(this.#folder, this.#coordinator, change);
 		this.library = applyChange(this.library, saved);
 		for (const fn of this.#onSave) fn();
@@ -78,12 +78,13 @@ export class LibraryState {
 	async #reload(refs: RecordRef[]): Promise<void> {
 		if (!this.#folder) return;
 		const folder = this.#folder;
-		const change: Change = { folders: [], bookmarks: [] };
+		const change = { folders: [] as FolderRecord[], bookmarks: [] as BookmarkRecord[], settings: [] as SettingsRecord[] };
 		for (const ref of refs) {
 			const r = await readRecord(folder, ref);
 			if (!r) continue;
 			if (ref.kind === 'folder') change.folders.push(r as FolderRecord);
-			else change.bookmarks.push(r as BookmarkRecord);
+			else if (ref.kind === 'bookmark') change.bookmarks.push(r as BookmarkRecord);
+			else change.settings.push(r as SettingsRecord);
 		}
 		this.library = applyChange(this.library, change);
 	}

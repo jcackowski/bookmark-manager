@@ -1,7 +1,7 @@
 import { applyChange, type Change, type Library } from '#lib/core/library.ts';
 import { saveChange, loadLibrary, type Coordinator } from '#lib/core/store.ts';
 import { EXPORT_APP, readExport, type ExportFile } from '#lib/core/transfer.ts';
-import { FORMAT, type BookmarkRecord, type FolderRecord } from '#lib/core/types.ts';
+import { FORMAT, type BookmarkRecord, type FolderRecord, type SettingsRecord } from '#lib/core/types.ts';
 import type { Folder } from '#lib/core/folder.ts';
 
 /**
@@ -29,12 +29,12 @@ export interface SyncResult {
 	invalid: number;
 }
 
-type AnyRecord = FolderRecord | BookmarkRecord;
+type AnyRecord = FolderRecord | BookmarkRecord | SettingsRecord;
 
 /** Every record, deleted ones included, sorted by id so the file changes only where records do. */
 export function snapshot(lib: Library, now: string): ExportFile {
 	const byId = <R extends AnyRecord>(m: ReadonlyMap<string, R>) => [...m.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-	return { app: EXPORT_APP, format: FORMAT, exported: now, folders: byId(lib.folders), bookmarks: byId(lib.bookmarks) };
+	return { app: EXPORT_APP, format: FORMAT, exported: now, folders: byId(lib.folders), bookmarks: byId(lib.bookmarks), settings: byId(lib.settings) };
 }
 
 /**
@@ -52,8 +52,8 @@ export function newer<R extends AnyRecord>(a: R, b: R): R {
  * Merges the cloud's records with this device's. `toLocal` holds what this device should save; `merged` is the
  * library both should end up with; `remoteStale` says whether the file lacks anything in it.
  */
-export function merge(local: Library, remote: Change): { toLocal: Change; merged: Library; remoteStale: boolean } {
-	const toLocal: Change = { folders: [], bookmarks: [] };
+export function merge(local: Library, remote: Change): { toLocal: Required<Change>; merged: Library; remoteStale: boolean } {
+	const toLocal = { folders: [] as FolderRecord[], bookmarks: [] as BookmarkRecord[], settings: [] as SettingsRecord[] };
 	let remoteStale = false;
 	const one = <R extends AnyRecord>(localMap: ReadonlyMap<string, R>, remoteList: R[], out: R[]) => {
 		const remoteMap = new Map<string, R>();
@@ -71,6 +71,7 @@ export function merge(local: Library, remote: Change): { toLocal: Change; merged
 	};
 	one(local.folders, remote.folders, toLocal.folders);
 	one(local.bookmarks, remote.bookmarks, toLocal.bookmarks);
+	one(local.settings, remote.settings ?? [], toLocal.settings);
 	return { toLocal, merged: applyChange(local, toLocal), remoteStale };
 }
 
@@ -80,18 +81,20 @@ export async function syncOnce(folder: Folder, coordinator: Coordinator, remote:
 	for (let attempt = 1; ; attempt++) {
 		const { library } = await loadLibrary(folder);
 		const copies = await remote.read();
-		const remoteChange: Change = { folders: [], bookmarks: [] };
+		const remoteChange = { folders: [] as FolderRecord[], bookmarks: [] as BookmarkRecord[], settings: [] as SettingsRecord[] };
 		result.invalid = 0;
 		for (const text of copies) {
 			const { change, invalid } = readExport(text);
 			remoteChange.folders.push(...change.folders);
 			remoteChange.bookmarks.push(...change.bookmarks);
+			remoteChange.settings.push(...(change.settings ?? []));
 			result.invalid += invalid;
 		}
 		const { toLocal, merged, remoteStale } = merge(library, remoteChange);
-		if (toLocal.folders.length || toLocal.bookmarks.length) {
+		const pulled = toLocal.folders.length + toLocal.bookmarks.length + toLocal.settings.length;
+		if (pulled) {
 			await saveChange(folder, coordinator, toLocal);
-			result.pulled += toLocal.folders.length + toLocal.bookmarks.length;
+			result.pulled += pulled;
 		}
 		if (!remoteStale && copies.length === 1) return result;
 		const file = snapshot(merged, now());
@@ -106,12 +109,13 @@ export async function syncOnce(folder: Folder, coordinator: Coordinator, remote:
 
 /** How many of the merged records the cloud file didn't have in that form. */
 function countDifferent(remote: Change, merged: Library): number {
-	const had = new Map<string, string>();
-	for (const r of [...remote.folders, ...remote.bookmarks]) had.set(`${'url' in r ? 'b' : 'f'}:${r.id}`, r.updated);
-	let n = 0;
-	for (const f of merged.folders.values()) if (had.get(`f:${f.id}`) !== f.updated) n++;
-	for (const b of merged.bookmarks.values()) if (had.get(`b:${b.id}`) !== b.updated) n++;
-	return n;
+	const count = <R extends AnyRecord>(list: R[], mine: ReadonlyMap<string, R>) => {
+		const had = new Map(list.map((r) => [r.id, r.updated]));
+		let n = 0;
+		for (const r of mine.values()) if (had.get(r.id) !== r.updated) n++;
+		return n;
+	};
+	return count(remote.folders, merged.folders) + count(remote.bookmarks, merged.bookmarks) + count(remote.settings ?? [], merged.settings);
 }
 
 /** Whether a file holds every merged record at least as new as here. */
@@ -130,5 +134,5 @@ function holdsAll(text: string, merged: Library): boolean {
 		}
 		return true;
 	};
-	return has(change.folders, merged.folders) && has(change.bookmarks, merged.bookmarks);
+	return has(change.folders, merged.folders) && has(change.bookmarks, merged.bookmarks) && has(change.settings ?? [], merged.settings);
 }
