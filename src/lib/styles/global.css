@@ -138,6 +138,10 @@ label {
 	font-size: var(--step--1);
 	margin: var(--space-1) 0 0;
 }
+/* Help under a field stands a little apart from the box it explains. */
+:is(input, textarea, select) + .hint {
+	margin-top: var(--space-2);
+}
 .error {
 	color: var(--danger);
 }

@@ -5,6 +5,7 @@
 	import { editBookmark, folderOptions } from '#lib/core/library.ts';
 	import type { BookmarkRecord } from '#lib/core/types.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
+	import FolderPicker from '#lib/ui/FolderPicker.svelte';
 	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
@@ -93,9 +94,7 @@
 		<div class="field">
 			<label for="{id}-title">Your title</label>
 			<input id="{id}-title" bind:value={fields.title} oninput={typed} autocomplete="off" placeholder={bookmark.pageTitle || undefined} aria-describedby="{id}-title-hint" />
-			<p id="{id}-title-hint" class="hint">
-				{bookmark.pageTitle ? `Shown instead of the page's title, "${bookmark.pageTitle}". Leave empty to use the page's.` : 'Shown instead of the address. Leave empty to show the address.'}
-			</p>
+			<p id="{id}-title-hint" class="hint">Shown instead of the page's title. Leave empty to use the page's own.</p>
 		</div>
 		<div class="field">
 			<label for="{id}-notes">Notes</label>
@@ -117,11 +116,15 @@
 		</div>
 		<div class="field">
 			<label for="{id}-folder">Folder</label>
-			<select id="{id}-folder" bind:value={fields.folderId} onchange={() => void save(['folderId'])}>
-				{#each options as o (o.id)}
-					<option value={o.id}>{o.label}</option>
-				{/each}
-			</select>
+			<FolderPicker
+				id="{id}-folder"
+				value={fields.folderId}
+				{options}
+				onchange={(folderId) => {
+					fields.folderId = folderId;
+					void save(['folderId']);
+				}}
+			/>
 		</div>
 		<p id="{id}-status" class="status" role="status">
 			{#if error}<span class="error">{error}</span>{:else if saved}Saved.{/if}
