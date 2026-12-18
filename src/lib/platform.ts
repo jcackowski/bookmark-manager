@@ -37,8 +37,10 @@ export interface SyncConnector {
 	readonly id: 'google-drive';
 	/** Whether a sign-in is stored. */
 	connected(): Promise<boolean>;
-	/** Signs in, opening the service's own sign-in window. */
+	/** Signs in, opening the service's own sign-in window. Where sign-in leaves the page, this never returns. */
 	connect(): Promise<void>;
+	/** Finishes a sign-in that came back to the page by redirect, if there is one. */
+	resume?(): Promise<void>;
 	/** Forgets the sign-in. The cloud file stays where it is. */
 	disconnect(): Promise<void>;
 	/** The cloud file to sync with. */

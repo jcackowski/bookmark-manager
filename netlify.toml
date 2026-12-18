@@ -3,6 +3,15 @@
 command = "npm test && npm run build"
 publish = "build"
 
+# `netlify dev` serves the app (Vite on 5210) and the token-swap function together on 5218, the local address the
+# Google client allows. Functions are in netlify/functions, Netlify's default folder. Vite runs through dev:exec,
+# because netlify dev gives the site's variables (GOOGLE_CLIENT_ID) to functions but not to the command it starts.
+[dev]
+framework = "#custom"
+command = "netlify dev:exec -- npm run dev"
+targetPort = 5210
+port = 5218
+
 # A built file that doesn't exist is a real 404, never the page: the service worker keeps these paths, so a page
 # served under a missing file's name would stick. Rules only apply where no file exists, and the first match wins.
 [[redirects]]

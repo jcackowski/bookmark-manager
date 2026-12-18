@@ -70,6 +70,15 @@ export class SyncState {
 			if (document.visibilityState === 'hidden' && this.pending) void this.syncNow();
 		};
 		document.addEventListener('visibilitychange', onHide);
+		if (this.connector.resume) {
+			this.phase = 'connecting';
+			try {
+				await this.connector.resume();
+			} catch (e) {
+				this.message = (e as Error).message;
+			}
+			this.phase = 'off';
+		}
 		if (await this.connector.connected()) {
 			this.phase = 'idle';
 			void this.syncNow();

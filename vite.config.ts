@@ -15,7 +15,7 @@ export default defineConfig({
 			},
 			// A single-page app whose shell is index.html, so a static host serves it at /. Nothing is prerendered.
 			adapter: adapter({ fallback: 'index.html' }),
-			// Scripts and data only from this site for now; cloud sync adds its hosts to connect-src in phase 5.
+			// Scripts only from this site. Data from this site (including the token-swap function) and Google Drive.
 			csp: {
 				mode: 'hash',
 				directives: {
@@ -26,7 +26,7 @@ export default defineConfig({
 					// Bookmarks' preview images load from their own sites (https only: the app is served over https).
 					'img-src': ['self', 'data:', 'https:'],
 					'font-src': ['self'],
-					'connect-src': ['self'],
+					'connect-src': ['self', 'https://www.googleapis.com'],
 					'manifest-src': ['self'],
 					'worker-src': ['self'],
 					'object-src': ['none'],
