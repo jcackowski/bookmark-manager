@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
-import { addBookmark, addFolder, deleteBookmark, editBookmark, editFolder, emptyLibrary, ensureUnsorted, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
+import { addBookmark, addFolder, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, setSort, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
 import { loadLibrary, saveChange } from '#lib/core/store.ts';
 import { merge, newer, snapshot, syncOnce, type RemoteStore } from '#lib/core/sync.ts';
 import { UNSORTED_ID } from '#lib/core/types.ts';
@@ -132,18 +132,18 @@ describe('syncOnce', () => {
 		expect(topFolderSort(await b.lib())).toBe('manual');
 	});
 
-	it('keeps a renamed Unsorted when a fresh device makes its own Unsorted', async () => {
+	it('keeps a changed Unsorted when a fresh device makes its own Unsorted', async () => {
 		const { store } = memoryRemote();
 		const a = device();
 		const b = device();
 		await a.edit((l) => ensureUnsorted(l));
-		await a.edit((l) => editFolder(l, UNSORTED_ID, { name: 'Inbox' }, tick()));
+		await a.edit((l) => setSort(l, UNSORTED_ID, 'name-asc', tick()));
 		await a.sync(store);
 		await b.edit((l) => ensureUnsorted(l));
 		await b.sync(store);
 		await a.sync(store);
-		expect((await a.lib()).folders.get(UNSORTED_ID)?.name).toBe('Inbox');
-		expect((await b.lib()).folders.get(UNSORTED_ID)?.name).toBe('Inbox');
+		expect((await a.lib()).folders.get(UNSORTED_ID)?.sort).toBe('name-asc');
+		expect((await b.lib()).folders.get(UNSORTED_ID)?.sort).toBe('name-asc');
 	});
 
 	it('writes nothing when the file already matches', async () => {

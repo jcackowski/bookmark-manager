@@ -4,14 +4,16 @@
 	import type { Anchor } from '#lib/ui/place.ts';
 
 	/**
-	 * A handle on a pane's right edge that changes its width (the WAI-ARIA window splitter): drag it, or focus it and
-	 * use Left and Right (Shift for bigger steps), Home and End. Double-click puts the default back. Right-click, a
+	 * A handle on a pane's edge that changes its width (the WAI-ARIA window splitter): drag it, or focus it and use
+	 * Left and Right (Shift for bigger steps), Home and End. `edge` is the side of the pane it sits on: on the right
+	 * (`end`, the folders) moving it right widens the pane; on the left (`start`, the edit pane) moving it left does. Double-click puts the default back. Right-click, a
 	 * long press or Shift+F10 opens `onmenu`, with set widths for anyone who can't drag. `onpreview` gets each width
 	 * while dragging and `onchange` the one to keep.
 	 */
 	let {
 		label,
 		controls,
+		edge = 'end',
 		value,
 		min,
 		max,
@@ -23,6 +25,7 @@
 		label: string;
 		/** The id of the pane it sizes. */
 		controls: string;
+		edge?: 'start' | 'end';
 		value: number;
 		min: number;
 		max: number;
@@ -34,6 +37,8 @@
 
 	const STEP = 16;
 	const BIG_STEP = 64;
+	/** Which way the pane grows as the handle moves right. */
+	const grow = $derived(edge === 'end' ? 1 : -1);
 	let drag = $state<{ pointer: number; startX: number; startWidth: number } | null>(null);
 
 	/** While dragging, the whole page shows the resize cursor and nothing gets selected. */
@@ -53,7 +58,7 @@
 
 	function onpointermove(e: PointerEvent) {
 		if (drag?.pointer !== e.pointerId) return;
-		onpreview(drag.startWidth + e.clientX - drag.startX);
+		onpreview(drag.startWidth + grow * (e.clientX - drag.startX));
 	}
 
 	function onpointerup(e: PointerEvent) {
@@ -67,10 +72,10 @@
 		let next: number;
 		switch (e.key) {
 			case 'ArrowLeft':
-				next = value - step;
+				next = value - grow * step;
 				break;
 			case 'ArrowRight':
-				next = value + step;
+				next = value + grow * step;
 				break;
 			case 'Home':
 				next = min;
@@ -93,7 +98,7 @@
 	}
 </script>
 
-<Tip text="Drag to resize, or right-click for set widths. Double-click to reset." side="right">
+<Tip text="Drag to resize, or right-click for set widths. Double-click to reset." side={edge === 'end' ? 'right' : 'left'}>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
 	class={['handle', drag && 'dragging']}

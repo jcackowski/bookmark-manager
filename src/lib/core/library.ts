@@ -293,6 +293,7 @@ function checkNewParent(lib: Library, id: string, parentId: string | null): void
 export function editFolder(lib: Library, id: string, input: { name?: string; parentId?: string | null }, now: string): Change {
 	const f = liveFolder(lib, id);
 	if (!f) throw new Error('That folder no longer exists.');
+	if (id === UNSORTED_ID && input.name !== undefined && cleanName(input.name) !== f.name) throw new Error('Unsorted keeps its name: it\'s where new bookmarks go.');
 	const parentId = input.parentId === undefined ? f.parentId : input.parentId;
 	checkNewParent(lib, id, parentId);
 	const moved = parentId !== f.parentId;

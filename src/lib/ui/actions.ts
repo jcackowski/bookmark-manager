@@ -2,6 +2,7 @@ import ArrowDown from '@lucide/svelte/icons/arrow-down';
 import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 import Copy from '@lucide/svelte/icons/copy';
+import Flame from '@lucide/svelte/icons/flame';
 import ExternalLink from '@lucide/svelte/icons/external-link';
 import FolderInput from '@lucide/svelte/icons/folder-input';
 import FolderPlus from '@lucide/svelte/icons/folder-plus';
@@ -13,7 +14,8 @@ import Trash2 from '@lucide/svelte/icons/trash-2';
 import X from '@lucide/svelte/icons/x';
 import { FOLDER_SORTS, SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type Sort } from '#lib/core/types.ts';
 import type { MenuEntry } from '#lib/ui/menu.svelte.ts';
-import { fitWidth, maxWidth, SIDEBAR_DEFAULT, SIDEBAR_MIN } from '#lib/ui/sidebar.svelte.ts';
+import { LIST_SORTS } from '#lib/ui/device-sort.svelte.ts';
+import { fitWidth, type WidthLimits } from '#lib/ui/pane-width.svelte.ts';
 
 /**
  * What can be done to a folder or a bookmark, as menu items. Each kind is defined once here and used by every way of
@@ -67,23 +69,19 @@ export interface FolderHandlers {
 
 /** A folder's menu. `place` is where it sits among its sibling folders. */
 export function folderActions(f: FolderRecord, place: Place | null, h: FolderHandlers): MenuEntry[] {
-	const entries: MenuEntry[] = [
-		// Unsorted holds bookmarks only.
-		...(f.id === UNSORTED_ID ? [] : [{ label: 'New folder inside…', icon: FolderPlus, run: () => h.newFolder(f.id) }]),
+	const sort: MenuEntry = { label: 'Sort', icon: ArrowUpDown, items: sortItems(f.sort, (s) => h.sort(f.id, s)) };
+	// Unsorted is a fixed place: it holds bookmarks only, keeps its name and stays put, since new bookmarks go there.
+	if (f.id === UNSORTED_ID) return [sort];
+	return [
+		{ label: 'New folder inside…', icon: FolderPlus, run: () => h.newFolder(f.id) },
 		{ label: 'Rename…', icon: Pencil, run: () => h.rename(f.id) },
-		{ label: 'Sort', icon: ArrowUpDown, items: sortItems(f.sort, (s) => h.sort(f.id, s)) }
+		sort,
+		...moveItems(place, (d) => h.moveBy(f.id, d)),
+		{ label: 'Move to…', icon: FolderInput, run: () => h.move(f.id) },
+		{ label: 'Select', icon: SquareCheck, run: () => h.select(f.id) },
+		'separator',
+		{ label: 'Move to Trash', icon: Trash2, danger: true, run: () => h.trash(f.id) }
 	];
-	// Unsorted stays put: new bookmarks go there.
-	if (f.id !== UNSORTED_ID) {
-		entries.push(
-			...moveItems(place, (d) => h.moveBy(f.id, d)),
-			{ label: 'Move to…', icon: FolderInput, run: () => h.move(f.id) },
-			{ label: 'Select', icon: SquareCheck, run: () => h.select(f.id) },
-			'separator',
-			{ label: 'Move to Trash', icon: Trash2, danger: true, run: () => h.trash(f.id) }
-		);
-	}
-	return entries;
 }
 
 export interface BookmarkHandlers {
@@ -110,14 +108,17 @@ export function bookmarkActions(b: BookmarkRecord, place: Place | null, h: Bookm
 	];
 }
 
-/** Set widths for the folder sidebar: the way to resize it with a single click or tap, without dragging. */
-export function widthActions(current: number, windowWidth: number, set: (width: number) => void): MenuEntry[] {
+/**
+ * Set widths for a resizable pane: the way to resize it with a single click or tap, without dragging. `max` is the
+ * widest it can be in this window.
+ */
+export function widthActions(current: number, limits: WidthLimits, max: number, set: (width: number) => void): MenuEntry[] {
 	const choices: [string, number][] = [
-		['Narrow', SIDEBAR_MIN],
-		['Default', SIDEBAR_DEFAULT],
-		['Wide', maxWidth(windowWidth)]
+		['Narrow', limits.min],
+		['Default', limits.default],
+		['Wide', max]
 	];
-	return choices.map(([label, w]) => ({ label, checked: current === fitWidth(w, windowWidth), run: () => set(w) }));
+	return choices.map(([label, w]) => ({ label, checked: current === fitWidth(w, limits.min, max), run: () => set(w) }));
 }
 
 export interface BatchHandlers {
@@ -145,4 +146,16 @@ export interface TrashHandlers {
 /** The menu for something in Trash. Deleting for good asks first. */
 export function trashActions(h: TrashHandlers): MenuEntry[] {
 	return [{ label: 'Restore', icon: RotateCcw, run: h.restore }, 'separator', { label: 'Delete for good…', icon: Trash2, danger: true, run: h.remove }];
+}
+
+export interface TrashPlaceHandlers {
+	sort(sort: Sort): void;
+	empty(): void;
+}
+
+/** The Trash place's menu: how Trash is listed, and Empty Trash while it holds anything. Emptying asks first. */
+export function trashPlaceActions(count: number, sort: Sort, h: TrashPlaceHandlers): MenuEntry[] {
+	const entries: MenuEntry[] = [{ label: 'Sort', icon: ArrowUpDown, items: sortItems(sort, h.sort, LIST_SORTS) }];
+	if (count) entries.push('separator', { label: 'Empty Trash…', icon: Flame, danger: true, run: h.empty });
+	return entries;
 }

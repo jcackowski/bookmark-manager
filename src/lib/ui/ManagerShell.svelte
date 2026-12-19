@@ -9,7 +9,6 @@
 	import Search from '@lucide/svelte/icons/search';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import BookmarkIcon from '@lucide/svelte/icons/bookmark';
-	import Flame from '@lucide/svelte/icons/flame';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -66,6 +65,7 @@
 		SORT_LABELS,
 		sortItems,
 		trashActions,
+		trashPlaceActions,
 		widthActions,
 		type BatchHandlers,
 		type BookmarkHandlers,
@@ -74,7 +74,7 @@
 	} from '#lib/ui/actions.ts';
 	import AddBookmarkDialog from '#lib/ui/AddBookmarkDialog.svelte';
 	import BookmarkList from '#lib/ui/BookmarkList.svelte';
-	import { ALL_SORTS, AllSortState } from '#lib/ui/all-sort.svelte.ts';
+	import { DeviceSortState, LIST_SORTS } from '#lib/ui/device-sort.svelte.ts';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import { DragState, dropZone, type DragPayload, type DropTarget } from '#lib/ui/drag.svelte.ts';
 	import DragLayer from '#lib/ui/DragLayer.svelte';
@@ -90,7 +90,7 @@
 	import SelectionBar from '#lib/ui/SelectionBar.svelte';
 	import { SelectionState, type SelectionKind } from '#lib/ui/selection.svelte.ts';
 	import ResizeHandle from '#lib/ui/ResizeHandle.svelte';
-	import { fitWidth, maxWidth, SIDEBAR_MIN, SidebarState } from '#lib/ui/sidebar.svelte.ts';
+	import { EDIT_PANE, editMax, fitWidth, PaneWidthState, SIDEBAR, sidebarMax } from '#lib/ui/pane-width.svelte.ts';
 	import { SyncState, setSync } from '#lib/ui/sync.svelte.ts';
 	import Toast from '#lib/ui/Toast.svelte';
 	import TrashList from '#lib/ui/TrashList.svelte';
@@ -105,7 +105,7 @@
 	 * The app: folders, the bookmarks in the chosen folder (or matching a search), and the edit panel. Wide windows
 	 * show all three side by side, medium ones two (the edit panel takes the list's place unless the folders are
 	 * hidden), and narrow ones (the side panel, phones) one at a time, with the folders in a drawer. The folder
-	 * sidebar can be resized and hidden; both choices stay on the device.
+	 * sidebar and, with three panes, the edit pane can be resized; their widths stay on the device.
 	 */
 	const platform = getPlatform();
 	const lib = setLibrary(new LibraryState(platform));
@@ -120,7 +120,8 @@
 	let imagesOfferDismissed = $state(localStorage.getItem(IMAGES_OFFER_KEY) === '1');
 	/** The manager tab asks once for leave to read pages, until it's given or turned down. */
 	const imagesOffer = $derived(imagesAllowed === false && !platform.beside && !imagesOfferDismissed);
-	const sidebar = new SidebarState();
+	const sidebar = new PaneWidthState('sidebar-width', SIDEBAR);
+	const editPane = new PaneWidthState('edit-pane-width', EDIT_PANE);
 	const selection = new SelectionState();
 
 	type Pane = 'list' | 'edit';
@@ -136,8 +137,9 @@
 	let chosenFolder = $state(UNSORTED_ID);
 	/** What the main pane shows: All bookmarks, the chosen folder, Trash or Settings. A search shows its results over any of them. */
 	let view = $state<'all' | 'folder' | 'trash' | 'settings'>('all');
-	/** How All bookmarks is sorted on this device. */
-	const allSort = new AllSortState();
+	/** How All bookmarks and Trash are sorted on this device. */
+	const allSort = new DeviceSortState('all-bookmarks-sort');
+	const trashSort = new DeviceSortState('trash-sort');
 	let editing = $state<string | null>(null);
 	let query = $state('');
 	let pane = $state<Pane>('list');
@@ -184,10 +186,12 @@
 	const menuFolder = $derived.by(() => {
 		const t = menu.current?.trigger;
 		if (t?.dataset.place === 'Unsorted') return UNSORTED_ID;
+		if (t?.dataset.place) return null;
 		return t?.closest<HTMLElement>('[role="treeitem"]')?.dataset.id ?? null;
 	});
 	const menuBookmark = $derived(menu.current?.trigger.dataset.bookmark ?? null);
 	const menuTrash = $derived(menu.current?.trigger.dataset.trash ?? null);
+	const trashPlaceMenuOpen = $derived(menu.current?.trigger.dataset.place === 'Trash');
 	/** The chosen bookmarks still in the list, in its order, and the chosen folders that can still move. */
 	const chosenBookmarks = $derived(selection.kind === 'bookmark' ? bookmarks.filter((b) => selection.ids.has(b.id)).map((b) => b.id) : []);
 	const chosenFolders = $derived(selection.kind === 'folder' ? topmostFolders(lib.library, selection.ids) : []);
@@ -201,10 +205,14 @@
 	const showList = $derived(columns === 3 || (columns === 2 && !edited) || (narrow && (pane === 'list' || !edited)));
 	const showEdit = $derived(!!edited && (!narrow || pane === 'edit'));
 	/** The sidebar's width, fitted to this window. */
-	const treeWidth = $derived(fitWidth(sidebar.width, width));
+	const treeWidth = $derived(fitWidth(sidebar.width, SIDEBAR.min, sidebarMax(width)));
+	/** With the list beside it, the edit pane has a width of its own, which the person can change. */
+	const editBeside = $derived(showEdit && showList && !narrow);
+	const editWidthMax = $derived(editMax(width, treeInPane ? treeWidth : 0));
+	const editWidth = $derived(fitWidth(editPane.width, EDIT_PANE.min, editWidthMax));
 	/** The panes in view side by side: wide windows show the edit pane only while a bookmark is being edited. */
 	const gridColumns = $derived(
-		[treeInPane && `${treeWidth}px`, showList && (showEdit ? 'minmax(0, 1.4fr)' : 'minmax(0, 1fr)'), showEdit && (showList ? 'minmax(20rem, 1fr)' : 'minmax(0, 1fr)')]
+		[treeInPane && `${treeWidth}px`, showList && 'minmax(0, 1fr)', showEdit && (showList ? `${editWidth}px` : 'minmax(0, 1fr)')]
 			.filter(Boolean)
 			.join(' ')
 	);
@@ -455,7 +463,7 @@
 
 	function sortMenu(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		const trigger = e.currentTarget;
-		const items = inAll ? sortItems(sort, (s) => allSort.set(s), ALL_SORTS) : sortItems(sort, setFolderSort);
+		const items = inAll ? sortItems(sort, (s) => allSort.set(s), LIST_SORTS) : sortItems(sort, setFolderSort);
 		menu.open({ label: 'Sort bookmarks', items, at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
 	}
 
@@ -615,6 +623,15 @@
 		menu.open({ label: `Actions for ${name}`, items, at, trigger, keyboard });
 	}
 
+	/** The Trash place's menu: how Trash is listed, and Empty Trash. */
+	function trashPlaceMenu(at: Anchor, trigger: HTMLElement, keyboard: boolean) {
+		const items = trashPlaceActions(trashCount, trashSort.sort, {
+			sort: (s) => trashSort.set(s),
+			empty: () => confirmDelete('Empty Trash?', 'Empty Trash', emptyTrash)
+		});
+		menu.open({ label: 'Actions for Trash', items, at, trigger, keyboard });
+	}
+
 	/** After something leaves Trash, focus the row that took its place, or the heading when Trash is empty. */
 	async function refocusTrash(index: number) {
 		await tick();
@@ -688,12 +705,30 @@
 						label="Resize folders"
 						controls="folders-pane"
 						value={treeWidth}
-						min={SIDEBAR_MIN}
-						max={maxWidth(width)}
-						onpreview={(w) => sidebar.preview(w, width)}
-						onchange={(w) => sidebar.setWidth(w, width)}
+						min={SIDEBAR.min}
+						max={sidebarMax(width)}
+						onpreview={(w) => sidebar.preview(w, sidebarMax(width))}
+						onchange={(w) => sidebar.setWidth(w, sidebarMax(width))}
 						onreset={() => sidebar.reset()}
-						onmenu={(at, trigger, keyboard) => menu.open({ label: 'Folders width', items: widthActions(treeWidth, width, (w) => sidebar.setWidth(w, width)), at, trigger, keyboard })}
+						onmenu={(at, trigger, keyboard) =>
+							menu.open({ label: 'Folders width', items: widthActions(treeWidth, SIDEBAR, sidebarMax(width), (w) => sidebar.setWidth(w, sidebarMax(width))), at, trigger, keyboard })}
+					/>
+				</div>
+			{/if}
+			{#if editBeside}
+				<div class="handle-at" style:right="{editWidth}px">
+					<ResizeHandle
+						label="Resize edit pane"
+						controls="edit-panel"
+						edge="start"
+						value={editWidth}
+						min={EDIT_PANE.min}
+						max={editWidthMax}
+						onpreview={(w) => editPane.preview(w, editWidthMax)}
+						onchange={(w) => editPane.setWidth(w, editWidthMax)}
+						onreset={() => editPane.reset()}
+						onmenu={(at, trigger, keyboard) =>
+							menu.open({ label: 'Edit pane width', items: widthActions(editWidth, EDIT_PANE, editWidthMax, (w) => editPane.setWidth(w, editWidthMax)), at, trigger, keyboard })}
 					/>
 				</div>
 			{/if}
@@ -754,9 +789,17 @@
 									</p>
 								{/if}
 							</div>
-							{#if inTrash && trashCount}
-								<div class="sort-at">
-									<button type="button" class="danger" onclick={() => confirmDelete('Empty Trash?', 'Empty Trash', emptyTrash)}><Flame />Empty Trash</button>
+							<!-- While bookmarks are chosen, their actions take the sort's place. -->
+							{#if !inTrash && !inSettings && selection.active('bookmark')}
+								<div class="sort-at batch-at">
+									<SelectionBar
+										kind="bookmark"
+										count={chosenBookmarks.length}
+										onmove={bookmarkBatch.move}
+										ontrash={bookmarkBatch.trash}
+										onall={() => selection.set('bookmark', bookmarks.map((b) => b.id))}
+										ondone={() => selection.clear()}
+									/>
 								</div>
 							{:else if !inTrash && !inSettings && !searching && bookmarks.length > 1}
 								<div class="sort-at">
@@ -773,7 +816,7 @@
 						</div>
 					</div>
 					{#if inTrash}
-						<TrashList library={lib.library} menuFor={menuTrash} onmenu={trashMenu} />
+						<TrashList library={lib.library} sort={trashSort.sort} menuFor={menuTrash} onmenu={trashMenu} />
 					{:else if inSettings}
 						<SettingsView {sync} {imagesAllowed} onallowimages={allowImages} onshowfolder={(id) => {
 							chooseFolder(id);
@@ -796,18 +839,6 @@
 								{/if}
 							{/snippet}
 						</BookmarkList>
-						{#if selection.active('bookmark')}
-							<div class="float">
-								<SelectionBar
-									kind="bookmark"
-									count={chosenBookmarks.length}
-									onmove={bookmarkBatch.move}
-									ontrash={bookmarkBatch.trash}
-									onall={() => selection.set('bookmark', bookmarks.map((b) => b.id))}
-									ondone={() => selection.clear()}
-								/>
-							</div>
-						{/if}
 					{/if}
 				</section>
 			{/if}
@@ -870,7 +901,16 @@
 			onclick={() => openPlace('unsorted')}
 			onmenu={(at, trigger, keyboard) => folderMenu(UNSORTED_ID, at, trigger, keyboard)}
 		/>
-		<PlaceEntry icon={Trash2} name="Trash" count={trashCount} noun={['item', 'items']} current={inTrash} onclick={() => openPlace('trash')} />
+		<PlaceEntry
+			icon={Trash2}
+			name="Trash"
+			count={trashCount}
+			noun={['item', 'items']}
+			current={inTrash}
+			menuOpen={trashPlaceMenuOpen}
+			onclick={() => openPlace('trash')}
+			onmenu={trashPlaceMenu}
+		/>
 	</div>
 	<div class="pane-head">
 		<h2 id="folders-heading" class="pane-heading">Folders</h2>
@@ -996,7 +1036,7 @@
 		<Menu {...menu.current} onclose={(returnFocus, ring) => menu.close(returnFocus, ring)} />
 	{/key}
 {/if}
-<Toast {toasts} raised={selection.active('folder') || selection.active('bookmark')} />
+<Toast {toasts} raised={selection.active('folder')} />
 <DragLayer {drag} />
 <p class="visually-hidden" role="status">{announcement}</p>
 
@@ -1113,8 +1153,8 @@
 		gap: var(--space-2) var(--space-3);
 		padding: var(--space-2) var(--space-4) 0;
 	}
-	/* Tall enough for a button (Sort, Empty Trash) beside the heading, with or without one, so the list doesn't move
-	   between folders that have one and those that don't. */
+	/* Tall enough for a button (Sort, or the chosen bookmarks' actions) beside the heading, with or without one, so
+	   the list doesn't move between folders that have one and those that don't. */
 	.head-row {
 		min-height: calc(var(--target) + var(--space-2) + var(--space-1));
 		padding-bottom: var(--space-1);
@@ -1192,6 +1232,25 @@
 	.sort-button :global(svg:last-child) {
 		width: 0.875rem;
 		height: 0.875rem;
+	}
+	/* The chosen bookmarks' actions, in the sort's place. The icon buttons end flush with the toolbar's edge, and the
+	   swap fades in so it's noticed. */
+	.batch-at {
+		flex: none;
+		margin-right: calc(-1 * var(--space-2));
+		animation: batch-in 150ms var(--ease-out);
+	}
+	.batch-at :global(.chosen) {
+		margin-right: var(--space-2);
+	}
+	/* While choosing, "3 chosen" stands in for the list's count, leaving the heading the room. */
+	.head-row:has(.batch-at) .count {
+		display: none;
+	}
+	@keyframes batch-in {
+		from {
+			opacity: 0;
+		}
 	}
 	/* The panes and the drawer are columns, so the batch panel can sit at the bottom of a short list. */
 	.tree-pane,

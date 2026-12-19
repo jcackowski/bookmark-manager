@@ -4,21 +4,24 @@
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import { folderPath, homeOf, parentFolder, trashContents, trashEnds, type Library } from '#lib/core/library.ts';
-	import { shownTitle, shownUrl } from '#lib/core/types.ts';
+	import { shownTitle, shownUrl, type Sort } from '#lib/core/types.ts';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
 
 	/**
-	 * What's in Trash, most recently moved there first: each folder or bookmark with where it came from and how long
+	 * What's in Trash, in `sort`'s order (by when it was moved there, or by name): each folder or bookmark with where it came from and how long
 	 * until it's deleted for good. Each row's menu (`onmenu`: Restore, Delete for good) opens from its "…" button,
 	 * right-click, Shift+F10 or the menu key, or a long press, as in the bookmark list.
 	 */
 	let {
 		library,
+		sort,
 		menuFor,
 		onmenu
 	}: {
 		library: Library;
+		/** Any sort but Manual: Trash has no order of its own. */
+		sort: Sort;
 		/** The entry whose menu is open, if any. */
 		menuFor: string | null;
 		onmenu: (kind: 'folder' | 'bookmark', id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
@@ -36,6 +39,16 @@
 
 	const DAY = 86_400_000;
 
+	const newestFirst = (a: Entry, b: Entry) => b.trashed.localeCompare(a.trashed) || a.id.localeCompare(b.id);
+	const byName = (a: Entry, b: Entry) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+	const ORDER: Record<Sort, (a: Entry, b: Entry) => number> = {
+		manual: newestFirst,
+		'date-desc': newestFirst,
+		'date-asc': (a, b) => newestFirst(b, a),
+		'name-asc': (a, b) => byName(a, b) || newestFirst(a, b),
+		'name-desc': (a, b) => byName(b, a) || newestFirst(a, b)
+	};
+
 	const entries = $derived.by(() => {
 		const { folders, bookmarks } = trashContents(library);
 		const out: Entry[] = [
@@ -45,7 +58,7 @@
 			}),
 			...bookmarks.map((b): Entry => ({ kind: 'bookmark', id: b.id, name: shownTitle(b), detail: shownUrl(b.url), from: folderPath(library, homeOf(library, b)), trashed: b.trashed! }))
 		];
-		return out.sort((a, b) => b.trashed.localeCompare(a.trashed));
+		return out.sort(ORDER[sort]);
 	});
 
 	function left(trashed: string): string {

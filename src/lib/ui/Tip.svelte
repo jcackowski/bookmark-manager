@@ -10,8 +10,8 @@
 	interface Props {
 		/** The tooltip's words. */
 		text: string;
-		/** Beside the control rather than above it: for tall controls such as the sidebar's resize handle. */
-		side?: 'above' | 'right';
+		/** Beside the control rather than above it: for tall controls such as the panes' resize handles. */
+		side?: 'above' | 'right' | 'left';
 		children: Snippet;
 	}
 
@@ -34,8 +34,9 @@
 		const height = tip.offsetHeight;
 		const room = document.documentElement.clientWidth;
 		const fit = (left: number) => Math.max(8, Math.min(left, room - 8 - width));
-		if (side === 'right') {
-			at = { left: fit(anchor.right + 6), top: Math.max(8, (pointerY || anchor.top + anchor.height / 2) - height / 2), flip: null };
+		if (side !== 'above') {
+			const top = Math.max(8, (pointerY || anchor.top + anchor.height / 2) - height / 2);
+			at = { left: fit(side === 'right' ? anchor.right + 6 : anchor.left - 6 - width), top, flip: null };
 		} else {
 			const above = anchor.top - height - 6;
 			const left = fit(anchor.left + anchor.width / 2 - width / 2);
@@ -115,6 +116,12 @@
 		top: 0;
 		bottom: 0;
 		right: 100%;
+		width: 6px;
+	}
+	.tip.left::after {
+		top: 0;
+		bottom: 0;
+		left: 100%;
 		width: 6px;
 	}
 </style>

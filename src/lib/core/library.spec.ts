@@ -85,6 +85,11 @@ describe('Unsorted holds bookmarks only', () => {
 		expect(() => placeFolders(lib, [UNSORTED_ID], null, 1, T2)).toThrow(/stays where it is/);
 	});
 
+	it('keeps its name', () => {
+		const lib = base();
+		expect(() => editFolder(lib, UNSORTED_ID, { name: 'Inbox' }, T2)).toThrow(/keeps its name/);
+	});
+
 	it('lifts folders made inside it before the rule to the top level', () => {
 		let lib = base();
 		const old = { ...lib.folders.get('home')!, parentId: UNSORTED_ID };
