@@ -10,13 +10,34 @@ export const SYNC_FOLDER_NAME = 'Bookmark Manager';
 export const SYNC_FILE_NAME = 'bookmarks.json';
 const PROP = 'bookmarkManager';
 
+/** The state of the sync files as Drive lists them: which files, and when each last changed. */
+function stampOf(files: DriveFile[]): string {
+	return files
+		.map((f) => `${f.id}@${f.modifiedTime}`)
+		.sort()
+		.join(' ');
+}
+
 export function driveStore(fetcher: Fetch, token: () => Promise<string>): RemoteStore {
 	let known: DriveFile[] | null = null;
+	let seen: string | null = null;
+	/** What this store last wrote, until the next read checks it came back as written. */
+	let written: string | null = null;
 	return {
+		get seen() {
+			return seen;
+		},
+		async stamp() {
+			return stampOf(await findByProperty(fetcher, await token(), PROP, 'library'));
+		},
 		async read() {
 			const t = await token();
 			known = await findByProperty(fetcher, t, PROP, 'library');
-			return Promise.all(known.map((f) => readText(fetcher, t, f.id)));
+			const texts = await Promise.all(known.map((f) => readText(fetcher, t, f.id)));
+			// A read back that isn't what was just written holds another device's write, which this device hasn't merged.
+			seen = written === null || (texts.length === 1 && texts[0] === written) ? stampOf(known) : null;
+			written = null;
+			return texts;
 		},
 		async write(text) {
 			const t = await token();
@@ -31,6 +52,7 @@ export function driveStore(fetcher: Fetch, token: () => Promise<string>): Remote
 			// Copies made by two devices' first syncs at once: their records were merged into this write.
 			for (const f of extra) await trash(fetcher, t, f.id);
 			if (main) known = [main];
+			written = text;
 		}
 	};
 }

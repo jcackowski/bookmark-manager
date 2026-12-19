@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { browserFolder } from '#lib/core/browser-storage.ts';
 import type { Platform } from '#lib/platform.ts';
 import { pageReader, tabImage } from './page-image.ts';
+import { watchSaves } from './saved.ts';
 import { googleDriveSync } from './sync.ts';
 
 const sync = googleDriveSync();
@@ -37,7 +38,8 @@ export const sidePanelPlatform: Platform = {
 				browser.tabs.onActivated.removeListener(activated);
 				browser.tabs.onUpdated.removeListener(updated);
 			};
-		}
+		},
+		watchSaves
 	},
 	openManager(view) {
 		void browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + (view ? `#${view}` : '') });

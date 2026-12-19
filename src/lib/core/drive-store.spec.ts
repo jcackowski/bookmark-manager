@@ -66,6 +66,34 @@ describe('driveStore with a fake Drive', () => {
 		expect(await urls(b)).toEqual(['https://a.test/', 'https://b.test/']);
 	});
 
+	it("tells whether the cloud file changed since a sync without downloading it", async () => {
+		const drive = fakeDrive();
+		const a = await deviceWith('https://a.test/', 'a');
+		const b = await deviceWith('https://b.test/', 'b');
+		const sa = driveStore(drive.fetch, token);
+		await syncOnce(a.folder, a.coordinator, sa, now);
+		// A's own write was read back as written, so it counts as seen.
+		expect(sa.seen).toBe(await sa.stamp!());
+		// A download is a GET on one file; listing files is a GET on the collection.
+		const downloads = () => drive.calls.filter((c) => /^GET .*\/files\/[^/]+$/.test(c)).length;
+		const before = downloads();
+		await sa.stamp!();
+		expect(downloads()).toBe(before);
+
+		await syncOnce(b.folder, b.coordinator, driveStore(drive.fetch, token), now);
+		expect(await driveStore(drive.fetch, token).stamp!()).not.toBe(sa.seen);
+	});
+
+	it("doesn't count a read back that differs from what was written as seen", async () => {
+		const drive = fakeDrive();
+		const s = driveStore(drive.fetch, token);
+		await s.read();
+		await s.write('{"one":1}');
+		await driveStore(drive.fetch, token).write('{"two":2}');
+		await s.read();
+		expect(s.seen).toBeNull();
+	});
+
 	it('passes Drive errors through, such as an expired sign-in', async () => {
 		const drive = fakeDrive();
 		drive.fail(401, 'Invalid Credentials');

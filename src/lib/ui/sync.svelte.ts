@@ -27,6 +27,14 @@ export function syncAgain(phase: SyncPhase): boolean {
 	return phase === 'idle' || phase === 'error';
 }
 
+/**
+ * Whether catching up needs a full sync at once, rather than first asking the cloud whether its file changed: when
+ * edits wait to be sent, the last sync failed, or the state of the file this device merged isn't known.
+ */
+export function mustSync(phase: SyncPhase, pending: boolean, seen: string | null): boolean {
+	return phase === 'error' || pending || seen === null;
+}
+
 export function syncBadge(phase: SyncPhase, pending: boolean): SyncBadge {
 	switch (phase) {
 		case 'off':
@@ -46,8 +54,10 @@ export function syncBadge(phase: SyncPhase, pending: boolean): SyncBadge {
 
 /**
  * Sync as the UI sees it: whether it's set up, what it's doing, and when it last finished. It syncs when the page
- * opens or comes back to the front, a quiet spell after edits, when the page is hidden (so edits leave with you),
- * when the connection returns, and on Sync now. Pages share one Web Lock, so only one syncs at a time.
+ * opens, a quiet spell after edits, when the page is hidden (so edits leave with you), and on Sync now. When the page
+ * comes back to the front or the connection returns it catches up: it asks the cloud whether its file changed (a small
+ * listing, no download) and syncs only if it did or edits wait here. Pages share one Web Lock, so only one syncs at a
+ * time.
  */
 export class SyncState {
 	phase = $state<SyncPhase>('off');
@@ -60,6 +70,8 @@ export class SyncState {
 	readonly connector: SyncConnector;
 	#lib: LibraryState;
 	#timer: ReturnType<typeof setTimeout> | undefined;
+	/** The state of the cloud file this device last merged, from the store's `seen`; null when unknown. */
+	#seen: string | null = null;
 
 	constructor(lib: LibraryState, connector: SyncConnector) {
 		this.#lib = lib;
@@ -76,11 +88,11 @@ export class SyncState {
 			this.#timer = setTimeout(() => void this.syncNow(), QUIET_MS);
 		});
 		const onVisibility = () => {
-			if (document.visibilityState === 'hidden' ? this.pending : syncAgain(this.phase)) void this.syncNow();
+			if (document.visibilityState === 'hidden') {
+				if (this.pending) void this.syncNow();
+			} else void this.catchUp();
 		};
-		const onOnline = () => {
-			if (syncAgain(this.phase)) void this.syncNow();
-		};
+		const onOnline = () => void this.catchUp();
 		document.addEventListener('visibilitychange', onVisibility);
 		window.addEventListener('online', onOnline);
 		if (this.connector.resume) {
@@ -125,6 +137,32 @@ export class SyncState {
 		this.phase = 'off';
 		this.message = '';
 		this.pending = false;
+		this.#seen = null;
+	}
+
+	/** Syncs if another device changed the cloud file since this one last merged it, or edits wait here. */
+	async catchUp(): Promise<void> {
+		if (!syncAgain(this.phase)) return;
+		if (!mustSync(this.phase, this.pending, this.#seen)) {
+			try {
+				if ((await this.#stamp()) === this.#seen) return;
+			} catch {
+				// The check failed (offline, an expired sign-in): the sync below says what went wrong.
+			}
+			if (!syncAgain(this.phase)) return;
+		}
+		await this.syncNow();
+	}
+
+	/** The cloud file's current mark; undefined where the store can't tell, which never matches. */
+	async #stamp(): Promise<string | undefined> {
+		try {
+			return await this.connector.remote().stamp?.();
+		} catch (e) {
+			if (!(e instanceof DriveError && e.status === 401)) throw e;
+			await this.connector.renew();
+			return this.connector.remote().stamp?.();
+		}
 	}
 
 	async syncNow(): Promise<void> {
@@ -143,6 +181,7 @@ export class SyncState {
 		} catch (e) {
 			// The edits didn't leave: they're still waiting (with any made meanwhile).
 			this.pending ||= waiting;
+			this.#seen = null;
 			if (e instanceof SignInExpired) {
 				this.phase = 'expired';
 				this.message = `The ${this.connector.service} sign-in has expired. Sign in again to keep syncing.`;
@@ -154,13 +193,17 @@ export class SyncState {
 	}
 
 	async #pass(): Promise<SyncResult> {
+		let remote = this.connector.remote();
 		try {
-			return await this.#lib.sync(this.connector.remote());
+			return await this.#lib.sync(remote);
 		} catch (e) {
 			if (!(e instanceof DriveError && e.status === 401)) throw e;
 			// The access token was turned down early: get a new one and try once more.
 			await this.connector.renew();
-			return this.#lib.sync(this.connector.remote());
+			remote = this.connector.remote();
+			return await this.#lib.sync(remote);
+		} finally {
+			this.#seen = remote.seen ?? null;
 		}
 	}
 }

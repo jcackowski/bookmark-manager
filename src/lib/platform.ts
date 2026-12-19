@@ -11,6 +11,12 @@ export interface Page {
 	image?: string;
 }
 
+/**
+ * A save made from the browser's own controls (the extension's right-click menu or shortcut), for the side panel to
+ * show: the bookmark it saved, the one that already had that address, or that it failed.
+ */
+export type BrowserSave = { kind: 'saved' | 'exists'; id: string } | { kind: 'failed' };
+
 /** What reading a page found: its preview image and its title, each '' when there's none. */
 export interface PageFound {
 	image: string;
@@ -67,6 +73,11 @@ export interface Platform {
 		currentPage(): Promise<Page | null>;
 		/** Calls `onChange` when another page comes into view or the one in view changes; returns a function that stops. */
 		watch(onChange: () => void): () => void;
+		/**
+		 * Calls `onSave` for each save made from the browser's controls in this window, including one made just before
+		 * the panel opened; returns a function that stops.
+		 */
+		watchSaves?(onSave: (save: BrowserSave) => void): () => void;
 	};
 	/** Opens the full manager in a tab, on Settings when asked; absent where the app already is the full manager. */
 	openManager?(view?: 'settings'): void;

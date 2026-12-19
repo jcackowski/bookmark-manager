@@ -18,6 +18,16 @@ import type { Folder } from '#lib/core/folder.ts';
 export interface RemoteStore {
 	read(): Promise<string[]>;
 	write(text: string): Promise<void>;
+	/**
+	 * A short mark of the cloud file's state, found without downloading it, that changes whenever the file does.
+	 * Absent where the store can't tell cheaply.
+	 */
+	stamp?(): Promise<string>;
+	/**
+	 * The mark of what the last `read` returned, or null when that isn't known to be what this device holds (a read
+	 * back that differs from the write before it). After a sync it says which state of the file the device has merged.
+	 */
+	readonly seen?: string | null;
 }
 
 export interface SyncResult {

@@ -3,7 +3,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
 	import { onDestroy, untrack } from 'svelte';
-	import { editBookmark, folderOptions } from '#lib/core/library.ts';
+	import { editBookmark } from '#lib/core/library.ts';
 	import type { BookmarkRecord } from '#lib/core/types.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 	import FolderPicker from '#lib/ui/FolderPicker.svelte';
@@ -38,7 +38,6 @@
 	let saved = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let savedTimer: ReturnType<typeof setTimeout> | undefined;
-	const options = $derived(folderOptions(lib.library));
 
 	// When the bookmark changes (a save from here or another page), the fields you haven't edited follow it. Another
 	// bookmark first saves what was left of this one, then starts afresh.
@@ -150,11 +149,11 @@
 			<p id="{id}-url-error" class="url-error error" role="alert">{urlError}</p>
 		</div>
 		<div class="field">
-			<label for="{id}-folder">Folder</label>
+			<label for="{id}-folder" id="{id}-folder-label">Folder</label>
 			<FolderPicker
 				id="{id}-folder"
+				library={lib.library}
 				value={fields.folderId}
-				{options}
 				onchange={(folderId) => {
 					fields.folderId = folderId;
 					void save(['folderId']);

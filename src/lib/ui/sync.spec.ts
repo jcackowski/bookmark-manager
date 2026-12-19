@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { syncAgain, syncBadge } from '#lib/ui/sync.svelte.ts';
+import { mustSync, syncAgain, syncBadge } from '#lib/ui/sync.svelte.ts';
 
 describe('syncing again', () => {
 	it('happens when connected and not busy, including after a failed sync', () => {
@@ -9,6 +9,18 @@ describe('syncing again', () => {
 
 	it("doesn't happen while off, connecting, syncing, or waiting for Sign in again", () => {
 		for (const phase of ['off', 'connecting', 'syncing', 'expired'] as const) expect(syncAgain(phase)).toBe(false);
+	});
+});
+
+describe('catching up on return', () => {
+	it('checks the cloud file first when this device has nothing to send and knows what it last merged', () => {
+		expect(mustSync('idle', false, 'file1@t1')).toBe(false);
+	});
+
+	it('syncs straight away with edits waiting, after a failed sync, or without a known state of the file', () => {
+		expect(mustSync('idle', true, 'file1@t1')).toBe(true);
+		expect(mustSync('error', false, 'file1@t1')).toBe(true);
+		expect(mustSync('idle', false, null)).toBe(true);
 	});
 });
 

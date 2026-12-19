@@ -56,7 +56,7 @@
 	} from '#lib/core/library.ts';
 	import { search } from '#lib/core/search.ts';
 	import { shownTitle, UNSORTED_ID, type BookmarkRecord, type FolderSort, type Sort } from '#lib/core/types.ts';
-	import { getPlatform } from '#lib/platform.ts';
+	import { getPlatform, type BrowserSave } from '#lib/platform.ts';
 	import {
 		batchActions,
 		bookmarkActions,
@@ -135,8 +135,11 @@
 
 	let width = $state(0);
 	let chosenFolder = $state(UNSORTED_ID);
-	/** What the main pane shows: All bookmarks, the chosen folder, Trash or Settings. A search shows its results over any of them. */
-	let view = $state<'all' | 'folder' | 'trash' | 'settings'>('all');
+	/**
+	 * What the main pane shows: All bookmarks, the chosen folder, Trash or Settings. A search shows its results over
+	 * any of them. The manager opens on All bookmarks; the side panel on Unsorted, the bookmarks still to file.
+	 */
+	let view = $state<'all' | 'folder' | 'trash' | 'settings'>(platform.beside ? 'folder' : 'all');
 	/** How All bookmarks and Trash are sorted on this device. */
 	const allSort = new DeviceSortState('all-bookmarks-sort');
 	const trashSort = new DeviceSortState('trash-sort');
@@ -223,9 +226,11 @@
 		void platform.pages?.allowed().then((v) => (imagesAllowed = v));
 		let stop = () => {};
 		let stopSync = () => {};
+		let stopSaves = () => {};
 		lib.open().then(async (s) => {
 			stop = s;
 			if (lib.phase !== 'ready') return;
+			stopSaves = platform.beside?.watchSaves?.(showSave) ?? stopSaves;
 			// Saved before sync starts, so the first sync takes it along.
 			await saveShared();
 			if (sync) stopSync = await sync.start();
@@ -233,6 +238,7 @@
 		return () => {
 			stop();
 			stopSync();
+			stopSaves();
 		};
 	});
 
@@ -272,6 +278,24 @@
 		} catch (e) {
 			toasts.show((e as Error).message);
 		}
+	}
+
+	/**
+	 * Shows a page just saved from the browser's menu or shortcut, which opened this side panel: its folder (Unsorted
+	 * for a new one) with the bookmark in the edit pane, so it can be filed straight away.
+	 */
+	function showSave(save: BrowserSave) {
+		if (save.kind === 'failed') {
+			toasts.show("The page couldn't be saved. Try again, or use Save page above.");
+			return;
+		}
+		const b = lib.library.bookmarks.get(save.id);
+		const folder = save.kind === 'exists' && b ? homeOf(lib.library, b) : UNSORTED_ID;
+		chooseFolder(folder);
+		reveal(folder);
+		drawerOpen = false;
+		toasts.show(save.kind === 'exists' ? `Already in ${folderPath(lib.library, folder)}.` : 'Saved to Unsorted.');
+		void edit(save.id);
 	}
 
 	/** Asks for leave to read saved pages for their images. It must be the first thing the click does. */
