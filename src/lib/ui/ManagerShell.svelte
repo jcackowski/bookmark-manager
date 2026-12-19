@@ -45,6 +45,7 @@
 		andThen,
 		topmostFolders,
 		allBookmarks,
+		sameUrlKey,
 		savePage,
 		trashBookmark,
 		trashContents,
@@ -105,7 +106,8 @@
 	 * The app: folders, the bookmarks in the chosen folder (or matching a search), and the edit panel. Wide windows
 	 * show all three side by side, medium ones two (the edit panel takes the list's place unless the folders are
 	 * hidden), and narrow ones (the side panel, phones) one at a time, with the folders in a drawer. The folder
-	 * sidebar and, with three panes, the edit pane can be resized; their widths stay on the device.
+	 * sidebar and, with three panes, the edit pane can be resized; their widths stay on the device. Beside a page (the
+	 * side panel) two tabs split saving from browsing: Save, for the page in view, and Library, the app as above.
 	 */
 	const platform = getPlatform();
 	const lib = setLibrary(new LibraryState(platform));
@@ -137,9 +139,11 @@
 	let chosenFolder = $state(UNSORTED_ID);
 	/**
 	 * What the main pane shows: All bookmarks, the chosen folder, Trash or Settings. A search shows its results over
-	 * any of them. The manager opens on All bookmarks; the side panel on Unsorted, the bookmarks still to file.
+	 * any of them. It opens on All bookmarks.
 	 */
-	let view = $state<'all' | 'folder' | 'trash' | 'settings'>(platform.beside ? 'folder' : 'all');
+	let view = $state<'all' | 'folder' | 'trash' | 'settings'>('all');
+	/** The side panel's tab: Save, for the page in view, or Library, for browsing. It opens on Save. */
+	let tab = $state<'save' | 'library'>('save');
 	/** How All bookmarks and Trash are sorted on this device. */
 	const allSort = new DeviceSortState('all-bookmarks-sort');
 	const trashSort = new DeviceSortState('trash-sort');
@@ -221,8 +225,10 @@
 	);
 
 	onMount(() => {
-		// The side panel's Settings button opens the manager here.
+		// The side panel opens the manager on Settings or on a folder.
 		if (location.hash === '#settings') view = 'settings';
+		const hashFolder = /^#folder=(.+)$/.exec(location.hash)?.[1];
+		if (hashFolder) chooseFolder(decodeURIComponent(hashFolder));
 		void platform.pages?.allowed().then((v) => (imagesAllowed = v));
 		let stop = () => {};
 		let stopSync = () => {};
@@ -230,6 +236,7 @@
 		lib.open().then(async (s) => {
 			stop = s;
 			if (lib.phase !== 'ready') return;
+			if (view === 'folder') reveal(chosenFolder);
 			stopSaves = platform.beside?.watchSaves?.(showSave) ?? stopSaves;
 			// Saved before sync starts, so the first sync takes it along.
 			await saveShared();
@@ -281,15 +288,24 @@
 	}
 
 	/**
-	 * Shows a page just saved from the browser's menu or shortcut, which opened this side panel: its folder (Unsorted
-	 * for a new one) with the bookmark in the edit pane, so it can be filed straight away.
+	 * Shows a page just saved from the browser's menu or shortcut, which opened this side panel, so it can be filed
+	 * straight away: the page in view in the Save tab, which edits it there; a link in the Library tab, in its folder
+	 * (Unsorted for a new one) with the bookmark in the edit pane.
 	 */
-	function showSave(save: BrowserSave) {
+	async function showSave(save: BrowserSave) {
 		if (save.kind === 'failed') {
-			toasts.show("The page couldn't be saved. Try again, or use Save page above.");
+			toasts.show("The page couldn't be saved. Try again, or use Save page in the Save tab.");
 			return;
 		}
 		const b = lib.library.bookmarks.get(save.id);
+		const inView = await platform.beside?.currentPage();
+		if (b && inView && sameUrlKey(inView.url) === sameUrlKey(b.url)) {
+			tab = 'save';
+			await tick();
+			document.getElementById('save-panel')?.querySelector<HTMLElement>('input')?.focus();
+			return;
+		}
+		tab = 'library';
 		const folder = save.kind === 'exists' && b ? homeOf(lib.library, b) : UNSORTED_ID;
 		chooseFolder(folder);
 		reveal(folder);
@@ -371,11 +387,25 @@
 		document.getElementById(focus === 'list' ? 'list-heading' : 'folders-button')?.focus();
 	}
 
-	function onWindowKey(e: KeyboardEvent) {
+	async function onWindowKey(e: KeyboardEvent) {
 		const t = e.target as HTMLElement;
 		if (e.key !== '/' || dialog || t.closest('input, textarea, select, [contenteditable]')) return;
 		e.preventDefault();
+		// The search is in the side panel's Library tab.
+		if (tab !== 'library') {
+			tab = 'library';
+			await tick();
+		}
 		searchInput?.focus();
+	}
+
+	/** The side panel's tabs: Left and Right (and Home and End) move between them and open the one moved to. */
+	function onTabKey(e: KeyboardEvent) {
+		const next = { ArrowLeft: 'save', ArrowRight: 'library', Home: 'save', End: 'library' }[e.key] as typeof tab | undefined;
+		if (!next) return;
+		e.preventDefault();
+		tab = next;
+		document.getElementById(`${next}-tab`)?.focus();
 	}
 
 	/** Applies a change, showing its error as a toast instead of throwing. Resolves to whether it worked. */
@@ -711,15 +741,43 @@
 			</div>
 		{/if}
 		{#if platform.beside}
-			<QuickSave onedit={edit}>
-				{#snippet aside()}
+			<div class="tabs">
+				<div class="tablist" role="tablist" aria-label="Side panel">
+					{#each [{ key: 'save', name: 'Save' }, { key: 'library', name: 'Library' }] as const as t (t.key)}
+						<button
+							type="button"
+							role="tab"
+							id="{t.key}-tab"
+							class="tab"
+							aria-selected={tab === t.key}
+							aria-controls="{t.key}-panel"
+							tabindex={tab === t.key ? 0 : -1}
+							onclick={() => (tab = t.key)}
+							onkeydown={onTabKey}>{t.name}</button
+						>
+					{/each}
+				</div>
+				<div class="tab-end">
+					{@render syncAndSettings()}
 					{#if platform.openManager}
-						<button type="button" class="open-manager" onclick={() => platform.openManager?.()}><ExternalLink />Open manager</button>
+						<Tip text="Open manager"
+							><button type="button" class="icon-button" aria-label="Open manager" onclick={() => platform.openManager?.()}><ExternalLink /></button></Tip
+						>
 					{/if}
-				{/snippet}
-			</QuickSave>
+				</div>
+			</div>
+			<div class="tab-panel" id="save-panel" role="tabpanel" aria-labelledby="save-tab" hidden={tab !== 'save'}>
+				<QuickSave ontrash={trashBookmarkAndTell} />
+			</div>
 		{/if}
-		<div class="panes" style:grid-template-columns={gridColumns}>
+		<div
+			class="panes"
+			style:grid-template-columns={gridColumns}
+			id={platform.beside ? 'library-panel' : undefined}
+			role={platform.beside ? 'tabpanel' : undefined}
+			aria-labelledby={platform.beside ? 'library-tab' : undefined}
+			hidden={!!platform.beside && tab !== 'library'}
+		>
 			{#if treeInPane}
 				<nav class="pane tree-pane" id="folders-pane" aria-labelledby="folders-heading">
 					{@render folders()}
@@ -785,7 +843,7 @@
 									/>
 								</div>
 								<div class="end">
-									<!-- Beside a page (the side panel), This page saves it; adding by address is in the manager. -->
+									<!-- Beside a page (the side panel), the Save tab saves it; adding by address is in the manager. -->
 									{#if !platform.beside}
 										{#if narrow}
 											<Tip text="Add bookmark"
@@ -853,11 +911,11 @@
 								{#if searching}
 									No bookmarks match "{query.trim()}". Search looks at titles, addresses and notes in every folder.
 								{:else if inAll && platform.beside}
-									No bookmarks yet. Use Save page above to save the page you're reading.
+									No bookmarks yet. Use the Save tab to save the page you're reading.
 								{:else if inAll}
 									No bookmarks yet. Use Add to save a page.
 								{:else if platform.beside}
-									Nothing in this folder yet. Use Save page above to save the page you're reading.
+									Nothing in this folder yet. Use the Save tab to save the page you're reading.
 								{:else}
 									Nothing in this folder yet. Use Add to save a page here.
 								{/if}
@@ -890,6 +948,23 @@
 	></div>
 {/snippet}
 
+{#snippet syncAndSettings()}
+	{#if sync}
+		<button type="button" class="sync-button" onclick={openSyncSettings}
+			><SyncDot badge={sync.badge} /><span class="visually-hidden">, open sync settings</span></button
+		>
+	{/if}
+	<Tip text="Settings"
+		><button
+			type="button"
+			class={['icon-button', 'settings-button', inSettings && 'current']}
+			aria-label="Settings"
+			aria-current={inSettings ? 'page' : undefined}
+			onclick={() => (platform.beside && platform.openManager ? platform.openManager('settings') : openPlace('settings'))}><SettingsIcon /></button
+		></Tip
+	>
+{/snippet}
+
 {#snippet folders()}
 	<div class="side-top">
 		{#if narrow}
@@ -897,20 +972,10 @@
 				><button type="button" class="icon-button" aria-label="Close folders" onclick={() => closeDrawer('button')}><X /></button></Tip
 			>
 		{/if}
-		{#if sync}
-			<button type="button" class="sync-button" onclick={openSyncSettings}
-				><SyncDot badge={sync.badge} /><span class="visually-hidden">, open sync settings</span></button
-			>
+		<!-- The side panel has them in its tab bar. -->
+		{#if !platform.beside}
+			{@render syncAndSettings()}
 		{/if}
-		<Tip text="Settings"
-			><button
-				type="button"
-				class={['icon-button', 'settings-button', inSettings && 'current']}
-				aria-label="Settings"
-				aria-current={inSettings ? 'page' : undefined}
-				onclick={() => (platform.beside && platform.openManager ? platform.openManager('settings') : openPlace('settings'))}><SettingsIcon /></button
-			></Tip
-		>
 	</div>
 	<div class="places">
 		<PlaceEntry icon={BookmarkIcon} name="All bookmarks" count={allCount} noun={['bookmark', 'bookmarks']} current={inAll} onclick={() => openPlace('all')} />
@@ -1085,6 +1150,61 @@
 		flex: 1;
 		display: grid;
 		position: relative;
+	}
+	.panes[hidden] {
+		display: none;
+	}
+	/* The side panel's tabs: a slim row with Save and Library at the start, the sync status and Settings at the end.
+	   The open tab is in the text colour, underlined in the accent. */
+	.tabs {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: 0 var(--space-2) 0 var(--space-3);
+		border-bottom: 1px solid var(--line);
+		background: var(--surface);
+	}
+	.tablist {
+		display: flex;
+		align-self: stretch;
+	}
+	.tab {
+		position: relative;
+		border: none;
+		border-radius: 0;
+		background: none;
+		padding: 0 var(--space-3);
+		color: var(--text-2);
+		font-weight: 600;
+	}
+	.tab:hover {
+		background: none;
+		color: var(--text);
+	}
+	.tab[aria-selected='true'] {
+		color: var(--text);
+	}
+	.tab[aria-selected='true']::after {
+		content: '';
+		position: absolute;
+		inset: auto var(--space-3) -1px;
+		height: 2px;
+		background: var(--accent);
+	}
+	.tab:focus-visible {
+		outline-offset: -2px;
+	}
+	.tab-end {
+		display: flex;
+		align-items: center;
+		margin-left: auto;
+	}
+	.tab-panel {
+		flex: 1;
+		background: var(--surface);
+	}
+	.side-by-side .tab-panel {
+		overflow-y: auto;
 	}
 	/* The resize handle sits on the line between the folders and the list, outside the scrolling pane. */
 	.handle-at {

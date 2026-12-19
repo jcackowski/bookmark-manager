@@ -1,17 +1,20 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
-	import { onMount } from 'svelte';
-	import { findByUrl, folderOptions, folderPath, homeOf, liveFolder, savePage } from '#lib/core/library.ts';
-	import { shownTitle, shownUrl, UNSORTED_ID } from '#lib/core/types.ts';
+	import Check from '@lucide/svelte/icons/check';
+	import { onMount, tick } from 'svelte';
+	import { findByUrl, folderPath, homeOf, liveFolder, savePage } from '#lib/core/library.ts';
+	import { shownUrl, UNSORTED_ID } from '#lib/core/types.ts';
 	import { getPlatform, type Page } from '#lib/platform.ts';
+	import EditPanel from '#lib/ui/EditPanel.svelte';
+	import FolderChooser from '#lib/ui/FolderChooser.svelte';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 
 	/**
-	 * Saves the page in view (the extension's side panel): its title, which can be changed, and a folder, which is
-	 * remembered for next time. A page already saved shows where it is instead, with a way to edit it.
+	 * The page in view (the extension side panel's Save tab). Unsaved, it can be saved with its title, which can be
+	 * changed: Save page opens the folder chooser, with the last folder saved to ticked, and choosing a folder saves it
+	 * there. Saved, it says where, with a link to that folder in the manager, and its bookmark is edited right here. It
+	 * follows the page: another tab or address shows that page.
 	 */
-	/** `aside`: controls at the end of the heading row, such as the way to the full manager. */
-	let { onedit, aside }: { onedit: (id: string) => void; aside?: Snippet } = $props();
+	let { ontrash }: { ontrash: (id: string) => Promise<void> } = $props();
 
 	const FOLDER_KEY = 'quick-save-folder';
 	const platform = getPlatform();
@@ -21,20 +24,21 @@
 	let page = $state.raw<Page | null>(null);
 	let checked = $state(false);
 	let title = $state('');
-	let chosen = $state(localStorage.getItem(FOLDER_KEY) ?? UNSORTED_ID);
-	let error = $state('');
+	/** The folder last saved to, ticked in the chooser. */
+	let last = $state(localStorage.getItem(FOLDER_KEY) ?? UNSORTED_ID);
+	let choosing = $state(false);
+	let saveButton: HTMLButtonElement | undefined = $state();
 
-	const folderId = $derived(liveFolder(lib.library, chosen) ? chosen : UNSORTED_ID);
-	const options = $derived(folderOptions(lib.library));
+	const lastFolder = $derived(liveFolder(lib.library, last) ? last : UNSORTED_ID);
 	const onWeb = $derived(!!page && /^https?:/i.test(page.url));
 	const existing = $derived(page && onWeb ? findByUrl(lib.library, page.url) : undefined);
+	const home = $derived(existing ? homeOf(lib.library, existing) : UNSORTED_ID);
 
 	async function refresh() {
 		const next = (await platform.beside?.currentPage()) ?? null;
 		if (next?.url !== page?.url || next?.title !== page?.title) {
 			page = next;
 			title = next?.title ?? '';
-			error = '';
 		}
 		// A preview image can turn up after the page has loaded; it doesn't touch a title being typed.
 		else if (page && next && next.image !== page.image) page = { ...page, image: next.image };
@@ -46,90 +50,124 @@
 		return platform.beside?.watch(() => void refresh());
 	});
 
-	async function save(e: SubmitEvent) {
-		e.preventDefault();
-		if (!page) return;
-		error = '';
+	/** Saves the page into the folder chosen. An error shows in the chooser, which then stays open. */
+	async function save(folderId: string | null) {
+		if (!page || !folderId) return;
 		const p = page;
-		try {
-			await lib.apply((l, now, newId) => savePage(l, p, folderId, now, newId(), title).change);
-			localStorage.setItem(FOLDER_KEY, folderId);
-		} catch (err) {
-			error = (err as Error).message;
-		}
+		await lib.apply((l, now, newId) => savePage(l, p, folderId, now, newId(), title).change);
+		localStorage.setItem(FOLDER_KEY, folderId);
+		last = folderId;
+	}
+
+	/** After the chooser: focus goes to the status, which now says where the page went, or back to Save page. */
+	async function closeChooser() {
+		choosing = false;
+		await tick();
+		(existing ? document.getElementById(`${id}-status`) : saveButton)?.focus();
+	}
+
+	/** Moves the page's bookmark to Trash; the page is then unsaved, and focus goes to its status. */
+	async function trash(bookmarkId: string) {
+		await ontrash(bookmarkId);
+		await tick();
+		if (!document.activeElement || document.activeElement === document.body) document.getElementById(`${id}-status`)?.focus();
 	}
 </script>
 
-<section class="quick" aria-labelledby="{id}-heading">
-	<div class="head">
-		<h2 id="{id}-heading" class="heading">This page</h2>
-		{@render aside?.()}
-	</div>
-	<div role="status">
-		{#if !checked}
-			<p class="note">Looking at the page in view…</p>
-		{:else if !page || !onWeb}
+{#if existing}
+	<EditPanel bookmark={existing} ontrash={() => void trash(existing.id)}>
+		{#snippet heading(headingId)}
+			<h2 id={headingId} class="status saved">
+				<span id="{id}-status" class="status-text" tabindex="-1"
+					><Check />Saved in {#if platform.openManager}<button type="button" class="folder-link" onclick={() => platform.openManager?.({ folder: home })}
+							>{folderPath(lib.library, home)}</button
+						>{:else}{folderPath(lib.library, home)}{/if}</span
+				>
+			</h2>
+		{/snippet}
+	</EditPanel>
+{:else}
+	<section class="quick" aria-labelledby="{id}-status">
+		<h2 id="{id}-status" class="status" tabindex="-1">
+			{#if !checked}Looking at the page…{:else if onWeb}Unsaved{:else}Can't be saved{/if}
+		</h2>
+		{#if checked && page && onWeb}
+			<form
+				onsubmit={(e) => {
+					e.preventDefault();
+					choosing = true;
+				}}
+				novalidate
+			>
+				<div class="field">
+					<label for="{id}-title">Title</label>
+					<input id="{id}-title" bind:value={title} autocomplete="off" aria-describedby="{id}-url" />
+					<p id="{id}-url" class="hint url">{shownUrl(page.url)}</p>
+				</div>
+				<button type="submit" class="primary" aria-haspopup="dialog" bind:this={saveButton}>Save page</button>
+			</form>
+		{:else if checked}
 			<p class="note">Only web pages can be saved: their addresses start with http or https.</p>
-		{:else if existing}
-			<p class="saved">Saved in {folderPath(lib.library, homeOf(lib.library, existing))} as "{shownTitle(existing)}".</p>
 		{/if}
-	</div>
-	{#if existing}
-		<button type="button" onclick={() => onedit(existing.id)}>Edit bookmark</button>
-	{:else if page && onWeb}
-		<form onsubmit={save} novalidate>
-			<div class="field">
-				<label for="{id}-title">Title</label>
-				<input id="{id}-title" bind:value={title} autocomplete="off" aria-describedby="{id}-url" />
-				<p id="{id}-url" class="hint url">{shownUrl(page.url)}</p>
-			</div>
-			<div class="field">
-				<label for="{id}-folder">Folder</label>
-				<select id="{id}-folder" value={folderId} onchange={(e) => (chosen = e.currentTarget.value)}>
-					{#each options as o (o.id)}
-						<option value={o.id}>{o.label}</option>
-					{/each}
-				</select>
-			</div>
-			{#if error}<p class="error" role="alert">{error}</p>{/if}
-			<button type="submit" class="primary">Save page</button>
-		</form>
-	{/if}
-</section>
+	</section>
+{/if}
+
+{#if choosing}
+	<FolderChooser title="Save to folder" library={lib.library} kind="bookmark" value={lastFolder} onchoose={save} onclose={closeChooser} />
+{/if}
 
 <style>
 	.quick {
 		padding: var(--space-4);
-		border-bottom: 1px solid var(--line);
-		background: var(--surface);
 	}
-	.head {
+	/* The page's state, in place of a heading: "Unsaved", or a tick and where it's saved. */
+	.status {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		margin: calc(-1 * var(--space-2)) 0 var(--space-2);
-	}
-	.heading {
-		font-size: var(--step--1);
+		min-height: var(--target);
+		margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+		font-size: var(--step-0);
 		font-weight: 600;
 		color: var(--text-2);
+	}
+	.status.saved {
 		margin: 0;
+		color: var(--text);
+	}
+	.status-text {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.status-text > :global(svg) {
+		vertical-align: -0.2em;
+		margin-right: var(--space-1);
+		color: var(--ok);
+	}
+	/* The folder, as a link: it opens the manager there. */
+	.folder-link {
+		display: inline;
+		min-height: 0;
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background: none;
+		color: var(--accent);
+		font-weight: 600;
+		text-align: start;
+		text-decoration: underline;
+		text-underline-offset: 0.15em;
+	}
+	.folder-link:hover {
+		background: none;
+		text-decoration-thickness: 2px;
 	}
 	.note {
-		margin: 0;
-		color: var(--text-2);
-	}
-	.saved {
 		margin: 0 0 var(--space-3);
-		overflow-wrap: anywhere;
+		color: var(--text-2);
 	}
 	.url {
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-	}
-	.field:last-of-type {
-		margin-bottom: var(--space-3);
 	}
 </style>

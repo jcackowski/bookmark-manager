@@ -41,7 +41,8 @@ export const sidePanelPlatform: Platform = {
 		},
 		watchSaves
 	},
-	openManager(view) {
-		void browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + (view ? `#${view}` : '') });
+	openManager(at) {
+		const hash = at === 'settings' ? '#settings' : at ? `#folder=${encodeURIComponent(at.folder)}` : '';
+		void browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + hash });
 	}
 };

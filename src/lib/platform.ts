@@ -36,6 +36,9 @@ export interface PageReader {
 	readPage(url: string): Promise<PageFound>;
 }
 
+/** Where the full manager can be opened: Settings, or a folder by its id. */
+export type ManagerPlace = 'settings' | { folder: string };
+
 /** A cloud service this build can sync with, and the sign-in it needs. */
 export interface SyncConnector {
 	/** The service's name, for wording ("Google Drive"). */
@@ -79,8 +82,11 @@ export interface Platform {
 		 */
 		watchSaves?(onSave: (save: BrowserSave) => void): () => void;
 	};
-	/** Opens the full manager in a tab, on Settings when asked; absent where the app already is the full manager. */
-	openManager?(view?: 'settings'): void;
+	/**
+	 * Opens the full manager in a tab, on Settings or a folder when asked; absent where the app already is the full
+	 * manager.
+	 */
+	openManager?(at?: ManagerPlace): void;
 	/** Reading bookmarks' pages; absent where this build can't read other sites' pages (the web app). */
 	readonly pages?: PageReader;
 	/** Cloud sync; absent where this build has none set up. */

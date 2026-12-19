@@ -2,7 +2,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { editBookmark } from '#lib/core/library.ts';
 	import type { BookmarkRecord } from '#lib/core/types.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
@@ -15,7 +15,17 @@
 	 * save a moment after you stop typing, the address when you leave it (so a half-typed one isn't refused), the folder
 	 * when it's chosen, and anything left when the panel closes. `ontrash` moves the bookmark to Trash.
 	 */
-	let { bookmark, onclose, ontrash, headingLevel = 2 }: { bookmark: BookmarkRecord; onclose: () => void; ontrash: () => void; headingLevel?: 2 | 3 } = $props();
+	interface Props {
+		bookmark: BookmarkRecord;
+		/** Closes the panel; without it there's no close button (the side panel's Save tab, which follows the page). */
+		onclose?: () => void;
+		ontrash: () => void;
+		headingLevel?: 2 | 3;
+		/** Takes the "Edit bookmark" heading's place; it must hold a heading with the id `${headingId}`. */
+		heading?: Snippet<[headingId: string]>;
+	}
+
+	let { bookmark, onclose, ontrash, headingLevel = 2, heading }: Props = $props();
 
 	const lib = getLibrary();
 	const toasts = getToast();
@@ -110,18 +120,24 @@
 
 	/** Saves everything first; with an address that can't be saved, stays open on it. */
 	async function close() {
-		if (await save(FIELDS)) onclose();
+		if (await save(FIELDS)) onclose?.();
 		else if (urlError) document.getElementById(`${id}-url`)?.focus();
 	}
 </script>
 
 <section class="panel" aria-labelledby="{id}-heading">
 	<div class="head">
-		<svelte:element this={`h${headingLevel}`} id="{id}-heading" class="heading">Edit bookmark</svelte:element>
+		{#if heading}
+			<div class="heading-at">{@render heading(`${id}-heading`)}</div>
+		{:else}
+			<svelte:element this={`h${headingLevel}`} id="{id}-heading" class="heading">Edit bookmark</svelte:element>
+		{/if}
 		<!-- In the header, which is always the close button's height, so it comes and goes without moving anything. -->
 		<span class={['saved', saved && 'shown']} aria-hidden="true"><Check />Saved</span>
 		<span class="visually-hidden" role="status">{saved ? 'Saved' : ''}</span>
-		<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
+		{#if onclose}
+			<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
+		{/if}
 	</div>
 	<form onsubmit={(e) => e.preventDefault()} novalidate>
 		<div class="field">
@@ -175,7 +191,12 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
+		min-height: var(--target);
 		margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) var(--space-4) 0;
+	}
+	.heading-at {
+		flex: 1;
+		min-width: 0;
 	}
 	.heading {
 		font-family: var(--font-read);
