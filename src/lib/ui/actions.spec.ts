@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FORMAT, UNSORTED_ID, type FolderRecord } from '#lib/core/types.ts';
-import { batchActions, folderActions, trashPlaceActions, widthActions, type FolderHandlers } from '#lib/ui/actions.ts';
+import { batchActions, folderActions, pickerFolderActions, trashPlaceActions, widthActions, type FolderHandlers } from '#lib/ui/actions.ts';
 import { SIDEBAR, sidebarMax } from '#lib/ui/pane-width.svelte.ts';
 import type { MenuEntry, MenuItem } from '#lib/ui/menu.svelte.ts';
 
@@ -24,6 +24,17 @@ describe('folderActions', () => {
 		expect(sort.filter((e) => e !== 'separator' && e.checked).map((e) => (e as MenuItem).label)).toEqual(['Name, A to Z']);
 		item(sort, 'Newest first').run!();
 		expect(h.sort).toHaveBeenCalledWith('recipes', 'date-desc');
+	});
+});
+
+describe('pickerFolderActions', () => {
+	it('offers only New folder inside, and nothing on Unsorted', () => {
+		const h = handlers();
+		const entries = pickerFolderActions(folder('recipes'), h);
+		expect(labels(entries)).toEqual(['New folder inside…']);
+		item(entries, 'New folder inside…').run!();
+		expect(h.newFolder).toHaveBeenCalledWith('recipes');
+		expect(pickerFolderActions(folder(UNSORTED_ID), h)).toEqual([]);
 	});
 });
 

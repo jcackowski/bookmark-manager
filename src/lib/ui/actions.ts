@@ -67,13 +67,17 @@ export interface FolderHandlers {
 	trash(id: string): void;
 }
 
+function newFolderInside(f: FolderRecord, h: Pick<FolderHandlers, 'newFolder'>): MenuEntry {
+	return { label: 'New folder inside…', icon: FolderPlus, run: () => h.newFolder(f.id) };
+}
+
 /** A folder's menu. `place` is where it sits among its sibling folders. */
 export function folderActions(f: FolderRecord, place: Place | null, h: FolderHandlers): MenuEntry[] {
 	const sort: MenuEntry = { label: 'Sort', icon: ArrowUpDown, items: sortItems(f.sort, (s) => h.sort(f.id, s)) };
 	// Unsorted is a fixed place: it holds bookmarks only, keeps its name and stays put, since new bookmarks go there.
 	if (f.id === UNSORTED_ID) return [sort];
 	return [
-		{ label: 'New folder inside…', icon: FolderPlus, run: () => h.newFolder(f.id) },
+		newFolderInside(f, h),
 		{ label: 'Rename…', icon: Pencil, run: () => h.rename(f.id) },
 		sort,
 		...moveItems(place, (d) => h.moveBy(f.id, d)),
@@ -82,6 +86,14 @@ export function folderActions(f: FolderRecord, place: Place | null, h: FolderHan
 		'separator',
 		{ label: 'Move to Trash', icon: Trash2, danger: true, run: () => h.trash(f.id) }
 	];
+}
+
+/**
+ * A folder's menu in the edit pane's folder picker, which is for choosing where a bookmark goes: only making a folder
+ * inside it. Unsorted takes no folders, so it has none.
+ */
+export function pickerFolderActions(f: FolderRecord, h: Pick<FolderHandlers, 'newFolder'>): MenuEntry[] {
+	return f.id === UNSORTED_ID ? [] : [newFolderInside(f, h)];
 }
 
 export interface BookmarkHandlers {

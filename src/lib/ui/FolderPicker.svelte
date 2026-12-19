@@ -2,20 +2,31 @@
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import FolderIcon from '@lucide/svelte/icons/folder';
+	import FolderPlus from '@lucide/svelte/icons/folder-plus';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import { tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { bookmarksIn, folderOptions, folderPath, treeFolders, type Library } from '#lib/core/library.ts';
+	import { addFolder, bookmarksIn, folderOptions, folderPath, liveFolder, treeFolders, type Library } from '#lib/core/library.ts';
 	import { UNSORTED_ID } from '#lib/core/types.ts';
-	import { place } from '#lib/ui/place.ts';
+	import { pickerFolderActions } from '#lib/ui/actions.ts';
+	import FolderDialog from '#lib/ui/FolderDialog.svelte';
+	import { getLibrary } from '#lib/ui/library.svelte.ts';
+	import { getMenu } from '#lib/ui/menu.svelte.ts';
+	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
+	import { place, type Anchor } from '#lib/ui/place.ts';
+	import Tip from '#lib/ui/Tip.svelte';
+	import { getToast } from '#lib/ui/toast.svelte.ts';
 
 	/**
 	 * Picks a folder from a tree like the sidebar's: a field showing the chosen folder opens a popover with a filter box
 	 * and the folders, Unsorted first. Clicking a folder (or Enter or Space on it) chooses it and closes the popover.
 	 * The tree is the WAI-ARIA tree pattern: Up and Down, Home and End, Right and Left to open and close. Typing in the
-	 * filter lists the folders whose paths match, flat; Down moves into the list. Escape closes, and focus goes back to
-	 * the field.
+	 * filter lists the folders whose paths match, flat, then a row that makes a top-level folder of that name; Enter
+	 * there takes the first match, or makes the folder when nothing matches. Each folder has a menu (New folder
+	 * inside…) from its "…", right-click, a long press or Shift+F10. A folder made here takes the bookmark at once.
+	 * Escape closes, and focus goes back to the field.
 	 */
 	interface Props {
 		/** The field's id. Its label must have the id `${id}-label`: the field is named by the label and the folder. */
@@ -27,6 +38,10 @@
 	}
 
 	let { id, library, value, onchange }: Props = $props();
+
+	const lib = getLibrary();
+	const menu = getMenu();
+	const toasts = getToast();
 
 	interface Row {
 		id: string;
@@ -45,9 +60,14 @@
 	let field: HTMLButtonElement | undefined = $state();
 	let popover: HTMLDivElement | undefined = $state();
 	const expanded = new SvelteSet<string>();
+	/** The folder a new folder is being made inside, with the New folder dialog open. */
+	let newInside = $state<string | null>(null);
 
 	const label = $derived(folderPath(library, value));
-	const filtering = $derived(filter.trim() !== '');
+	const typed = $derived(filter.trim());
+	const filtering = $derived(typed !== '');
+	/** The folder whose menu is open, from the menu's trigger. */
+	const menuFor = $derived(menu.current?.trigger.closest('.picker') ? (menu.current.trigger.dataset.id ?? null) : null);
 
 	const rows = $derived.by((): Row[] => {
 		const count = (folderId: string) => bookmarksIn(library, folderId).length;
@@ -96,6 +116,31 @@
 		if (folderId !== value) onchange(folderId);
 	}
 
+	/** Makes a top-level folder named as typed, and puts the bookmark in it. */
+	async function create() {
+		const name = typed;
+		let made = '';
+		try {
+			await lib.apply((l, now, newId) => addFolder(l, { name, parentId: null }, now, (made = newId())));
+		} catch (e) {
+			toasts.show((e as Error).message);
+			return;
+		}
+		choose(made);
+	}
+
+	function folderMenu(folderId: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) {
+		const f = liveFolder(library, folderId);
+		const items = f ? pickerFolderActions(f, { newFolder: (parentId) => openNewFolder(parentId) }) : [];
+		if (items.length) menu.open({ label: `Actions for ${f!.name}`, items, at, trigger, keyboard });
+	}
+
+	/** Closes the picker for the New folder dialog, which makes the folder inside `parentId`. */
+	function openNewFolder(parentId: string) {
+		close(false);
+		newInside = parentId;
+	}
+
 	/** Shows the popover in the top layer, as wide as the field, below it or above when there's no room below. */
 	function placed(node: HTMLDivElement) {
 		node.showPopover();
@@ -107,9 +152,13 @@
 		node.style.top = `${p.top}px`;
 	}
 
-	/** It closes on a press outside it or the field, a scroll outside it, a resize, or the window losing focus. */
+	/**
+	 * It closes on a press outside it, the field and a folder's menu, a scroll outside it, a resize, or the window
+	 * losing focus.
+	 */
 	function dismissals(node: HTMLDivElement) {
-		const outside = (e: Event) => e.target instanceof Node && !node.contains(e.target) && !field?.contains(e.target);
+		const outside = (e: Event) =>
+			e.target instanceof Node && !node.contains(e.target) && !field?.contains(e.target) && !(e.target instanceof Element && e.target.closest('[role="menu"]'));
 		const onpointerdown = (e: PointerEvent) => outside(e) && close(false);
 		const onscroll = (e: Event) => outside(e) && close(false);
 		const onleave = () => close(false);
@@ -148,9 +197,11 @@
 			e.preventDefault();
 			focusRow(focusable);
 		} else if (e.key === 'Enter') {
-			// Enter while filtering takes the first match.
+			// Enter while filtering takes the first match, or makes the folder when nothing matches.
 			e.preventDefault();
-			if (filtering && rows[0]) choose(rows[0].id);
+			if (!filtering) return;
+			if (rows[0]) choose(rows[0].id);
+			else void create();
 		}
 	}
 
@@ -158,7 +209,8 @@
 		const at = (i: number) => rows[i]?.id;
 		switch (e.key) {
 			case 'ArrowDown':
-				focusRow(at(index + 1));
+				if (index === rows.length - 1) popover?.querySelector<HTMLElement>('.create')?.focus();
+				else focusRow(at(index + 1));
 				break;
 			case 'ArrowUp':
 				if (index === 0) popover?.querySelector<HTMLInputElement>('input')?.focus();
@@ -212,7 +264,7 @@
 
 {#if open}
 	<div class="picker" role="dialog" aria-label="Choose a folder" tabindex="-1" popover="manual" bind:this={popover} onkeydown={onPopoverKey} {@attach placed} {@attach dismissals}>
-		<input type="search" bind:value={filter} placeholder="Filter folders" aria-label="Filter folders" autocomplete="off" onkeydown={onFilterKey} />
+		<input type="search" bind:value={filter} placeholder="Find or create a folder…" aria-label="Find or create a folder" autocomplete="off" onkeydown={onFilterKey} />
 		{#if rows.length}
 			<ul class="tree" role="tree" aria-label="Folders">
 				{#each rows as row, i (row.id)}
@@ -223,9 +275,13 @@
 						aria-selected={row.id === value}
 						aria-expanded={row.hasChildren ? expanded.has(row.id) : undefined}
 						tabindex={row.id === focusable ? 0 : -1}
+						class={{ 'menu-open': row.id === menuFor }}
+						aria-haspopup={row.id === UNSORTED_ID ? undefined : 'menu'}
+						aria-keyshortcuts={row.id === UNSORTED_ID ? undefined : 'Shift+F10'}
 						style:--depth={row.depth - 1}
 						onclick={() => choose(row.id)}
 						onkeydown={(e) => onRowKey(e, row, i)}
+						{@attach row.id !== UNSORTED_ID && menuTrigger((at, keyboard, el) => folderMenu(row.id, at, el, keyboard))}
 					>
 						{#if row.hasChildren}
 							<!-- Clicking the arrow opens or closes the folder; keyboard users use Right and Left. -->
@@ -240,13 +296,50 @@
 						{:else}
 							<span class="count"><span class="visually-hidden">, </span>{row.count}<span class="visually-hidden"> {row.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>
 						{/if}
+						{#if row.id !== UNSORTED_ID}
+							<!-- A pointer route to the menu; keyboard users open it with Shift+F10 or the menu key on the folder. -->
+							<Tip text="More actions (Shift+F10)"
+								><span
+									class="more"
+									aria-hidden="true"
+									data-menu-button
+									onclick={(e) => {
+										e.stopPropagation();
+										folderMenu(row.id, { kind: 'below', rect: e.currentTarget.getBoundingClientRect() }, e.currentTarget.closest('li')!, false);
+									}}><Ellipsis /></span
+								></Tip
+							>
+						{/if}
 					</li>
 				{/each}
 			</ul>
-		{:else}
-			<p class="empty">No folder matches "{filter.trim()}".</p>
+		{/if}
+		{#if filtering}
+			<!-- Makes a top-level folder of what was typed; after any matches, so Enter on a match doesn't make a copy. -->
+			<button
+				type="button"
+				class="create"
+				onclick={() => void create()}
+				onkeydown={(e) => {
+					if (e.key !== 'ArrowUp') return;
+					e.preventDefault();
+					if (rows.length) focusRow(rows[rows.length - 1]!.id);
+					else popover?.querySelector<HTMLInputElement>('input')?.focus();
+				}}><FolderPlus />New folder "{typed}"</button
+			>
 		{/if}
 	</div>
+{/if}
+
+{#if newInside}
+	<FolderDialog
+		parentId={newInside}
+		ondone={(made) => made !== value && onchange(made)}
+		onclose={() => {
+			newInside = null;
+			field?.focus();
+		}}
+	/>
 {/if}
 
 <style>
@@ -361,10 +454,62 @@
 		flex: none;
 		color: var(--accent);
 	}
-	.empty {
-		margin: 0;
-		padding: var(--space-2) var(--space-3);
+	.more {
+		display: inline-grid;
+		place-items: center;
+		width: var(--target);
+		height: var(--target);
+		margin-right: calc(-1 * var(--space-3));
+		flex: none;
+		border-radius: var(--radius);
 		color: var(--text-2);
-		font-size: var(--step--1);
+	}
+	.more:hover {
+		color: var(--text);
+	}
+	/* With a mouse, "…" takes the count's or tick's place while the folder is hovered, focused or has its menu open,
+	   as in the sidebar. */
+	@media (hover: hover) and (pointer: fine) {
+		.more {
+			display: none;
+		}
+		li:hover .more,
+		li:focus-visible .more,
+		li.menu-open .more {
+			display: inline-grid;
+		}
+		li:has(.more):hover :is(.count, :global(.check)),
+		li:has(.more):focus-visible :is(.count, :global(.check)),
+		li.menu-open :is(.count, :global(.check)) {
+			display: none;
+		}
+	}
+	/* The row that makes a folder of what was typed: quiet, like a tree row, with the folder-plus icon. */
+	.create {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		justify-content: flex-start;
+		padding: 0 var(--space-3) 0 var(--space-1);
+		border: none;
+		background: transparent;
+		color: var(--text);
+		font-weight: 400;
+		text-align: start;
+	}
+	.create :global(svg) {
+		flex: none;
+		color: var(--text-2);
+	}
+	@media (hover: hover) {
+		.create:hover {
+			background: var(--surface-2);
+		}
+	}
+	@media (pointer: coarse) {
+		li {
+			-webkit-touch-callout: none;
+		}
 	}
 </style>
