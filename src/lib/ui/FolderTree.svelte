@@ -280,9 +280,6 @@
 	li.picked {
 		background: var(--surface-2);
 	}
-	li[aria-selected='true'] {
-		box-shadow: inset 3px 0 0 var(--accent);
-	}
 	.box {
 		display: inline-grid;
 		place-items: center;
