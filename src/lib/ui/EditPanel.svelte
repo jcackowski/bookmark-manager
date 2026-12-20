@@ -131,7 +131,8 @@
 		{#if heading}
 			<div class="heading-at">{@render heading(`${id}-heading`)}</div>
 		{:else}
-			<svelte:element this={`h${headingLevel}`} id="{id}-heading" class="heading">Edit bookmark</svelte:element>
+			<!-- Focusable from script: a tap in a narrow window opens the panel with focus here, not in a field. -->
+			<svelte:element this={`h${headingLevel}`} id="{id}-heading" class="heading" tabindex="-1">Edit bookmark</svelte:element>
 		{/if}
 		<!-- In the header, which is always the close button's height, so it comes and goes without moving anything. -->
 		<span class={['saved', saved && 'shown']} aria-hidden="true"><Check />Saved</span>

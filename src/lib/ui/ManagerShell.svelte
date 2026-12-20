@@ -81,6 +81,7 @@
 	import AddBookmarkDialog from '#lib/ui/AddBookmarkDialog.svelte';
 	import BookmarkList from '#lib/ui/BookmarkList.svelte';
 	import { DeviceSortState, LIST_SORTS } from '#lib/ui/device-sort.svelte.ts';
+	import { BackStack, setBackStack } from '#lib/ui/back-stack.ts';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import { DragState, dropZone, type DragPayload, type DropTarget } from '#lib/ui/drag.svelte.ts';
 	import DragLayer from '#lib/ui/DragLayer.svelte';
@@ -106,6 +107,8 @@
 	import { setToast, ToastState } from '#lib/ui/toast.svelte.ts';
 	import PlaceEntry from '#lib/ui/PlaceEntry.svelte';
 	import SettingsView from '#lib/ui/SettingsView.svelte';
+	import SlideLayer from '#lib/ui/SlideLayer.svelte';
+	import { swipe } from '#lib/ui/swipe.ts';
 	import SyncDot from '#lib/ui/SyncDot.svelte';
 	import TagDialog from '#lib/ui/TagDialog.svelte';
 	import TagList from '#lib/ui/TagList.svelte';
@@ -114,7 +117,9 @@
 	/**
 	 * The app: folders, the bookmarks in the chosen folder (or matching a search), and the edit panel. Wide windows
 	 * show all three side by side, medium ones two (the edit panel takes the list's place unless the folders are
-	 * hidden), and narrow ones (the side panel, phones) one at a time, with the folders in a drawer. The folder
+	 * hidden), and narrow ones (the side panel, phones) one at a time, with the folders in a drawer and the edit panel
+	 * sliding over the list; there, Back closes the drawer, the edit panel or a dialog over it, and a swipe right on the
+	 * list opens the drawer. The folder
 	 * sidebar and, with three panes, the edit pane can be resized; their widths stay on the device. Beside a page (the
 	 * side panel) two tabs split saving from browsing: Save, for the page in view, and Library, the app as above.
 	 */
@@ -123,6 +128,7 @@
 	const sync = setSync(platform.sync ? new SyncState(lib, platform.sync) : null);
 	const menu = setMenu(new MenuState());
 	const toasts = setToast(new ToastState());
+	const back = setBackStack(new BackStack({ push: () => platform.pushHistory(), back: (steps) => history.go(-steps) }));
 	const finder = platform.pages ? new PageFinder(platform.pages, lib) : null;
 	/** Whether this build may read other sites' pages for preview images; null until known, or where it can't. */
 	let imagesAllowed = $state<boolean | null>(null);
@@ -166,6 +172,9 @@
 	let query = $state('');
 	let pane = $state<Pane>('list');
 	let drawerOpen = $state(false);
+	let drawerEl: HTMLDivElement | undefined = $state();
+	/** How far open a finger has pulled the drawer, 0 to 1; null when no finger is moving it. */
+	let drawerPull = $state<number | null>(null);
 	let dialog = $state<DialogState>(null);
 	let searchInput: HTMLInputElement | undefined = $state();
 	/** The main pane's sticky toolbar's height: rows reached by keyboard scroll into view below it. */
@@ -234,7 +243,8 @@
 	/** The folders as a pane beside the list; narrow windows have the drawer instead. */
 	const treeInPane = $derived(!narrow);
 	const drawerShown = $derived(narrow && drawerOpen);
-	const showList = $derived(columns === 3 || (columns === 2 && !edited) || (narrow && (pane === 'list' || !edited)));
+	/** In a narrow window the list stays under the edit panel, which slides over it, so it keeps its place. */
+	const showList = $derived(columns === 3 || (columns === 2 && !edited) || narrow);
 	const showEdit = $derived(!!edited && (!narrow || pane === 'edit'));
 	/** The sidebar's width, fitted to this window. */
 	const treeWidth = $derived(fitWidth(sidebar.width, SIDEBAR.min, sidebarMax(width)));
@@ -244,7 +254,7 @@
 	const editWidth = $derived(fitWidth(editPane.width, EDIT_PANE.min, editWidthMax));
 	/** The panes in view side by side: wide windows show the edit pane only while a bookmark is being edited. */
 	const gridColumns = $derived(
-		[treeInPane && `${treeWidth}px`, showList && 'minmax(0, 1fr)', showEdit && (showList ? `${editWidth}px` : 'minmax(0, 1fr)')]
+		[treeInPane && `${treeWidth}px`, showList && 'minmax(0, 1fr)', showEdit && !narrow && (showList ? `${editWidth}px` : 'minmax(0, 1fr)')]
 			.filter(Boolean)
 			.join(' ')
 	);
@@ -335,7 +345,7 @@
 		const folder = save.kind === 'exists' && b ? homeOf(lib.library, b) : UNSORTED_ID;
 		chooseFolder(folder);
 		reveal(folder);
-		drawerOpen = false;
+		hideDrawer();
 		toasts.show(save.kind === 'exists' ? `Already in ${folderPath(lib.library, folder)}.` : 'Saved to Unsorted.');
 		void edit(save.id);
 	}
@@ -397,10 +407,14 @@
 	}
 
 	async function edit(id: string) {
+		// A tap in a narrow window puts focus on the heading rather than the first field, so the on-screen keyboard
+		// doesn't come up over the panel as it slides in.
+		const tapped = narrow && matchMedia('(pointer: coarse)').matches && !document.activeElement?.matches(':focus-visible');
 		editing = id;
 		pane = 'edit';
 		await tick();
-		document.getElementById('edit-panel')?.querySelector<HTMLElement>('input')?.focus();
+		const panel = document.getElementById('edit-panel');
+		panel?.querySelector<HTMLElement>(tapped ? 'h2, h3' : 'input')?.focus();
 	}
 
 	async function closeEdit() {
@@ -411,16 +425,38 @@
 		document.querySelector<HTMLElement>(`[data-bookmark="${id}"]`)?.focus();
 	}
 
+	/** A swipe left on the open drawer or its scrim pushes it shut, following the finger. */
+	const swipeDrawerShut = () => ({
+		direction: 'left' as const,
+		width: () => drawerEl?.offsetWidth ?? 0,
+		enabled: () => drawerShown && !drag.current,
+		onmove: (d: number) => (drawerPull = 1 - Math.min(1, Math.max(0, d / (drawerEl?.offsetWidth || 1)))),
+		onend: (commit: boolean) => {
+			drawerPull = null;
+			if (commit) void closeDrawer('button');
+		}
+	});
+
+	/** Takes the open drawer's Back entry off when it closes some other way. */
+	let closeDrawerOnBack = () => {};
+
+	function hideDrawer() {
+		drawerOpen = false;
+		closeDrawerOnBack();
+		closeDrawerOnBack = () => {};
+	}
+
 	/** Opens the folders drawer in a narrow window, with focus on the open place or folder. */
 	async function openDrawer() {
 		drawerOpen = true;
+		closeDrawerOnBack = back.open(() => void closeDrawer('button'));
 		await tick();
 		document.querySelector<HTMLElement>('#folders-pane [aria-current="page"], #folders-pane [role="tree"] [tabindex="0"]')?.focus();
 	}
 
 	/** Closes the drawer, with focus on the list's heading (after choosing a folder) or back on the folders button. */
 	async function closeDrawer(focus: 'list' | 'button') {
-		drawerOpen = false;
+		hideDrawer();
 		await tick();
 		document.getElementById(focus === 'list' ? 'list-heading' : 'folders-button')?.focus();
 	}
@@ -760,7 +796,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={onWindowKey} />
+<svelte:window onkeydown={onWindowKey} onpopstate={() => back.popped()} />
 
 <!-- While the drawer is open, the rest of the app is inert: focus and screen readers stay in the drawer. -->
 <div class={['app', columns >= 2 && 'side-by-side']} bind:clientWidth={width} inert={drawerShown}>
@@ -871,7 +907,23 @@
 			{/if}
 
 			{#if showList}
-				<section class="pane list-pane" aria-labelledby="list-heading" style:scroll-padding-top="{toolbarHeight}px">
+				<!-- In a narrow window: under the edit panel while it's open, and a swipe right pulls the drawer open. -->
+				<section
+					class="pane list-pane"
+					aria-labelledby="list-heading"
+					style:scroll-padding-top="{toolbarHeight}px"
+					inert={narrow && showEdit}
+					{@attach swipe(() => ({
+						direction: 'right',
+						width: () => drawerEl?.offsetWidth ?? 0,
+						enabled: () => narrow && !drawerShown && !showEdit && !selection.mode && !drag.current && !dialog,
+						onmove: (d) => (drawerPull = Math.min(1, Math.max(0, d / (drawerEl?.offsetWidth || 1)))),
+						onend: (commit) => {
+							drawerPull = null;
+							if (commit) void openDrawer();
+						}
+					}))}
+				>
 					<div class="toolbar" bind:offsetHeight={toolbarHeight}>
 						<!-- Settings has nothing to search or add, so only its heading shows. -->
 						{#if !inSettings}
@@ -998,13 +1050,25 @@
 			{/if}
 
 			{#if showEdit && edited}
-				<div class="pane edit-pane" id="edit-panel">
-					<EditPanel bookmark={edited} onclose={closeEdit} ontrash={() => trashBookmarkAndTell(edited.id)} />
-				</div>
+				{#if narrow}
+					<SlideLayer onclose={closeEdit}>
+						{#snippet children(close)}
+							{@render editPaneView(edited, close)}
+						{/snippet}
+					</SlideLayer>
+				{:else}
+					{@render editPaneView(edited, closeEdit)}
+				{/if}
 			{/if}
 		</div>
 	{/if}
 </div>
+
+{#snippet editPaneView(bookmark: BookmarkRecord, close: () => void)}
+	<div class="pane edit-pane" id="edit-panel">
+		<EditPanel {bookmark} onclose={close} ontrash={() => trashBookmarkAndTell(bookmark.id)} />
+	</div>
+{/snippet}
 
 {#snippet foldersButton()}
 	<div class="folders-at"><Tip text="Folders"
@@ -1128,9 +1192,17 @@
 {#if narrow && lib.phase === 'ready'}
 	<!-- The scrim is a pointer shortcut for closing; keyboard users have Escape and the close button. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div class={['scrim', drawerShown && 'open']} onclick={() => closeDrawer('button')}></div>
 	<div
-		class={['drawer', drawerShown && 'open']}
+		class={['scrim', drawerShown && 'open', drawerPull !== null && 'pulled']}
+		style:opacity={drawerPull ?? undefined}
+		onclick={() => closeDrawer('button')}
+		{@attach swipe(swipeDrawerShut)}
+	></div>
+	<div
+		class={['drawer', drawerShown && 'open', drawerPull !== null && 'pulled']}
+		style:translate={drawerPull === null ? undefined : `${(drawerPull - 1) * 100}% 0`}
+		bind:this={drawerEl}
+		{@attach swipe(swipeDrawerShut)}
 		id="folders-pane"
 		role="dialog"
 		aria-modal="true"
@@ -1604,6 +1676,14 @@
 		opacity: 1;
 		pointer-events: auto;
 	}
+	/* While a finger moves the drawer, it and the scrim follow it at once; let go, they ease the rest of the way. */
+	.drawer.pulled {
+		visibility: visible;
+		transition: none;
+	}
+	.scrim.pulled {
+		transition: none;
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.drawer,
 		.drawer.open {
@@ -1618,6 +1698,10 @@
 			transition:
 				opacity 200ms ease,
 				visibility 0s;
+		}
+		.drawer.pulled {
+			opacity: 1;
+			transition: none;
 		}
 	}
 </style>

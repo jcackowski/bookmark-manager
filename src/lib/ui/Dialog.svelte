@@ -1,14 +1,17 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
+	import { getBackStack } from '#lib/ui/back-stack.ts';
+	import { swipe } from '#lib/ui/swipe.ts';
 	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
 	 * A modal dialog, open while it is shown. The browser keeps focus inside it, closes it on Escape and returns
 	 * focus to where it was. `children` gets a `close` function; closing in any way calls `onclose`. A `large` dialog is
 	 * wider, and in narrow windows fills the window, sliding in from the right and back out unless opened from the
-	 * keyboard. A large dialog scrolls as a whole under a header that stays put: the title and `top`, such as a
-	 * filter box. `closeButton` puts a close × beside the title.
+	 * keyboard; there a swipe right moves it with the finger and closes it, and Back closes it. A large dialog scrolls
+	 * as a whole under a header that stays put: the title and `top`, such as a filter box. `closeButton` puts a close
+	 * × beside the title.
 	 */
 	interface Props {
 		title: string;
@@ -23,30 +26,53 @@
 	let { title, large = false, closeButton = false, top, onclose, children }: Props = $props();
 
 	const id = $props.id();
-	let dialog: HTMLDialogElement | undefined;
+	let dialog: HTMLDialogElement | undefined = $state();
 	/** The header's height, kept clear when focus scrolls a row into view (WCAG 2.4.11). */
 	let headerHeight = $state(0);
 
-	let leaving = false;
+	const back = getBackStack();
+	/** How long the slide in or out takes over the whole width, in ms. */
+	const SLIDE_MS = 300;
 
-	/** Whether this dialog slides: large, in a narrow window, not opened from the keyboard, motion not reduced. */
+	let leaving = false;
+	/** How far a finger has moved the dialog to the right, in px; null when no finger is. */
+	let pulled = $state<number | null>(null);
+	/** Takes this dialog's Back entry off, when it closes some other way than Back. */
+	let takeBackEntry = () => {};
+
+	/** Whether this dialog fills a narrow window: large, below 680px. */
+	function fillsWindow() {
+		return large && matchMedia('(max-width: 679px)').matches;
+	}
+
+	/** Whether this dialog slides: filling a narrow window, not opened from the keyboard, motion not reduced. */
 	function slides(d: HTMLDialogElement) {
-		return large && !('instant' in d.dataset) && matchMedia('(max-width: 679px) and (prefers-reduced-motion: no-preference)').matches;
+		return fillsWindow() && !('instant' in d.dataset) && matchMedia('(prefers-reduced-motion: no-preference)').matches;
+	}
+
+	/** Slides the dialog and its backdrop from `from` to `to` (0 to 1 of its width), over the share of the slide left. */
+	function slide(d: HTMLDialogElement, from: number, to: number) {
+		const options: KeyframeAnimationOptions = {
+			duration: Math.max(100, SLIDE_MS * Math.abs(to - from)),
+			easing: getComputedStyle(d).getPropertyValue('--ease-drawer').trim() || 'ease-out',
+			// Sliding out, it stays out until it closes; sliding back, it leaves the dialog to a finger's next pull.
+			fill: to === 1 ? 'forwards' : 'none'
+		};
+		d.animate([{ opacity: 1 - from }, { opacity: 1 - to }], { ...options, pseudoElement: '::backdrop' });
+		return d.animate([{ translate: `${from * 100}% 0` }, { translate: `${to * 100}% 0` }], options).finished.catch(() => {});
 	}
 
 	/** Closes the dialog, sliding it out first when it slid in. */
 	function close() {
 		const d = dialog;
 		if (!d || leaving) return;
+		const from = pulled === null ? 0 : pulled / d.offsetWidth;
+		pulled = null;
 		if (!slides(d)) return d.close();
 		leaving = true;
 		// Nothing in it can be chosen again while it leaves.
 		d.inert = true;
-		const easing = getComputedStyle(d).getPropertyValue('--ease-drawer').trim() || 'ease-out';
-		d.animate([{ translate: '0 0' }, { translate: '100% 0' }], { duration: 300, easing }).finished.then(
-			() => d.close(),
-			() => d.close()
-		);
+		void slide(d, from, 1).then(() => d.close());
 	}
 </script>
 
@@ -56,9 +82,25 @@
 		// Opened from the keyboard (its trigger shows the focus ring), it appears without sliding in.
 		if (document.activeElement?.matches(':focus-visible')) d.dataset.instant = '';
 		d.showModal();
+		if (fillsWindow()) takeBackEntry = back.open(close);
+		return () => takeBackEntry();
 	}}
+	{@attach swipe(() => ({
+		direction: 'right',
+		enabled: () => fillsWindow() && !leaving,
+		onmove: (x) => (pulled = Math.max(0, x)),
+		onend: (commit) => {
+			if (!dialog) return;
+			if (commit) return close();
+			const from = pulled === null ? 0 : pulled / dialog.offsetWidth;
+			pulled = null;
+			if (slides(dialog)) void slide(dialog, from, 0);
+		}
+	}))}
 	class={{ large }}
 	style:scroll-padding-top={large ? `${headerHeight}px` : undefined}
+	style:translate={pulled === null ? undefined : `${pulled}px 0`}
+	style:--backdrop-opacity={pulled === null || !dialog ? undefined : 1 - pulled / dialog.offsetWidth}
 	aria-labelledby="{id}-title"
 	oncancel={(e) => {
 		// Escape slides a sliding dialog out rather than closing it at once.
@@ -66,7 +108,10 @@
 		e.preventDefault();
 		close();
 	}}
-	{onclose}
+	onclose={() => {
+		takeBackEntry();
+		onclose();
+	}}
 >
 	<div class="top" bind:offsetHeight={headerHeight}>
 		{#if closeButton}
@@ -135,8 +180,10 @@
 			translate: 100% 0;
 		}
 	}
+	/* Inherits from the dialog (Chrome 122, Safari 17.4), so a swipe can lift it as the dialog moves. */
 	dialog::backdrop {
-		background: rgb(10 16 24 / 0.45);
+		background: var(--scrim);
+		opacity: var(--backdrop-opacity, 1);
 	}
 	h2 {
 		font-family: var(--font-read);

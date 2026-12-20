@@ -7,6 +7,8 @@ import { googleDriveSync } from './sync.ts';
 
 const sync = googleDriveSync();
 
+const pushHistory = () => history.pushState(null, '');
+
 /** The test hook, in the e2e build only (`npm run build:ext:e2e`); every other build leaves out the check and the import. */
 const testHook: Platform['testHook'] = import.meta.env.MODE === 'e2e' ? (app) => void import('./e2e.ts').then((m) => m.installTestHook(app)) : undefined;
 
@@ -14,6 +16,7 @@ const testHook: Platform['testHook'] = import.meta.env.MODE === 'e2e' ? (app) =>
 export const managerPlatform: Platform = {
 	kind: 'extension',
 	folder: browserFolder,
+	pushHistory,
 	pages: pageReader,
 	sync,
 	testHook
@@ -23,6 +26,7 @@ export const managerPlatform: Platform = {
 export const sidePanelPlatform: Platform = {
 	kind: 'extension',
 	folder: browserFolder,
+	pushHistory,
 	pages: pageReader,
 	sync,
 	testHook,

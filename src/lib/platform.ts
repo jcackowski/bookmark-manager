@@ -74,6 +74,11 @@ export interface Platform {
 	/** The folder this build keeps its bookmarks in. */
 	folder(): Promise<Folder>;
 	/**
+	 * Adds a history entry at the same address, so Back closes the layer that just opened (`BackStack`) rather than
+	 * leaving the app. The web app's goes through SvelteKit's router, which owns the history there.
+	 */
+	pushHistory(): void;
+	/**
 	 * Where the app sits beside the page being read (the extension's side panel): the page in view, and a way to
 	 * hear when it changes. Absent where there is no such page.
 	 */

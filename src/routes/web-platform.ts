@@ -8,6 +8,7 @@ import { googleDriveSync } from './web-google.ts';
 export const webPlatform: Platform = {
 	kind: 'web',
 	folder: browserFolder,
+	pushHistory: () => void goto(location.href, { shallow: true, state: {} }),
 	sync: googleDriveSync(),
 	// The test hook, under the dev server only; builds leave out the check and the import.
 	testHook: import.meta.env.DEV ? (app) => void import('./e2e.ts').then((m) => m.installTestHook(app)) : undefined,
