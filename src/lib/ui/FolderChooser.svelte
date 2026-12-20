@@ -27,7 +27,7 @@
 	 * End, Right and Left to open and close. Typing in the filter lists the folders whose paths match, flat, then a row
 	 * that makes a top-level folder of that name; Enter there takes the first match, or makes the folder when nothing
 	 * matches. Each folder has a menu (New folder inside…) from its "…", right-click, a long press or Shift+F10. A folder
-	 * made here is chosen at once. Escape or Cancel closes without choosing.
+	 * made here is chosen at once. Escape or the close × closes without choosing.
 	 */
 	interface Props {
 		title: string;
@@ -219,7 +219,7 @@
 	}
 </script>
 
-<Dialog {title} large {onclose}>
+<Dialog {title} large closeButton {onclose}>
 	{#snippet children(close)}
 		<div
 			class="chooser"
@@ -306,9 +306,6 @@
 				{/if}
 			</div>
 			<p id="{id}-error" class="error" role="alert">{error}</p>
-			<div class="actions">
-				<button type="button" onclick={close}>Cancel</button>
-			</div>
 		</div>
 		{#if menu.current}
 			<Menu {...menu.current} onclose={(returnFocus, ring) => menu.close(returnFocus, ring)} />
@@ -493,9 +490,5 @@
 	}
 	.error:empty {
 		display: none;
-	}
-	.actions {
-		display: flex;
-		justify-content: flex-end;
 	}
 </style>

@@ -1,13 +1,23 @@
 <script lang="ts">
+	import X from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
+	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
 	 * A modal dialog, open while it is shown. The browser keeps focus inside it, closes it on Escape and returns
 	 * focus to where it was. `children` gets a `close` function; closing in any way calls `onclose`. A `large` dialog is
 	 * wider, and in narrow windows fills the window, sliding in from the right and back out unless opened from the
-	 * keyboard; its content fills it as a flex column.
+	 * keyboard; its content fills it as a flex column. `closeButton` puts a close × beside the title.
 	 */
-	let { title, large = false, onclose, children }: { title: string; large?: boolean; onclose: () => void; children: Snippet<[() => void]> } = $props();
+	interface Props {
+		title: string;
+		large?: boolean;
+		closeButton?: boolean;
+		onclose: () => void;
+		children: Snippet<[() => void]>;
+	}
+
+	let { title, large = false, closeButton = false, onclose, children }: Props = $props();
 
 	const id = $props.id();
 	let dialog: HTMLDialogElement | undefined;
@@ -52,7 +62,14 @@
 	}}
 	{onclose}
 >
-	<h2 id="{id}-title">{title}</h2>
+	{#if closeButton}
+		<div class="head">
+			<h2 id="{id}-title">{title}</h2>
+			<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
+		</div>
+	{:else}
+		<h2 id="{id}-title">{title}</h2>
+	{/if}
 	{@render children(close)}
 </dialog>
 
@@ -102,5 +119,22 @@
 		font-size: var(--step-2);
 		font-weight: 600;
 		margin: 0 0 var(--space-4);
+	}
+	/* The title with the close × at the end; the button reaches into the padding so its icon lines up with the edge. */
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		margin: 0 0 var(--space-4);
+	}
+	.head h2 {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+	}
+	.head button {
+		margin-block: calc(-1 * var(--space-2));
+		margin-right: calc(-1 * var(--space-2));
 	}
 </style>
