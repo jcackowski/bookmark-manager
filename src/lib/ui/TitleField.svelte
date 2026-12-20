@@ -30,6 +30,12 @@
 	const original = $derived(pageTitle.trim() || url);
 	const shown = $derived(own || original);
 
+	/** Makes the box as tall as its text, borders included. */
+	function fit(el: HTMLTextAreaElement) {
+		el.style.height = 'auto';
+		el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+	}
+
 	function start() {
 		byKeyboard = !!button?.matches(':focus-visible');
 		draft = shown;
@@ -41,7 +47,8 @@
 		if (!editing) return;
 		editing = false;
 		if (keep) {
-			const t = draft.trim();
+			// Line breaks pasted in become spaces: a title is one line.
+			const t = draft.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 			const next = t === original ? '' : t;
 			if (next !== own) onchange(next);
 		}
@@ -60,16 +67,20 @@
 
 <div class="title-field">
 	{#if editing}
-		<input
+		<!-- A box that grows with the title, so a long one can be read and edited whole. A title is one line: Enter saves. -->
+		<textarea
 			class="title-input"
 			bind:value={draft}
 			aria-label="Title"
 			autocomplete="off"
 			enterkeyhint="done"
+			rows="1"
 			{@attach (el) => {
+				fit(el);
 				el.focus();
 				el.select();
 			}}
+			oninput={(e) => fit(e.currentTarget)}
 			onblur={() => void finish(true, false)}
 			onkeydown={(e) => {
 				if (e.key === 'Enter') {
@@ -82,7 +93,7 @@
 					void finish(false, true);
 				}
 			}}
-		/>
+		></textarea>
 	{:else}
 		<button type="button" class="title" data-title-button aria-label="Edit title: {shown}" bind:this={button} onclick={start}>
 			<span class="text">{shown}</span><Pencil />
@@ -141,9 +152,13 @@
 		color: var(--text-2);
 	}
 	.title-input {
+		display: block;
 		margin-left: calc(-1 * var(--space-2));
 		width: calc(100% + var(--space-2));
+		min-height: 0;
 		padding: var(--space-2);
+		resize: none;
+		overflow: hidden;
 	}
 	.original {
 		margin: var(--space-1) 0 0;

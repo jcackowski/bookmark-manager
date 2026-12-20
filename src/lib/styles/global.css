@@ -50,7 +50,9 @@ a {
 	color: var(--accent);
 }
 
-button {
+/* A link that looks like a button: `<a class="button">`, for an action that goes to an address. */
+button,
+a.button {
 	font: inherit;
 	display: inline-flex;
 	align-items: center;
@@ -64,7 +66,11 @@ button {
 	color: var(--text);
 	cursor: pointer;
 }
-button:hover {
+a.button {
+	text-decoration: none;
+}
+button:hover,
+a.button:hover {
 	background: var(--surface-2);
 }
 button.primary {

@@ -75,7 +75,7 @@
 </script>
 
 {#if existing}
-	<EditPanel bookmark={existing} ontrash={() => void trash(existing.id)}>
+	<EditPanel bookmark={existing} openLink={false} ontrash={() => void trash(existing.id)}>
 		{#snippet heading(headingId)}
 			<h2 id={headingId} class="status saved">
 				<span id="{id}-status" class="status-text" tabindex="-1"

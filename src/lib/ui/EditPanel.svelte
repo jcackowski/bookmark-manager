@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
 	import { onDestroy, untrack, type Snippet } from 'svelte';
@@ -17,18 +18,20 @@
 	 * There's no Save: the notes save a moment after you stop typing, the title and the address when you leave them (so
 	 * a half-typed address isn't refused), the folder and tags when they're chosen, and anything left when the panel
 	 * closes. `ontrash` moves the bookmark to Trash.
+	 * `openLink` shows a link that opens the bookmark in a new tab (off where the bookmark is the page in view).
 	 */
 	interface Props {
 		bookmark: BookmarkRecord;
 		/** Closes the panel; without it there's no close button (the side panel's Save tab, which follows the page). */
 		onclose?: () => void;
 		ontrash: () => void;
+		openLink?: boolean;
 		headingLevel?: 2 | 3;
 		/** Takes the "Edit bookmark" heading's place; it must hold a heading with the id `${headingId}`. */
 		heading?: Snippet<[headingId: string]>;
 	}
 
-	let { bookmark, onclose, ontrash, headingLevel = 2, heading }: Props = $props();
+	let { bookmark, onclose, ontrash, openLink = true, headingLevel = 2, heading }: Props = $props();
 
 	const lib = getLibrary();
 	const toasts = getToast();
@@ -196,6 +199,9 @@
 		</div>
 		<div class="actions">
 			<button type="button" class="danger" onclick={ontrash}><Trash2 />Move to Trash</button>
+			{#if openLink}
+				<a class="button" href={bookmark.url} target="_blank" rel="noopener noreferrer">Open in new tab<ExternalLink /></a>
+			{/if}
 		</div>
 	</form>
 </section>
