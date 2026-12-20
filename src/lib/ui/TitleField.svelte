@@ -21,6 +21,8 @@
 
 	let editing = $state(false);
 	let draft = $state('');
+	/** The edit began from the keyboard (the title had a focus ring), not a tap or click. */
+	let byKeyboard = false;
 	let button: HTMLButtonElement | undefined = $state();
 
 	const own = $derived(title.trim());
@@ -29,6 +31,7 @@
 	const shown = $derived(own || original);
 
 	function start() {
+		byKeyboard = !!button?.matches(':focus-visible');
 		draft = shown;
 		editing = true;
 	}
@@ -44,7 +47,8 @@
 		}
 		if (!refocus) return;
 		await tick();
-		button?.focus();
+		// Begun with a tap, the soft keyboard's Done shouldn't leave a focus ring behind.
+		button?.focus(byKeyboard ? undefined : { focusVisible: false });
 	}
 
 	async function useOriginal() {

@@ -11,7 +11,8 @@
 	 * wider, and in narrow windows fills the window, sliding in from the right and back out unless opened from the
 	 * keyboard; there a swipe right moves it with the finger and closes it, and Back closes it. A large dialog scrolls
 	 * as a whole under a header that stays put: the title and `top`, such as a filter box. `closeButton` puts a close
-	 * × beside the title.
+	 * × beside the title. Opened by touch, no text box takes focus (so the on-screen keyboard stays down): the element
+	 * marked `data-touch-focus` does, else the title, and closing gives focus back without a focus ring.
 	 */
 	interface Props {
 		title: string;
@@ -39,6 +40,9 @@
 	let pulled = $state<number | null>(null);
 	/** Takes this dialog's Back entry off, when it closes some other way than Back. */
 	let takeBackEntry = () => {};
+	/** Opened by a tap, not the keyboard or a mouse; and what had focus then. */
+	let touchOpened = false;
+	let opener: HTMLElement | null = null;
 
 	/** Whether this dialog fills a narrow window: large, below 680px. */
 	function fillsWindow() {
@@ -80,7 +84,15 @@
 	{@attach (d) => {
 		dialog = d;
 		// Opened from the keyboard (its trigger shows the focus ring), it appears without sliding in.
-		if (document.activeElement?.matches(':focus-visible')) d.dataset.instant = '';
+		const keyboard = !!document.activeElement?.matches(':focus-visible');
+		if (keyboard) d.dataset.instant = '';
+		touchOpened = !keyboard && matchMedia('(pointer: coarse)').matches;
+		opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		if (touchOpened) {
+			// The browser focuses what has autofocus as the dialog opens: move it off any text box.
+			for (const el of d.querySelectorAll('[autofocus]')) el.removeAttribute('autofocus');
+			(d.querySelector('[data-touch-focus]') ?? d.querySelector(`#${CSS.escape(id)}-title`))?.setAttribute('autofocus', '');
+		}
 		d.showModal();
 		if (fillsWindow()) takeBackEntry = back.open(close);
 		return () => takeBackEntry();
@@ -110,17 +122,22 @@
 	}}
 	onclose={() => {
 		takeBackEntry();
+		// The browser puts focus back where it was, ringed if the soft keyboard was used: after a tap, put it back plainly.
+		if (touchOpened && opener?.isConnected && document.activeElement === opener) {
+			opener.blur();
+			opener.focus({ focusVisible: false });
+		}
 		onclose();
 	}}
 >
 	<div class="top" bind:offsetHeight={headerHeight}>
 		{#if closeButton}
 			<div class="head">
-				<h2 id="{id}-title">{title}</h2>
+				<h2 id="{id}-title" tabindex="-1">{title}</h2>
 				<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
 			</div>
 		{:else}
-			<h2 id="{id}-title">{title}</h2>
+			<h2 id="{id}-title" tabindex="-1">{title}</h2>
 		{/if}
 		{@render top?.()}
 	</div>

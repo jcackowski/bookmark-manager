@@ -257,6 +257,7 @@
 								aria-selected={row.id === chosen}
 								aria-expanded={row.hasChildren ? expanded.has(row.id) : undefined}
 								tabindex={row.id === focusable ? 0 : -1}
+								data-touch-focus={row.id === focusable ? '' : undefined}
 								class={{ 'menu-open': row.id === menuFor }}
 								aria-haspopup={menuable ? 'menu' : undefined}
 								aria-keyshortcuts={menuable ? 'Shift+F10' : undefined}
