@@ -7,13 +7,14 @@
 	import type { BookmarkRecord } from '#lib/core/types.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 	import FolderPicker from '#lib/ui/FolderPicker.svelte';
+	import TagField from '#lib/ui/TagField.svelte';
 	import Tip from '#lib/ui/Tip.svelte';
 	import { getToast } from '#lib/ui/toast.svelte.ts';
 
 	/**
-	 * Edits one bookmark: your own title, your notes, its address and its folder. There's no Save: the title and notes
-	 * save a moment after you stop typing, the address when you leave it (so a half-typed one isn't refused), the folder
-	 * when it's chosen, and anything left when the panel closes. `ontrash` moves the bookmark to Trash.
+	 * Edits one bookmark: your own title, its folder, its tags, your notes and its address. There's no Save: the title and
+	 * notes save a moment after you stop typing, the address when you leave it (so a half-typed one isn't refused), the
+	 * folder and tags when they're chosen, and anything left when the panel closes. `ontrash` moves the bookmark to Trash.
 	 */
 	interface Props {
 		bookmark: BookmarkRecord;
@@ -156,6 +157,11 @@
 					void save(['folderId']);
 				}}
 			/>
+		</div>
+		<div class="field">
+			<label for="{id}-tags" id="{id}-tags-label">Tags</label>
+			<!-- Another bookmark starts with an empty box. -->
+			{#key bookmark.id}<TagField id="{id}-tags" {bookmark} onsaved={showSaved} />{/key}
 		</div>
 		<div class="field">
 			<label for="{id}-notes">Notes</label>

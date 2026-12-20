@@ -3,7 +3,7 @@
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import type { Snippet } from 'svelte';
-	import { folderPath, homeOf, type Library } from '#lib/core/library.ts';
+	import { folderPath, homeOf, tagsOf, type Library } from '#lib/core/library.ts';
 	import { shortDate } from '#lib/core/time.ts';
 	import { clippedUrl, shownHost, shownTitle, type BookmarkRecord } from '#lib/core/types.ts';
 	import type { DragPayload, DragState } from '#lib/ui/drag.svelte.ts';
@@ -143,6 +143,7 @@
 	>
 		{#each bookmarks as b (b.id)}
 			{@const title = shownTitle(b)}
+			{@const rowTags = tagsOf(library, b)}
 			<!-- The row's click is a shortcut to Edit; the keyboard route is Edit in the row's menu. -->
 			{@const picked = selection.has('bookmark', b.id)}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -185,6 +186,11 @@
 						<time datetime={b.created}>{shortDate(b.created)}</time>
 						{#if showFolder}<span class="folder">in {folderPath(library, homeOf(library, b))}</span>{/if}
 					</p>
+					{#if rowTags.length}
+						<ul class="tags" aria-label="Tags">
+							{#each rowTags as t (t.id)}<li>{t.name}</li>{/each}
+						</ul>
+					{/if}
 				</div>
 				<Tip text="More actions"><button
 					type="button"
@@ -350,6 +356,26 @@
 	}
 	time {
 		white-space: nowrap;
+	}
+	/* Quiet outlined chips, so they show on a hovered or chosen row as well as a plain one. */
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+		list-style: none;
+		margin: var(--space-1) 0 0;
+		padding: 0;
+	}
+	.tags li {
+		max-width: 100%;
+		padding: 0 var(--space-2);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		color: var(--text-2);
+		font-size: var(--step--1);
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 	.more {
 		margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) 0 0;
