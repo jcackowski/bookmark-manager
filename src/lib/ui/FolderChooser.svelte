@@ -219,7 +219,7 @@
 	}
 </script>
 
-<Dialog {title} {onclose}>
+<Dialog {title} large {onclose}>
 	{#snippet children(close)}
 		<div
 			class="chooser"
@@ -337,15 +337,29 @@
 	.chooser input {
 		flex: none;
 	}
-	/* The list scrolls inside the dialog, which keeps a steady height as the filter narrows it. */
+	@media (max-width: 679px) {
+		.chooser {
+			flex: 1;
+			min-height: 0;
+		}
+	}
+	/* The list scrolls inside the dialog: as tall as its folders, up to what the window allows or 40rem, or the rest
+	   of the full-window dialog in narrow windows. */
 	.list {
 		display: flex;
 		flex-direction: column;
 		gap: 1px;
-		height: min(24rem, calc(100dvh - 16rem));
+		max-height: min(40rem, calc(100dvh - 16rem));
 		overflow-y: auto;
 		margin: 0 calc(-1 * var(--space-2));
 		padding: 0 var(--space-2);
+	}
+	@media (max-width: 679px) {
+		.list {
+			flex: 1;
+			max-height: none;
+			min-height: 0;
+		}
 	}
 	/* The rows follow the sidebar's tree: 1px apart, indented by depth, the ticked one shaded. */
 	.tree {

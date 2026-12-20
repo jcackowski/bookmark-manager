@@ -146,6 +146,18 @@
 			<p id="{id}-title-hint" class="hint">Shown instead of the page's title. Leave empty to use the page's own.</p>
 		</div>
 		<div class="field">
+			<label for="{id}-folder" id="{id}-folder-label">Folder</label>
+			<FolderPicker
+				id="{id}-folder"
+				library={lib.library}
+				value={fields.folderId}
+				onchange={(folderId) => {
+					fields.folderId = folderId;
+					void save(['folderId']);
+				}}
+			/>
+		</div>
+		<div class="field">
 			<label for="{id}-notes">Notes</label>
 			<textarea id="{id}-notes" bind:value={fields.notes} oninput={typed}></textarea>
 		</div>
@@ -163,18 +175,6 @@
 			/>
 			<!-- A line kept for it, so the fields below don't move when it shows. -->
 			<p id="{id}-url-error" class="url-error error" role="alert">{urlError}</p>
-		</div>
-		<div class="field">
-			<label for="{id}-folder" id="{id}-folder-label">Folder</label>
-			<FolderPicker
-				id="{id}-folder"
-				library={lib.library}
-				value={fields.folderId}
-				onchange={(folderId) => {
-					fields.folderId = folderId;
-					void save(['folderId']);
-				}}
-			/>
 		</div>
 		<div class="actions">
 			<button type="button" class="danger" onclick={ontrash}><Trash2 />Move to Trash</button>

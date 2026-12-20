@@ -1,5 +1,4 @@
 <script lang="ts">
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import { folderPath, type Library } from '#lib/core/library.ts';
@@ -38,7 +37,6 @@
 >
 	{#if value === UNSORTED_ID}<Inbox />{:else}<FolderIcon />{/if}
 	<span class="path" id="{id}-path">{label}</span>
-	<ChevronDown />
 </button>
 
 {#if open}
@@ -58,7 +56,7 @@
 {/if}
 
 <style>
-	/* The field looks like the text inputs around it, with the folder's icon and a chevron for the list. */
+	/* The field looks like the text inputs around it, with the folder's icon. No chevron: it opens a dialog, not a list. */
 	.field {
 		display: flex;
 		align-items: center;

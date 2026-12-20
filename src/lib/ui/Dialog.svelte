@@ -3,22 +3,53 @@
 
 	/**
 	 * A modal dialog, open while it is shown. The browser keeps focus inside it, closes it on Escape and returns
-	 * focus to where it was. `children` gets a `close` function; closing in any way calls `onclose`.
+	 * focus to where it was. `children` gets a `close` function; closing in any way calls `onclose`. A `large` dialog is
+	 * wider, and in narrow windows fills the window, sliding in from the right and back out unless opened from the
+	 * keyboard; its content fills it as a flex column.
 	 */
-	let { title, onclose, children }: { title: string; onclose: () => void; children: Snippet<[() => void]> } = $props();
+	let { title, large = false, onclose, children }: { title: string; large?: boolean; onclose: () => void; children: Snippet<[() => void]> } = $props();
 
 	const id = $props.id();
 	let dialog: HTMLDialogElement | undefined;
 
-	const close = () => dialog?.close();
+	let leaving = false;
+
+	/** Whether this dialog slides: large, in a narrow window, not opened from the keyboard, motion not reduced. */
+	function slides(d: HTMLDialogElement) {
+		return large && !('instant' in d.dataset) && matchMedia('(max-width: 679px) and (prefers-reduced-motion: no-preference)').matches;
+	}
+
+	/** Closes the dialog, sliding it out first when it slid in. */
+	function close() {
+		const d = dialog;
+		if (!d || leaving) return;
+		if (!slides(d)) return d.close();
+		leaving = true;
+		// Nothing in it can be chosen again while it leaves.
+		d.inert = true;
+		const easing = getComputedStyle(d).getPropertyValue('--ease-drawer').trim() || 'ease-out';
+		d.animate([{ translate: '0 0' }, { translate: '100% 0' }], { duration: 300, easing }).finished.then(
+			() => d.close(),
+			() => d.close()
+		);
+	}
 </script>
 
 <dialog
 	{@attach (d) => {
 		dialog = d;
+		// Opened from the keyboard (its trigger shows the focus ring), it appears without sliding in.
+		if (document.activeElement?.matches(':focus-visible')) d.dataset.instant = '';
 		d.showModal();
 	}}
+	class={{ large }}
 	aria-labelledby="{id}-title"
+	oncancel={(e) => {
+		// Escape slides a sliding dialog out rather than closing it at once.
+		if (!slides(e.currentTarget)) return;
+		e.preventDefault();
+		close();
+	}}
 	{onclose}
 >
 	<h2 id="{id}-title">{title}</h2>
@@ -33,6 +64,35 @@
 		border-radius: var(--radius);
 		background: var(--surface);
 		color: var(--text);
+	}
+	dialog.large {
+		width: min(32rem, calc(100vw - 2rem));
+	}
+	/* Narrow (phones, the side panel): a large dialog is a full-window panel, so a long list gets all the room. */
+	@media (max-width: 679px) {
+		dialog.large {
+			width: 100%;
+			max-width: none;
+			height: 100dvh;
+			max-height: none;
+			margin: 0;
+			padding: var(--space-4) var(--space-3);
+			border: none;
+			border-radius: 0;
+		}
+		dialog.large[open] {
+			display: flex;
+			flex-direction: column;
+			animation: slide-in 300ms var(--ease-drawer);
+		}
+		dialog.large:global([data-instant]) {
+			animation: none;
+		}
+	}
+	@keyframes slide-in {
+		from {
+			translate: 100% 0;
+		}
 	}
 	dialog::backdrop {
 		background: rgb(10 16 24 / 0.45);

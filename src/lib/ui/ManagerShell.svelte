@@ -862,10 +862,11 @@
 							{/if}
 							<div class="title">
 								<h2 id="list-heading" class="list-heading" tabindex="-1" title={heading}>{heading}</h2>
+								<!-- Narrow windows leave the heading the room: the count is still announced, but not shown. -->
 								{#if inTrash}
-									<p class="count" role="status">{trashCount} {trashCount === 1 ? 'item' : 'items'}</p>
+									<p class={['count', narrow && 'visually-hidden']} role="status">{trashCount} {trashCount === 1 ? 'item' : 'items'}</p>
 								{:else if !inSettings}
-									<p class="count" role="status">
+									<p class={['count', narrow && 'visually-hidden']} role="status">
 										{bookmarks.length}
 										{bookmarks.length === 1 ? 'bookmark' : 'bookmarks'}{searching ? ` match "${query.trim()}"` : ''}
 									</p>
@@ -885,14 +886,27 @@
 								</div>
 							{:else if !inTrash && !inSettings && !searching && bookmarks.length > 1}
 								<div class="sort-at">
-									<button
-										type="button"
-										class="sort-button"
-										aria-haspopup="menu"
-										aria-expanded={menu.current?.label === 'Sort bookmarks'}
-										aria-label="Sort: {SORT_LABELS[sort]}"
-										onclick={sortMenu}><ArrowUpDown />{SORT_LABELS[sort]}<ChevronDown /></button
-									>
+									{#if narrow}
+										<Tip text="Sort: {SORT_LABELS[sort]}"
+											><button
+												type="button"
+												class="icon-button sort-icon"
+												aria-haspopup="menu"
+												aria-expanded={menu.current?.label === 'Sort bookmarks'}
+												aria-label="Sort: {SORT_LABELS[sort]}"
+												onclick={sortMenu}><ArrowUpDown /></button
+											></Tip
+										>
+									{:else}
+										<button
+											type="button"
+											class="sort-button"
+											aria-haspopup="menu"
+											aria-expanded={menu.current?.label === 'Sort bookmarks'}
+											aria-label="Sort: {SORT_LABELS[sort]}"
+											onclick={sortMenu}><ArrowUpDown />{SORT_LABELS[sort]}<ChevronDown /></button
+										>
+									{/if}
 								</div>
 							{/if}
 						</div>
@@ -1372,6 +1386,10 @@
 		background: transparent;
 		color: var(--text-2);
 		font-size: var(--step--1);
+	}
+	/* The icon-only Sort of narrow windows ends flush with the toolbar's edge, as ☰ starts flush with the other. */
+	.sort-icon {
+		margin-right: calc(-1 * var(--space-2));
 	}
 	.sort-button :global(svg:last-child) {
 		width: 0.875rem;
