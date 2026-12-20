@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { pageReader, tabImage } from '../page-image.ts';
+import { pageReader, tabPictures } from '../page-image.ts';
 import { isWebPage, saveAndShow } from '../save.ts';
 import { openSidePanel, openSidePanelOnToolbarClick } from '../side-panel.ts';
 
@@ -25,10 +25,10 @@ export default defineBackground(() => {
 		openSidePanel(windowId).catch((e) => console.error('Could not open the side panel.', e));
 	}
 
-	/** Saves the tab's page with its preview image, read while the menu's or shortcut's activeTab grant holds. */
-	async function saveTab(t: { id?: number; url?: string; title?: string; windowId?: number } | undefined) {
+	/** Saves the tab's page with its preview image and icon, read while the menu's or shortcut's activeTab grant holds. */
+	async function saveTab(t: { id?: number; url?: string; title?: string; favIconUrl?: string; windowId?: number } | undefined) {
 		if (!t?.url) return;
-		await saveAndShow({ url: t.url, title: t.title ?? '', image: await tabImage(t.id) }, t.id, t.windowId);
+		await saveAndShow({ url: t.url, title: t.title ?? '', ...(await tabPictures(t)) }, t.id, t.windowId);
 	}
 
 	browser.contextMenus.onClicked.addListener((info, tab) => {
@@ -36,12 +36,12 @@ export default defineBackground(() => {
 			openFor(tab?.url, tab?.windowId);
 			void saveTab(tab);
 		}
-		// Chrome doesn't give a link's text, so the linked page is read for its title and image when the optional leave
+		// Chrome doesn't give a link's text, so the linked page is read for its title and pictures when the optional leave
 		// to read every site is given; otherwise the bookmark shows its address until it gets a title.
 		if (info.menuItemId === 'save-link' && info.linkUrl) {
 			const url = info.linkUrl;
 			openFor(url, tab?.windowId);
-			void pageReader.readPage(url).then(({ image, title }) => saveAndShow({ url, title, image }, tab?.id, tab?.windowId));
+			void pageReader.readPage(url).then(({ image, icon, title }) => saveAndShow({ url, title, image, icon }, tab?.id, tab?.windowId));
 		}
 	});
 

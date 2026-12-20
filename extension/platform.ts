@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { browserFolder } from '#lib/core/browser-storage.ts';
 import type { Platform } from '#lib/platform.ts';
-import { pageReader, tabImage } from './page-image.ts';
+import { pageReader, tabPictures } from './page-image.ts';
 import { watchSaves } from './saved.ts';
 import { googleDriveSync } from './sync.ts';
 
@@ -24,13 +24,14 @@ export const sidePanelPlatform: Platform = {
 	beside: {
 		async currentPage() {
 			const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-			// The side panel gets no activeTab grant, so its image needs the leave to read every site.
-			return tab?.url ? { url: tab.url, title: tab.title ?? '', image: await tabImage(tab.id) } : null;
+			// The side panel gets no activeTab grant, so its image needs the leave to read every site; the icon the
+			// browser shows for the tab doesn't.
+			return tab?.url ? { url: tab.url, title: tab.title ?? '', ...(await tabPictures(tab)) } : null;
 		},
 		watch(onChange) {
 			const activated = () => onChange();
-			const updated = (_id: number, info: { url?: string; title?: string }, tab: { active: boolean }) => {
-				if (tab.active && (info.url !== undefined || info.title !== undefined)) onChange();
+			const updated = (_id: number, info: { url?: string; title?: string; favIconUrl?: string }, tab: { active: boolean }) => {
+				if (tab.active && (info.url !== undefined || info.title !== undefined || info.favIconUrl !== undefined)) onChange();
 			};
 			browser.tabs.onActivated.addListener(activated);
 			browser.tabs.onUpdated.addListener(updated);

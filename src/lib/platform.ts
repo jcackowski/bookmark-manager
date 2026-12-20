@@ -9,6 +9,8 @@ export interface Page {
 	title: string;
 	/** Its preview image, when it could be read; '' or absent otherwise. */
 	image?: string;
+	/** Its site's icon, when known; '' or absent otherwise. */
+	icon?: string;
 }
 
 /**
@@ -17,9 +19,10 @@ export interface Page {
  */
 export type BrowserSave = { kind: 'saved' | 'exists'; id: string } | { kind: 'failed' };
 
-/** What reading a page found: its preview image and its title, each '' when there's none. */
+/** What reading a page found: its preview image, its site's icon and its title, each '' when there's none. */
 export interface PageFound {
 	image: string;
+	icon: string;
 	title: string;
 }
 
@@ -32,7 +35,7 @@ export interface PageReader {
 	allowed(): Promise<boolean>;
 	/** Asks for it. Browsers allow asking only straight from a click, so call it first thing in one. */
 	allow(): Promise<boolean>;
-	/** What the page shows; both '' when it can't be read. */
+	/** What the page shows; all '' when it can't be read. */
 	readPage(url: string): Promise<PageFound>;
 }
 

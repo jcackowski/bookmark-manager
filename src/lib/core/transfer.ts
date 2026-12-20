@@ -102,6 +102,7 @@ export function importHtml(lib: Library, html: string, rootName: string, now: st
 						tags: [],
 						order: position,
 						image: '',
+						icon: '',
 						created,
 						updated: now,
 						trashed: null,

@@ -316,7 +316,7 @@ describe('top-level folder sort', () => {
 
 	it('saves one settings record, and nothing when the sort is already set', () => {
 		const change = setTopFolderSort(lib(), 'name-asc', T2);
-		expect(change.settings).toEqual([{ format: 3, id: 'settings', topFolderSort: 'name-asc', updated: T2 }]);
+		expect(change.settings).toEqual([{ format: 4, id: 'settings', topFolderSort: 'name-asc', updated: T2 }]);
 		expect(setTopFolderSort(lib(), 'manual', T2)).toEqual({ folders: [], bookmarks: [] });
 	});
 });
@@ -472,12 +472,21 @@ describe('images', () => {
 
 	it('fills in images and page titles only where there were none', () => {
 		let lib = base();
-		const page = (image: string, title: string) => ({ image, title });
+		const page = (image: string, title: string, icon = '') => ({ image, icon, title });
 		lib = applyChange(lib, fillFromPages(lib, new Map([['a', page('https://a.test/i.png', 'Page A')], ['b', page('', 'Page B')]]), T2));
 		expect(lib.bookmarks.get('a')).toMatchObject({ image: 'https://a.test/i.png', pageTitle: 'A', updated: T2 });
 		expect(lib.bookmarks.get('b')).toMatchObject({ image: '', pageTitle: 'Page B' });
 		const again = fillFromPages(lib, new Map([['a', page('https://a.test/other.png', 'Other')], ['b', page('', 'Other')], ['gone', page('https://x.test/i.png', 'X')]]), T3);
 		expect(again).toEqual({ folders: [], bookmarks: [] });
+	});
+
+	it('saves a page with its icon, and fills in an icon only where there was none', () => {
+		const { change } = savePage(base(), { url: 'https://new.test/', title: 'New', icon: 'https://new.test/icon.png' }, 'home', T2, 'n');
+		expect(change.bookmarks[0]!.icon).toBe('https://new.test/icon.png');
+		let lib = base();
+		lib = applyChange(lib, fillFromPages(lib, new Map([['a', { image: '', icon: 'https://a.test/icon.png', title: '' }]]), T2));
+		expect(lib.bookmarks.get('a')).toMatchObject({ icon: 'https://a.test/icon.png', updated: T2 });
+		expect(fillFromPages(lib, new Map([['a', { image: '', icon: 'https://a.test/other.png', title: '' }]]), T3)).toEqual({ folders: [], bookmarks: [] });
 	});
 });
 

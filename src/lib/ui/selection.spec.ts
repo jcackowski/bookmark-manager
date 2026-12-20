@@ -56,4 +56,54 @@ describe('SelectionState', () => {
 		s.clear();
 		expect(s.active('bookmark')).toBe(false);
 	});
+	it('lets go of a range when the last one toggled was let go', () => {
+		const order = ['a', 'b', 'c', 'd', 'e'];
+		const s = new SelectionState();
+		s.set('bookmark', order);
+		s.toggle('bookmark', 'b');
+		s.extend('bookmark', order, 'd');
+		expect([...s.ids].sort()).toEqual(['a', 'e']);
+		// The range becomes the anchor, still letting go.
+		s.extend('bookmark', order, 'e');
+		expect([...s.ids]).toEqual(['a']);
+	});
+	it('chooses a range when the last one toggled was chosen, keeping what is chosen inside it', () => {
+		const order = ['a', 'b', 'c', 'd'];
+		const s = new SelectionState();
+		s.toggle('bookmark', 'c');
+		s.toggle('bookmark', 'a');
+		s.extend('bookmark', order, 'd');
+		expect([...s.ids].sort()).toEqual(['a', 'b', 'c', 'd']);
+	});
+	it('chooses when nothing is chosen, even after letting go of the last one', () => {
+		const order = ['a', 'b', 'c'];
+		const s = new SelectionState();
+		s.toggle('bookmark', 'a');
+		s.toggle('bookmark', 'a');
+		s.extend('bookmark', order, 'c');
+		expect([...s.ids]).toEqual(['c']);
+	});
+	it('chooses just the target when the anchor is out of view', () => {
+		const s = new SelectionState();
+		s.toggle('bookmark', 'x');
+		s.toggle('bookmark', 'gone');
+		s.toggle('bookmark', 'gone');
+		s.extend('bookmark', ['a', 'b', 'x'], 'b');
+		expect([...s.ids].sort()).toEqual(['b', 'x']);
+	});
+	it('previews only the ids a Shift-click would change, and which way', () => {
+		const order = ['a', 'b', 'c', 'd'];
+		const s = new SelectionState();
+		s.toggle('bookmark', 'c');
+		s.toggle('bookmark', 'a');
+		expect(s.preview('bookmark', order, 'd')).toEqual({ ids: new Set(['b', 'd']), choose: true });
+		s.toggle('bookmark', 'a');
+		expect(s.preview('bookmark', order, 'd')).toEqual({ ids: new Set(['c']), choose: false });
+		s.extend('bookmark', order, 'd');
+		expect([...s.ids]).toEqual([]);
+	});
+	it('previews from the open item when nothing is chosen', () => {
+		const s = new SelectionState();
+		expect(s.preview('bookmark', ['a', 'b', 'c'], 'c', 'a')).toEqual({ ids: new Set(['a', 'b', 'c']), choose: true });
+	});
 });

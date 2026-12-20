@@ -15,14 +15,14 @@ const PER_SAVE = 12;
 export type Tried = Record<string, string>;
 
 /**
- * The bookmarks whose pages are worth reading, newest first: web pages missing an image or a page title, not in
- * Trash, whose page wasn't read in the last RETRY_DAYS.
+ * The bookmarks whose pages are worth reading, newest first: web pages missing a picture (both an image and an icon)
+ * or a page title, not in Trash, whose page wasn't read in the last RETRY_DAYS.
  */
 export function wantingPages(lib: Library, tried: Tried, now: string): BookmarkRecord[] {
 	const since = new Date(Date.parse(now) - RETRY_DAYS * 86_400_000).toISOString();
 	return [...lib.bookmarks.values()]
 		.filter(
-			(b) => !b.deleted && (!b.image || !b.pageTitle) && /^https?:/i.test(b.url) && !bookmarkInTrash(lib, b) && !((tried[b.id] ?? '') > since)
+			(b) => !b.deleted && ((!b.image && !b.icon) || !b.pageTitle) && /^https?:/i.test(b.url) && !bookmarkInTrash(lib, b) && !((tried[b.id] ?? '') > since)
 		)
 		.sort((a, b) => b.created.localeCompare(a.created));
 }
@@ -83,7 +83,7 @@ export class PageFinder {
 					group.slice(i, i + AT_ONCE).map(async (b) => {
 						const page = await this.#pages.readPage(b.url);
 						tried[b.id] = new Date().toISOString();
-						if (page.image || page.title) found.set(b.id, page);
+						if (page.image || page.icon || page.title) found.set(b.id, page);
 					})
 				);
 			}

@@ -5,7 +5,7 @@
  */
 
 /** The record format. Raise it when a stored shape changes, and add an upgrade step for the old one (upgrade.ts). */
-export const FORMAT = 3;
+export const FORMAT = 4;
 
 /** The folder every device has, under the same id, so quick saves always have somewhere to go. */
 export const UNSORTED_ID = 'unsorted';
@@ -63,6 +63,8 @@ export interface BookmarkRecord {
 	order: number;
 	/** The page's preview image (its og:image), or ''. */
 	image: string;
+	/** The site's icon (its apple-touch-icon or favicon), shown when there's no preview image; or ''. */
+	icon: string;
 	created: string;
 	updated: string;
 	/** When it was moved to Trash; null when it isn't in Trash. */

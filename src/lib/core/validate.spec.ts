@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { checkBookmark, checkFolder, checkSettings, checkUrl } from '#lib/core/validate.ts';
 
 const T = '2026-12-17T12:00:00.000Z';
-const folder = { format: 3, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', updated: T, trashed: null, deleted: null };
-const bookmark = { format: 3, id: 'b1', url: 'https://example.com/', pageTitle: 'Example', title: '', notes: '', folderId: 'f1', tags: [], order: -5, image: '', created: T, updated: T, trashed: null, deleted: null };
+const folder = { format: 4, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', updated: T, trashed: null, deleted: null };
+const bookmark = { format: 4, id: 'b1', url: 'https://example.com/', pageTitle: 'Example', title: '', notes: '', folderId: 'f1', tags: [], order: -5, image: '', icon: '', created: T, updated: T, trashed: null, deleted: null };
 
 describe('checkFolder', () => {
 	it('keeps exactly the fields of a folder', () => {
@@ -49,7 +49,7 @@ describe('checkBookmark', () => {
 });
 
 describe('checkSettings', () => {
-	const settings = { format: 3, id: 'settings', topFolderSort: 'name-asc', updated: T };
+	const settings = { format: 4, id: 'settings', topFolderSort: 'name-asc', updated: T };
 
 	it('accepts the settings record', () => {
 		expect(checkSettings(settings, 'settings')).toEqual(settings);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { absoluteImage, findPageImage, findPageTitle } from '#lib/core/page-image.ts';
+import { absoluteImage, bestIcon, findPageIcon, findPageImage, findPageTitle } from '#lib/core/page-image.ts';
 
 const PAGE = 'https://example.test/articles/one';
 
@@ -49,5 +49,41 @@ describe('findPageTitle', () => {
 	it('falls back to og:title, and gives nothing without either', () => {
 		expect(findPageTitle('<title> </title><meta property="og:title" content="From OG">')).toBe('From OG');
 		expect(findPageTitle('<head><meta charset="utf-8"></head>')).toBe('');
+	});
+});
+
+describe('findPageIcon', () => {
+	const page = 'https://a.test/post/1';
+	it('takes the largest icon, resolved against the page', () => {
+		const html = `<head>
+			<link rel="icon" href="/16.png" sizes="16x16">
+			<link rel="icon" href="/32.png" sizes="32x32">
+			<link rel="stylesheet" href="/site.css">
+		</head>`;
+		expect(findPageIcon(html, page)).toBe('https://a.test/32.png');
+	});
+	it('prefers an apple-touch-icon over a small or unsized favicon', () => {
+		const html = `<link rel="shortcut icon" href="/favicon.ico"><link rel="apple-touch-icon" href="touch.png">`;
+		expect(findPageIcon(html, page)).toBe('https://a.test/post/touch.png');
+	});
+	it('takes a vector icon over any size', () => {
+		const html = `<link rel="apple-touch-icon" href="/t.png" sizes="180x180"><link rel="icon" href="/i.svg" sizes="any">`;
+		expect(findPageIcon(html, page)).toBe('https://a.test/i.svg');
+	});
+	it('takes an unsized .svg icon over an unsized .png one', () => {
+		const html = `<link rel="alternate icon" href="/favicon.png"><link rel="icon" href="/favicon.svg?v=2">`;
+		expect(findPageIcon(html, page)).toBe('https://a.test/favicon.svg?v=2');
+	});
+	it('ignores mask icons and falls back to the site’s /favicon.ico', () => {
+		expect(findPageIcon('<link rel="mask-icon" href="/m.svg">', page)).toBe('https://a.test/favicon.ico');
+	});
+	it('skips icons that are not on the web', () => {
+		expect(findPageIcon('<link rel="icon" href="data:image/png;base64,AAAA">', page)).toBe('https://a.test/favicon.ico');
+	});
+});
+
+describe('bestIcon', () => {
+	it('gives nothing for a page that is not on the web', () => {
+		expect(bestIcon([], 'chrome://newtab/')).toBe('');
 	});
 });

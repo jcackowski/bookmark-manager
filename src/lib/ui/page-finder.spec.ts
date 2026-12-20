@@ -25,6 +25,12 @@ describe('wantingPages', () => {
 		expect(wantingPages(lib(), {}, NOW).map((b) => b.id)).toEqual(['new', 'pic', 'old']);
 	});
 
+	it('counts an icon as a picture, so a titled bookmark with one is not read again', () => {
+		let l = lib();
+		l = applyChange(l, editBookmark(l, 'old', { icon: 'https://old.test/icon.png', pageTitle: 'Old' }, NOW));
+		expect(wantingPages(l, {}, NOW).map((b) => b.id)).toEqual(['new', 'pic']);
+	});
+
 	it('skips pages read in the last 30 days, and reads them again after', () => {
 		expect(wantingPages(lib(), { new: '2026-12-01T00:00:00.000Z' }, NOW).map((b) => b.id)).toEqual(['pic', 'old']);
 		expect(wantingPages(lib(), { new: '2026-11-01T00:00:00.000Z' }, NOW).map((b) => b.id)).toEqual(['new', 'pic', 'old']);

@@ -14,19 +14,24 @@ type Step = (r: Fields) => Fields;
 export const FOLDER_STEPS: Record<number, Step> = {
 	// Format 2: a sort per folder (format 1 always listed newest first) and Trash.
 	1: (r) => ({ ...r, format: 2, sort: 'date-desc', trashed: null }),
-	// Format 3 changed only bookmarks.
-	2: (r) => ({ ...r, format: 3 })
+	// Formats 3 and 4 changed only bookmarks.
+	2: (r) => ({ ...r, format: 3 }),
+	3: (r) => ({ ...r, format: 4 })
 };
 
 export const BOOKMARK_STEPS: Record<number, Step> = {
 	// Format 2: a manual-sort position that keeps the newest-first order, Trash, and a preview image.
 	1: (r) => ({ ...r, format: 2, order: typeof r.created === 'string' ? startOrder(r.created) : undefined, trashed: null, image: '' }),
 	// Format 3: `description` is called `notes`.
-	2: ({ description, ...r }) => ({ ...r, format: 3, notes: description })
+	2: ({ description, ...r }) => ({ ...r, format: 3, notes: description }),
+	// Format 4: the site's icon.
+	3: (r) => ({ ...r, format: 4, icon: '' })
 };
 
-/** Settings records began at format 3. */
-export const SETTINGS_STEPS: Record<number, Step> = {};
+/** Settings records began at format 3. Format 4 changed only bookmarks. */
+export const SETTINGS_STEPS: Record<number, Step> = {
+	3: (r) => ({ ...r, format: 4 })
+};
 
 function upgrade(value: unknown, steps: Record<number, Step>): unknown {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return value;

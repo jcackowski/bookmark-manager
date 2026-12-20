@@ -50,7 +50,7 @@ const live = (lib: Library) => [...lib.bookmarks.values()].filter((b) => !b.dele
 
 describe('newer', () => {
 	it('keeps the later edit, and picks the same copy on a tie whichever way round', () => {
-		const a = { format: 3, id: 'x', name: 'A', parentId: null, order: 0, sort: 'date-desc', updated: '2026-01-01T00:00:00.000Z', trashed: null, deleted: null } as const;
+		const a = { format: 4, id: 'x', name: 'A', parentId: null, order: 0, sort: 'date-desc', updated: '2026-01-01T00:00:00.000Z', trashed: null, deleted: null } as const;
 		const b = { ...a, name: 'B', updated: '2026-01-02T00:00:00.000Z' };
 		expect(newer(a, b)).toBe(b);
 		const tie = { ...a, name: 'Z' };
@@ -63,10 +63,10 @@ describe('merge', () => {
 		const t1 = tick();
 		const t2 = tick();
 		let local = emptyLibrary();
-		local = { ...local, folders: new Map([['f', { format: 3, id: 'f', name: 'Local newer', parentId: null, order: 0, sort: 'date-desc', updated: t2, trashed: null, deleted: null }]]) };
-		const remote: Change = { folders: [{ format: 3, id: 'f', name: 'Remote older', parentId: null, order: 0, sort: 'date-desc', updated: t1, trashed: null, deleted: null }], bookmarks: [] };
+		local = { ...local, folders: new Map([['f', { format: 4, id: 'f', name: 'Local newer', parentId: null, order: 0, sort: 'date-desc', updated: t2, trashed: null, deleted: null }]]) };
+		const remote: Change = { folders: [{ format: 4, id: 'f', name: 'Remote older', parentId: null, order: 0, sort: 'date-desc', updated: t1, trashed: null, deleted: null }], bookmarks: [] };
 		expect(merge(local, remote)).toMatchObject({ toLocal: { folders: [], bookmarks: [] }, remoteStale: true });
-		const remoteNewer: Change = { folders: [{ format: 3, id: 'f', name: 'Remote newest', parentId: null, order: 0, sort: 'date-desc', updated: tick(), trashed: null, deleted: null }], bookmarks: [] };
+		const remoteNewer: Change = { folders: [{ format: 4, id: 'f', name: 'Remote newest', parentId: null, order: 0, sort: 'date-desc', updated: tick(), trashed: null, deleted: null }], bookmarks: [] };
 		const m = merge(local, remoteNewer);
 		expect(m.toLocal.folders.map((f) => f.name)).toEqual(['Remote newest']);
 		expect(m.remoteStale).toBe(false);

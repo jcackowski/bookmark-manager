@@ -525,6 +525,8 @@ export interface BookmarkInput {
 	folderId: string;
 	/** The page's preview image address, or ''. */
 	image?: string;
+	/** The site's icon address, or ''. */
+	icon?: string;
 }
 
 /** Adds https:// to an address typed without a scheme ("example.com"), then checks it. */
@@ -547,6 +549,7 @@ export function addBookmark(lib: Library, input: BookmarkInput, now: string, id:
 		tags: [],
 		order: startOrder(now),
 		image: input.image ?? '',
+		icon: input.icon ?? '',
 		created: now,
 		updated: now,
 		trashed: null,
@@ -567,6 +570,7 @@ export function editBookmark(lib: Library, id: string, input: Partial<BookmarkIn
 		notes: input.notes === undefined ? b.notes : input.notes.trim(),
 		folderId: input.folderId ?? b.folderId,
 		image: input.image ?? b.image,
+		icon: input.icon ?? b.icon,
 		updated: now
 	});
 	return { folders: [], bookmarks: [next] };
@@ -595,7 +599,7 @@ export function findByUrl(lib: Library, url: string): BookmarkRecord | undefined
  */
 export function savePage(
 	lib: Library,
-	page: { url: string; title: string; image?: string },
+	page: { url: string; title: string; image?: string; icon?: string },
 	folderId: string,
 	now: string,
 	id: string,
@@ -606,7 +610,7 @@ export function savePage(
 	const unsorted = folderId === UNSORTED_ID ? ensureUnsorted(lib) : NO_CHANGE;
 	// A title typed to match the page's own is no title of yours.
 	const title = ownTitle.trim() === page.title.trim() ? '' : ownTitle;
-	const added = addBookmark(applyChange(lib, unsorted), { url: page.url, pageTitle: page.title, title, folderId, image: page.image ?? '' }, now, id);
+	const added = addBookmark(applyChange(lib, unsorted), { url: page.url, pageTitle: page.title, title, folderId, image: page.image ?? '', icon: page.icon ?? '' }, now, id);
 	return { change: { folders: unsorted.folders, bookmarks: added.bookmarks } };
 }
 
@@ -683,15 +687,19 @@ export function moveBookmarks(lib: Library, ids: readonly string[], folderId: st
 }
 
 /**
- * What was read from bookmarks' pages, as one change: an image where the bookmark has none, and the page's title where
+ * What was read from bookmarks' pages, as one change: an image or icon where the bookmark has none, and the page's title where
  * it has none. What a bookmark already has is kept, and a bookmark that went is left alone.
  */
-export function fillFromPages(lib: Library, found: ReadonlyMap<string, { image: string; title: string }>, now: string): Change {
+export function fillFromPages(lib: Library, found: ReadonlyMap<string, { image: string; icon: string; title: string }>, now: string): Change {
 	return each(lib, [...found.keys()], (l, id) => {
 		const b = l.bookmarks.get(id);
 		const page = found.get(id);
 		if (!b || b.deleted || !page) return NO_CHANGE;
-		const input = { ...(!b.image && page.image ? { image: page.image } : {}), ...(!b.pageTitle && page.title ? { pageTitle: page.title } : {}) };
+		const input = {
+			...(!b.image && page.image ? { image: page.image } : {}),
+			...(!b.icon && page.icon ? { icon: page.icon } : {}),
+			...(!b.pageTitle && page.title ? { pageTitle: page.title } : {})
+		};
 		return Object.keys(input).length ? editBookmark(l, id, input, now) : NO_CHANGE;
 	});
 }

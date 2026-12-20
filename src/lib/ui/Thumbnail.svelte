@@ -1,12 +1,17 @@
 <script lang="ts">
 	/**
-	 * A bookmark's preview image, or the first letter of its site when it has none or the image won't load (some
-	 * sites refuse other sites' pages). Decorative: the row's title says what it is.
+	 * A bookmark's preview image; else its site's icon, small in the middle of the tile; else the first letter of its
+	 * site. Each falls back to the next when it's missing or won't load (some sites refuse other sites' pages).
+	 * Decorative: the row's title says what it is.
 	 */
-	let { url, image }: { url: string; image: string } = $props();
+	let { url, image, icon }: { url: string; image: string; icon: string } = $props();
 
-	/** The image address that failed to load, so a new address gets a fresh try. */
-	let failed = $state('');
+	/** The addresses that failed to load, so a new address gets a fresh try. */
+	let failedImage = $state('');
+	let failedIcon = $state('');
+
+	const showImage = $derived(!!image && failedImage !== image);
+	const showIcon = $derived(!showImage && !!icon && failedIcon !== icon);
 
 	const letter = $derived.by(() => {
 		try {
@@ -18,8 +23,10 @@
 </script>
 
 <span class="thumb" aria-hidden="true">
-	{#if image && failed !== image}
-		<img src={image} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (failed = image)} />
+	{#if showImage}
+		<img src={image} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (failedImage = image)} />
+	{:else if showIcon}
+		<img class="icon" src={icon} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (failedIcon = icon)} />
 	{:else}
 		{letter}
 	{/if}
@@ -45,6 +52,17 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+	}
+	/* Icons are small and often low-resolution, so they keep their shape at about half the tile, never stretched, on a
+	   light plate so a dark icon still shows in the dark theme. */
+	img.icon {
+		box-sizing: border-box;
+		width: 60%;
+		height: 60%;
+		padding: 2px;
+		border-radius: var(--radius);
+		background: var(--icon-plate);
+		object-fit: contain;
 	}
 	@media (max-width: 479px) {
 		.thumb {

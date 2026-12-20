@@ -1,50 +1,70 @@
 import { browser } from 'wxt/browser';
-import { absoluteImage, findPageImage, findPageTitle, HEAD_LIMIT } from '#lib/core/page-image.ts';
+import { absoluteImage, bestIcon, findPageIcon, findPageImage, findPageTitle, HEAD_LIMIT, type IconLink } from '#lib/core/page-image.ts';
 import type { PageFound, PageReader } from '#lib/platform.ts';
 
 /*
- * Reading pages' preview images (and, for pages fetched, their titles). An open tab is read in place (`scripting`), which needs access to its site: the
- * `activeTab` grant that the right-click menu and the shortcut give, or the optional leave to read every site, which
- * the side panel and finding images for older bookmarks need. Without access these give '' and the bookmark shows a
- * letter tile.
+ * Reading pages' preview images and icons (and, for pages fetched, their titles). An open tab is read in place
+ * (`scripting`), which needs access to its site: the `activeTab` grant that the right-click menu and the shortcut give,
+ * or the optional leave to read every site, which the side panel and finding images for older bookmarks need. Without
+ * access a tab still gives the icon the browser shows for it (`favIconUrl`, from the `tabs` permission); otherwise
+ * these give '' and the bookmark shows a letter tile.
  */
 
 /** The optional host permissions (see `optional_host_permissions` in wxt.config.ts). */
 export const ALL_SITES = ['https://*/*', 'http://*/*'];
 
-/** The open tab's preview image, read from its document, or '' (no access, or none). */
-export async function tabImage(tabId: number | undefined): Promise<string> {
-	if (tabId === undefined) return '';
+/** An open tab, as far as reading its pictures needs it. */
+interface TabLike {
+	id?: number;
+	url?: string;
+	favIconUrl?: string;
+}
+
+/**
+ * The open tab's preview image and site icon, read from its document; each '' when there's none. Without access to
+ * the page, the icon is the one the browser shows for the tab, when that's a web address.
+ */
+export async function tabPictures(tab: TabLike | undefined): Promise<{ image: string; icon: string }> {
+	const shown = tab?.favIconUrl && tab.url ? absoluteImage(tab.favIconUrl, tab.url) : '';
+	if (tab?.id === undefined) return { image: '', icon: shown };
 	try {
 		const [result] = await browser.scripting.executeScript({
-			target: { tabId },
-			// Runs in the page: the same tags as findPageImage, read from the live document.
+			target: { tabId: tab.id },
+			// Runs in the page: the same tags as findPageImage and findPageIcon, read from the live document.
 			func: () => {
 				const names = ['og:image:secure_url', 'og:image:url', 'og:image', 'twitter:image', 'twitter:image:src'];
+				let image = '';
 				for (const n of names) {
-					const v = document.querySelector(`meta[property="${n}" i], meta[name="${n}" i]`)?.getAttribute('content');
-					if (v) return { value: v, base: document.baseURI };
+					image = document.querySelector(`meta[property="${n}" i], meta[name="${n}" i]`)?.getAttribute('content') ?? '';
+					if (image) break;
 				}
-				const link = document.querySelector('link[rel="image_src" i]')?.getAttribute('href');
-				return link ? { value: link, base: document.baseURI } : null;
+				image ||= document.querySelector('link[rel="image_src" i]')?.getAttribute('href') ?? '';
+				const links = [...document.querySelectorAll('link[rel][href]')].map((l) => ({
+					rel: l.getAttribute('rel') ?? '',
+					href: l.getAttribute('href') ?? '',
+					sizes: l.getAttribute('sizes') ?? ''
+				}));
+				return { image, links, base: document.baseURI };
 			}
 		});
-		const found = result?.result as { value: string; base: string } | null | undefined;
-		return found ? absoluteImage(found.value, found.base) : '';
+		const found = result?.result as { image: string; links: IconLink[]; base: string } | null | undefined;
+		if (!found) return { image: '', icon: shown };
+		return { image: found.image ? absoluteImage(found.image, found.base) : '', icon: bestIcon(found.links, found.base) };
 	} catch {
-		return '';
+		return { image: '', icon: shown };
 	}
 }
 
-const NOTHING: PageFound = { image: '', title: '' };
+const NOTHING: PageFound = { image: '', icon: '', title: '' };
 
-/** A page's preview image and title, fetched; nothing when the page can't be read. */
+/** A page's preview image, icon and title, fetched; nothing when the page can't be read. */
 async function fetchPage(url: string): Promise<PageFound> {
 	try {
 		const res = await fetch(url, { credentials: 'omit', redirect: 'follow', signal: AbortSignal.timeout(15_000) });
 		if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) return NOTHING;
 		const html = await readHead(res);
-		return { image: findPageImage(html, res.url || url), title: findPageTitle(html) };
+		const base = res.url || url;
+		return { image: findPageImage(html, base), icon: findPageIcon(html, base), title: findPageTitle(html) };
 	} catch {
 		return NOTHING;
 	}

@@ -62,9 +62,9 @@ function sort(o: Fields): Sort {
 	return v as Sort;
 }
 
-/** A preview image's address: '' for none, else http or https. */
-function image(o: Fields): string {
-	const v = text(o, 'image');
+/** An image's address (a preview image, an icon): '' for none, else http or https. */
+function image(o: Fields, key: string): string {
+	const v = text(o, key);
 	return v === '' ? v : checkUrl(v);
 }
 
@@ -126,7 +126,8 @@ export function checkBookmark(value: unknown, expectedId?: string): BookmarkReco
 		folderId: id(o, 'folderId'),
 		tags: o.tags.map((t, i) => id({ [`tags[${i}]`]: t }, `tags[${i}]`)),
 		order: number(o, 'order'),
-		image: image(o),
+		image: image(o, 'image'),
+		icon: image(o, 'icon'),
 		created: time(o, 'created'),
 		updated: time(o, 'updated'),
 		trashed: timeOrNull(o, 'trashed'),

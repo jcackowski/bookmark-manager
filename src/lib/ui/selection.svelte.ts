@@ -23,6 +23,8 @@ export class SelectionState {
 	mode = $state(false);
 	/** Where a Shift-click range starts: the last one toggled. */
 	#anchor: string | null = null;
+	/** Whether the anchor was chosen or let go, which a range copies. */
+	#anchorChosen = true;
 
 	has(kind: SelectionKind, id: string): boolean {
 		return this.kind === kind && this.ids.has(id);
@@ -49,6 +51,7 @@ export class SelectionState {
 		if (this.ids.size || !current) return;
 		this.ids.add(current);
 		this.#anchor = current;
+		this.#anchorChosen = true;
 	}
 
 	/** Chooses `id`, or lets it go. `current` is the open item, chosen too when nothing is chosen yet. */
@@ -57,16 +60,38 @@ export class SelectionState {
 		if (this.ids.has(id)) this.ids.delete(id);
 		else this.ids.add(id);
 		this.#anchor = id;
+		this.#anchorChosen = this.ids.has(id);
 	}
 
 	/**
-	 * Chooses every id from the last one toggled to `id`, in `order`, on top of what's chosen already. With nothing
-	 * chosen yet, the range starts at the open item, `current`.
+	 * What a Shift-click on `id` would do: the ids from the anchor to `id` in `order`, and whether they'd be chosen or
+	 * let go. The range copies the anchor's state. It chooses when nothing of this kind is chosen yet (starting at the
+	 * open item, `current`, when there is one) or when the anchor isn't in `order`, so the range is just `id`.
 	 */
+	rangeAt(kind: SelectionKind, order: readonly string[], id: string, current: string | null = null): { ids: string[]; choose: boolean } {
+		const fresh = this.kind !== kind || this.ids.size === 0;
+		const anchor = fresh ? current : this.#anchor;
+		const inView = anchor !== null && order.includes(anchor);
+		return { ids: rangeBetween(order, anchor, id), choose: fresh || !inView || this.#anchorChosen };
+	}
+
+	/** The ids a Shift-click on `id` would change, and which way: for showing what it will do before it's done. */
+	preview(kind: SelectionKind, order: readonly string[], id: string, current: string | null = null): { ids: Set<string>; choose: boolean } {
+		const { ids, choose } = this.rangeAt(kind, order, id, current);
+		const mine = this.kind === kind;
+		return { ids: new Set(ids.filter((r) => (mine && this.ids.has(r)) !== choose)), choose };
+	}
+
+	/** Chooses or lets go of every id from the anchor to `id`, in `order`, as `rangeAt` says. */
 	extend(kind: SelectionKind, order: readonly string[], id: string, current: string | null = null): void {
+		const { ids, choose } = this.rangeAt(kind, order, id, current);
 		this.#begin(kind, current);
-		for (const r of rangeBetween(order, this.#anchor, id)) this.ids.add(r);
+		for (const r of ids) {
+			if (choose) this.ids.add(r);
+			else this.ids.delete(r);
+		}
 		this.#anchor = id;
+		this.#anchorChosen = choose;
 	}
 
 	set(kind: SelectionKind, ids: Iterable<string>): void {
@@ -81,6 +106,7 @@ export class SelectionState {
 		this.mode = true;
 		this.ids.add(id);
 		this.#anchor = id;
+		this.#anchorChosen = true;
 	}
 
 	clear(): void {

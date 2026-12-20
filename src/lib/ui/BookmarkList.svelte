@@ -20,7 +20,9 @@
 	 *
 	 * Bookmarks are chosen for batch actions in `selection`: with each row's checkbox (shown on hover or focus with a
 	 * mouse, and on every row once anything is chosen), Ctrl or Cmd+click, Shift+click for a range, Ctrl+A for all,
-	 * and Escape to let go. In select mode (from the menu's Select, for touch) a tap anywhere on a row chooses it.
+	 * and Escape to let go. A range copies the last one toggled, choosing or letting go; while choosing, holding Shift
+	 * over a row marks the rows a click would change. In select mode (from the menu's Select, for touch) a tap anywhere
+	 * on a row chooses it.
 	 *
 	 * Rows drag (`drag`) to reorder or onto a folder: with a mouse from anywhere but the row's controls, on touch from
 	 * the grip that takes the "…" button's place in select mode. A chosen row drags every chosen row. Alt+Up and
@@ -58,13 +60,32 @@
 	const menuButton = (row: HTMLElement) => row.querySelector<HTMLElement>('[data-menu-button]')!;
 	const picking = $derived(selection.active('bookmark'));
 	const order = $derived(bookmarks.map((b) => b.id));
+	/** The bookmark being edited, when it's in this list: a Ctrl- or Shift-click on a row builds on it. */
+	const current = $derived(selected && order.includes(selected) ? selected : null);
 
-	/** Chooses or lets go of a bookmark: Shift adds the range from the last one chosen. */
-	/** Chooses from a click. `fromOpen`: a Ctrl- or Shift-click on a row, which builds on the bookmark being edited. */
+	/** Chooses from a click: Shift for the range from the last one toggled. `fromOpen`: a click on the row, not its box. */
 	function pick(e: MouseEvent, id: string, fromOpen = false) {
-		const current = fromOpen && selected && order.includes(selected) ? selected : null;
-		if (e.shiftKey) selection.extend('bookmark', order, id, current);
-		else selection.toggle('bookmark', id, current);
+		const from = fromOpen ? current : null;
+		if (e.shiftKey) selection.extend('bookmark', order, id, from);
+		else selection.toggle('bookmark', id, from);
+	}
+
+	/** Whether Shift is held (not while typing), and the row under the pointer: together they show a range's preview. */
+	let shift = $state(false);
+	let hovered = $state<string | null>(null);
+	const preview = $derived(
+		picking && shift && hovered && order.includes(hovered) ? selection.preview('bookmark', order, hovered, current) : null
+	);
+
+	function onShiftKey(e: KeyboardEvent) {
+		if (e.key !== 'Shift') return;
+		shift = e.type === 'keydown' && !(e.target as HTMLElement).closest?.('input:not([type="checkbox"]), textarea');
+	}
+
+	function onPointerMove(e: PointerEvent) {
+		if (e.pointerType !== 'mouse') return;
+		shift = e.shiftKey;
+		hovered = (e.target as HTMLElement).closest<HTMLElement>('li[data-drop-id]')?.dataset.dropId ?? null;
 	}
 
 	function onRowClick(e: MouseEvent, id: string) {
@@ -108,18 +129,32 @@
 	}
 </script>
 
+<svelte:window onkeydown={onShiftKey} onkeyup={onShiftKey} onblur={() => (shift = false)} />
+
 {#if bookmarks.length === 0}
 	<div class="empty">{@render empty()}</div>
 {:else}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-	<ul class={['list', picking && 'picking']} onkeydown={onListKey}>
+	<ul
+		class={['list', picking && 'picking']}
+		onkeydown={onListKey}
+		onpointermove={onPointerMove}
+		onpointerleave={() => (hovered = null)}
+	>
 		{#each bookmarks as b (b.id)}
 			{@const title = shownTitle(b)}
 			<!-- The row's click is a shortcut to Edit; the keyboard route is Edit in the row's menu. -->
 			{@const picked = selection.has('bookmark', b.id)}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<li
-				class={{ selected: b.id === selected, picked, 'menu-open': b.id === menuFor, dragged: dragged.has(b.id) }}
+				class={{
+					selected: b.id === selected,
+					picked,
+					'will-choose': preview?.choose && preview.ids.has(b.id),
+					'will-let-go': preview && !preview.choose && preview.ids.has(b.id),
+					'menu-open': b.id === menuFor,
+					dragged: dragged.has(b.id)
+				}}
 				data-drop-kind="bookmark"
 				data-drop-id={b.id}
 				onclick={(e) => onRowClick(e, b.id)}
@@ -127,9 +162,9 @@
 				{@attach menuTrigger((at, keyboard, row) => onmenu(b.id, at, menuButton(row), keyboard))}
 				{@attach drag.source(() => payload(b))}
 			>
-				<!-- The checkbox lies over the thumbnail, so showing it moves nothing; its label is the thumbnail's size. -->
+				<!-- The checkbox lies in the thumbnail's corner, so showing it moves nothing; its label is the thumbnail's size. -->
 				<div class="lead">
-					<Thumbnail url={b.url} image={b.image} />
+					<Thumbnail url={b.url} image={b.image} icon={b.icon} />
 					<label class="pick">
 						<input
 							type="checkbox"
@@ -227,19 +262,40 @@
 		position: relative;
 		flex: none;
 		display: flex;
+		border-radius: var(--radius);
+		outline-offset: 2px;
 	}
-	/* Over the thumbnail, on a veil of the row's surface so the box reads against any image. */
+	/* A chosen bookmark's thumbnail is ringed in the accent: a shape, so it reads apart from the hover shade. */
+	.picked .lead {
+		outline: 2px solid var(--accent);
+	}
+	/* The label covers the thumbnail, so all of it takes the click. The box sits on the thumbnail's corner, partly
+	   outside it, on a ring of the surface: it reads against any image and leaves the icon or letter in view. */
 	.pick {
 		position: absolute;
 		inset: 0;
 		display: grid;
-		place-items: center;
+		place-items: start;
 		border-radius: var(--radius);
-		background: color-mix(in srgb, var(--surface) 70%, transparent);
 		cursor: pointer;
 	}
-	.picked .pick {
-		background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+	.pick input {
+		box-shadow: 0 0 0 2px var(--surface);
+		border-radius: 2px;
+		translate: -25% -25%;
+	}
+	/* Holding Shift over a row while choosing: a dashed ring on the rows a click would choose, and on the ones it
+	   would let go a grey one with their box faded. Only a mouse hovers, so only a mouse sees it. */
+	@media (hover: hover) {
+		.will-choose .lead {
+			outline: 2px dashed var(--accent);
+		}
+		.will-let-go .lead {
+			outline: 2px dashed var(--control);
+		}
+		.will-let-go .pick input {
+			opacity: 0.5;
+		}
 	}
 	/* With a mouse, the checkbox shows on hover or focus, and on every row once anything is chosen. */
 	@media (hover: hover) and (pointer: fine) {
@@ -271,9 +327,11 @@
 		text-decoration: none;
 		overflow-wrap: anywhere;
 	}
-	.title:hover {
-		color: var(--accent);
-		text-decoration: underline;
+	@media (hover: hover) {
+		.title:hover {
+			color: var(--accent);
+			text-decoration: underline;
+		}
 	}
 	.meta {
 		display: flex;

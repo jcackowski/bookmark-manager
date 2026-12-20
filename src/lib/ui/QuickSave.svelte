@@ -40,8 +40,8 @@
 			page = next;
 			title = next?.title ?? '';
 		}
-		// A preview image can turn up after the page has loaded; it doesn't touch a title being typed.
-		else if (page && next && next.image !== page.image) page = { ...page, image: next.image };
+		// A preview image or icon can turn up after the page has loaded; it doesn't touch a title being typed.
+		else if (page && next && (next.image !== page.image || next.icon !== page.icon)) page = { ...page, image: next.image, icon: next.icon };
 		checked = true;
 	}
 
