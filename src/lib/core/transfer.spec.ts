@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
-import { addBookmark, addFolder, applyChange, bookmarksIn, childFolders, editBookmark, emptyLibrary, ensureUnsorted, setTopFolderSort, type Change, type Library } from '#lib/core/library.ts';
+import { addBookmark, addFolder, applyChange, bookmarksIn, childFolders, deleteTag, editBookmark, emptyLibrary, ensureUnsorted, findTag, liveTags, setTopFolderSort, tagBookmarks, tagsOf, type Change, type Library } from '#lib/core/library.ts';
 import { exportHtml, exportJson, importHtml, mergedCounts, readExport } from '#lib/core/transfer.ts';
 import { saveChange } from '#lib/core/store.ts';
 import { FORMAT, UNSORTED_ID } from '#lib/core/types.ts';
@@ -57,6 +57,29 @@ describe('exportHtml and importHtml', () => {
 	});
 });
 
+describe('tags in browser files', () => {
+	it('writes each bookmark\'s tags as TAGS and reads them back as tags', () => {
+		const tagged = build(() => ensureUnsorted(emptyLibrary()), (l) => addFolder(l, { name: 'Grills', parentId: null }, T1, 'grills'), (l) =>
+			addBookmark(l, { url: 'https://brisket.test/', folderId: 'grills' }, T1, 'b1'), (l) => tagBookmarks(l, ['b1'], 'BBQ', T1), (l) => tagBookmarks(l, ['b1'], 'Weekend', T1));
+		const html = exportHtml(tagged);
+		expect(html).toContain('TAGS="BBQ,Weekend"');
+		const into = build((l) => ensureUnsorted(l), (l) => tagBookmarks(applyChange(l, addBookmark(l, { url: 'https://other.test/', folderId: UNSORTED_ID }, T1, 'o')), ['o'], 'bbq', T1));
+		const before = applyChange(into, addBookmark(into, { url: 'https://other.test/', folderId: UNSORTED_ID }, T1, 'o'));
+		const { change } = importHtml(before, html, 'Imported', T2, newId);
+		const after = applyChange(before, change);
+		const b = [...after.bookmarks.values()].find((x) => x.url === 'https://brisket.test/')!;
+		// The existing "bbq" tag is used; "Weekend" is made.
+		expect(tagsOf(after, b).map((t) => t.name)).toEqual(['bbq', 'Weekend']);
+		expect(change.tags?.map((t) => t.name)).toEqual(['Weekend']);
+	});
+
+	it('makes no tags for pages it leaves out, and ignores tags a bookmark can\'t have', () => {
+		const html = '<DL><DT><A HREF="https://a.test/" TAGS="Kept,  ,' + 'x'.repeat(150) + '">A</A><DT><A HREF="https://a.test/" TAGS="Dropped">Again</A></DL>';
+		const { change } = importHtml(emptyLibrary(), html, 'Imported', T2, newId);
+		expect(change.tags?.map((t) => t.name)).toEqual(['Kept']);
+	});
+});
+
 describe('importHtml order', () => {
 	it("keeps each folder's bookmarks in the file's order, under a manual sort", () => {
 		const html = '<DL><p><DT><A HREF="https://z.test/" ADD_DATE="1">Zed</A><DT><A HREF="https://a.test/" ADD_DATE="3">Ay</A><DT><A HREF="https://m.test/" ADD_DATE="2">Em</A></DL><p>';
@@ -82,6 +105,18 @@ describe('readExport', () => {
 		expect(invalid).toBe(0);
 		expect(change.folders).toHaveLength(3);
 		expect(change.bookmarks).toHaveLength(2);
+	});
+
+	it('carries live tags, and the bookmarks\' marks', () => {
+		let l = applyChange(lib(), tagBookmarks(lib(), ['b1'], 'BBQ', T2));
+		l = applyChange(l, tagBookmarks(l, ['b1'], 'Gone', T2));
+		l = applyChange(l, deleteTag(l, findTag(l, 'Gone')!.id, T3));
+		const file = exportJson(l, T3);
+		expect(file.tags.map((t) => t.name)).toEqual(['BBQ']);
+		const { change } = readExport(JSON.stringify(file));
+		const back = applyChange(emptyLibrary(), change);
+		expect(liveTags(back).map((t) => t.name)).toEqual(['BBQ']);
+		expect(tagsOf(back, back.bookmarks.get('b1')!).map((t) => t.name)).toEqual(['BBQ']);
 	});
 
 	it('carries the settings', () => {

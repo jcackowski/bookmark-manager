@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { checkBookmark, checkFolder, checkSettings, checkUrl } from '#lib/core/validate.ts';
+import { checkBookmark, checkFolder, checkSettings, checkTag, checkUrl } from '#lib/core/validate.ts';
 
 const T = '2026-12-17T12:00:00.000Z';
-const folder = { format: 4, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', updated: T, trashed: null, deleted: null };
-const bookmark = { format: 4, id: 'b1', url: 'https://example.com/', pageTitle: 'Example', title: '', notes: '', folderId: 'f1', tags: [], order: -5, image: '', icon: '', created: T, updated: T, trashed: null, deleted: null };
+const folder = { format: 5, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', updated: T, trashed: null, deleted: null };
+const bookmark = { format: 5, id: 'b1', url: 'https://example.com/', pageTitle: 'Example', title: '', notes: '', folderId: 'f1', tags: {}, order: -5, image: '', icon: '', created: T, updated: T, trashed: null, deleted: null };
 
 describe('checkFolder', () => {
 	it('keeps exactly the fields of a folder', () => {
@@ -31,8 +31,33 @@ describe('checkBookmark', () => {
 	it('refuses addresses that are not http or https, and bad tags', () => {
 		expect(() => checkBookmark({ ...bookmark, url: 'javascript:alert(1)' })).toThrow(/only http and https/);
 		expect(() => checkBookmark({ ...bookmark, url: 'not a url' })).toThrow(/not a web address/);
-		expect(() => checkBookmark({ ...bookmark, tags: ['ok', 'Not OK'] })).toThrow(/tags\[1\]/);
-		expect(() => checkBookmark({ ...bookmark, tags: 'x' })).toThrow(/not a list/);
+		expect(() => checkBookmark({ ...bookmark, tags: { 'Not OK': { on: true, at: T } } })).toThrow(/not a valid id/);
+		expect(() => checkBookmark({ ...bookmark, tags: { t1: { on: 'yes', at: T } } })).toThrow(/tags.t1.on/);
+		expect(() => checkBookmark({ ...bookmark, tags: { t1: { on: true, at: 'later' } } })).toThrow(/"at"/);
+		expect(() => checkBookmark({ ...bookmark, tags: ['t1'] })).toThrow(/not a set of tags/);
+		expect(() => checkBookmark({ ...bookmark, tags: 'x' })).toThrow(/not a set of tags/);
+	});
+
+	it('writes tag marks in id order, so equal marks always read the same', () => {
+		const tags = { tb: { on: true, at: T }, ta: { on: false, at: T, extra: 1 } };
+		const checked = checkBookmark({ ...bookmark, tags });
+		expect(Object.keys(checked.tags)).toEqual(['ta', 'tb']);
+		expect(checked.tags.ta).toEqual({ on: false, at: T });
+	});
+});
+
+describe('checkTag', () => {
+	const tag = { format: 5, id: 't-1', name: 'Recipes', updated: T, deleted: null };
+	it('keeps exactly the fields of a tag', () => {
+		expect(checkTag({ ...tag, extra: 1 }, 't-1')).toEqual(tag);
+	});
+
+	it('refuses empty names, commas, spaces at the ends, and a wrong id', () => {
+		expect(() => checkTag({ ...tag, name: '' })).toThrow(/needs a name/);
+		expect(() => checkTag({ ...tag, name: 'a,b' })).toThrow(/comma/);
+		expect(() => checkTag({ ...tag, name: ' a' })).toThrow(/space/);
+		expect(() => checkTag({ ...tag, name: 'x'.repeat(101) })).toThrow(/longer than 100/);
+		expect(() => checkTag(tag, 't-2')).toThrow(/file name/);
 	});
 
 	it('takes an empty or web preview image and a finite order', () => {
@@ -49,7 +74,7 @@ describe('checkBookmark', () => {
 });
 
 describe('checkSettings', () => {
-	const settings = { format: 4, id: 'settings', topFolderSort: 'name-asc', updated: T };
+	const settings = { format: 5, id: 'settings', topFolderSort: 'name-asc', updated: T };
 
 	it('accepts the settings record', () => {
 		expect(checkSettings(settings, 'settings')).toEqual(settings);

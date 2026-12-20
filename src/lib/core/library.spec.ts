@@ -48,6 +48,14 @@ import {
 	normalizeUrl,
 	findByUrl,
 	savePage,
+	bookmarksTagged,
+	deleteTag,
+	findTag,
+	liveTags,
+	renameTag,
+	tagBookmarks,
+	tagsOf,
+	untagBookmarks,
 	type Change,
 	type Library
 } from '#lib/core/library.ts';
@@ -316,7 +324,7 @@ describe('top-level folder sort', () => {
 
 	it('saves one settings record, and nothing when the sort is already set', () => {
 		const change = setTopFolderSort(lib(), 'name-asc', T2);
-		expect(change.settings).toEqual([{ format: 4, id: 'settings', topFolderSort: 'name-asc', updated: T2 }]);
+		expect(change.settings).toEqual([{ format: 5, id: 'settings', topFolderSort: 'name-asc', updated: T2 }]);
 		expect(setTopFolderSort(lib(), 'manual', T2)).toEqual({ folders: [], bookmarks: [] });
 	});
 });
@@ -552,5 +560,79 @@ describe('batches', () => {
 		const moved = applyChange(lib, moveFolders(lib, ['clients', 'home'], null, T3));
 		expect(ids(childFolders(moved, null))).toEqual(['unsorted', 'work', 'home', 'clients']);
 		expect(() => moveFolders(lib, ['work', 'home'], 'clients', T3)).toThrow(/inside itself/);
+	});
+});
+
+describe('tags', () => {
+	const T3 = '2026-12-17T14:00:00.000Z';
+	const withEdits = (start: Library, ...edits: ((lib: Library) => Change)[]) => edits.reduce((lib, edit) => applyChange(lib, edit(lib)), start);
+	const names = (lib: Library, id: string) => tagsOf(lib, lib.bookmarks.get(id)!).map((t) => t.name);
+
+	it('makes a tag the first time its name is used, and reuses it after, whatever the case', () => {
+		const lib = withEdits(base(), (l) => tagBookmarks(l, ['a'], ' Recipes ', T2), (l) => tagBookmarks(l, ['b'], 'recipes', T2));
+		expect(liveTags(lib).map((t) => t.name)).toEqual(['Recipes']);
+		expect(names(lib, 'a')).toEqual(['Recipes']);
+		expect(names(lib, 'b')).toEqual(['Recipes']);
+		expect(lib.bookmarks.get('a')!.updated).toBe(T2);
+	});
+
+	it('tags several at once, leaving ones that already have it unchanged', () => {
+		const once = withEdits(base(), (l) => tagBookmarks(l, ['a'], 'Recipes', T2));
+		const change = tagBookmarks(once, ['a', 'b'], 'Recipes', T3);
+		expect(change.bookmarks.map((b) => b.id)).toEqual(['b']);
+		expect(change.tags).toEqual([]);
+	});
+
+	it('refuses names a tag can\'t have, and bookmarks that are gone', () => {
+		expect(() => tagBookmarks(base(), ['a'], '  ', T2)).toThrow(/needs a name/);
+		expect(() => tagBookmarks(base(), ['a'], 'a,b', T2)).toThrow(/comma/);
+		expect(() => tagBookmarks(base(), ['nope'], 'Recipes', T2)).toThrow(/no longer exists/);
+	});
+
+	it('takes a tag off, keeping the removal as a mark', () => {
+		const tagged = withEdits(base(), (l) => tagBookmarks(l, ['a'], 'Recipes', T2));
+		const id = findTag(tagged, 'recipes')!.id;
+		const off = applyChange(tagged, untagBookmarks(tagged, ['a'], id, T3));
+		expect(names(off, 'a')).toEqual([]);
+		expect(off.bookmarks.get('a')!.tags[id]).toEqual({ on: false, at: T3 });
+		expect(untagBookmarks(off, ['a'], id, T3).bookmarks).toEqual([]);
+	});
+
+	it('lists a tag\'s bookmarks across folders, leaving out Trash', () => {
+		const lib = withEdits(base(), (l) => tagBookmarks(l, ['a', 'b'], 'Recipes', T2));
+		const id = findTag(lib, 'Recipes')!.id;
+		expect(bookmarksTagged(lib, id, 'name-asc').map((b) => b.id)).toEqual(['a', 'b']);
+		const trashed = applyChange(lib, trashBookmark(lib, 'a', T3));
+		expect(bookmarksTagged(trashed, id, 'name-asc').map((b) => b.id)).toEqual(['b']);
+		expect(bookmarksTagged(lib, 'nope', 'name-asc')).toEqual([]);
+	});
+
+	it('renames a tag as one record, and refuses a name another tag has', () => {
+		const lib = withEdits(base(), (l) => tagBookmarks(l, ['a', 'b'], 'Recipes', T2), (l) => tagBookmarks(l, ['a'], 'Travel', T2));
+		const id = findTag(lib, 'Recipes')!.id;
+		const change = renameTag(lib, id, 'Cooking', T3);
+		expect(change.bookmarks).toEqual([]);
+		expect(change.tags).toHaveLength(1);
+		const renamed = applyChange(lib, change);
+		expect(names(renamed, 'b')).toEqual(['Cooking']);
+		expect(() => renameTag(lib, id, 'travel', T3)).toThrow(/already a tag called “Travel”/);
+		expect(renameTag(lib, id, 'Recipes', T3)).toEqual({ folders: [], bookmarks: [] });
+		// A change of case is a rename.
+		expect(renameTag(lib, id, 'recipes', T3).tags?.[0]?.name).toBe('recipes');
+	});
+
+	it('deletes a tag from every bookmark by changing the tag alone; the name used again is a new tag', () => {
+		const lib = withEdits(base(), (l) => tagBookmarks(l, ['a', 'b'], 'Recipes', T2));
+		const id = findTag(lib, 'Recipes')!.id;
+		const change = deleteTag(lib, id, T3);
+		expect(change.bookmarks).toEqual([]);
+		const gone = applyChange(lib, change);
+		expect(liveTags(gone)).toEqual([]);
+		expect(names(gone, 'a')).toEqual([]);
+		const remade = applyChange(gone, tagBookmarks(gone, ['b'], 'Recipes', T3));
+		const newId = findTag(remade, 'Recipes')!.id;
+		expect(newId).not.toBe(id);
+		expect(names(remade, 'a')).toEqual([]);
+		expect(names(remade, 'b')).toEqual(['Recipes']);
 	});
 });

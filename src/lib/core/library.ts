@@ -1,5 +1,6 @@
-import { FORMAT, SETTINGS_ID, shownTitle, startOrder, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type SettingsRecord, type Sort } from '#lib/core/types.ts';
-import { checkBookmark, checkFolder, checkSettings, checkUrl } from '#lib/core/validate.ts';
+import { cleanTagName, newTagId, tagIdsOn, tagKey } from '#lib/core/tags.ts';
+import { FORMAT, SETTINGS_ID, shownTitle, startOrder, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type SettingsRecord, type Sort, type TagRecord } from '#lib/core/types.ts';
+import { checkBookmark, checkFolder, checkSettings, checkTag, checkUrl, tagNameProblem } from '#lib/core/validate.ts';
 
 /**
  * The bookmarks in memory, tombstones included, and the edits made to them. Every edit is a pure function: it reads
@@ -12,21 +13,23 @@ import { checkBookmark, checkFolder, checkSettings, checkUrl } from '#lib/core/v
 export interface Library {
 	folders: ReadonlyMap<string, FolderRecord>;
 	bookmarks: ReadonlyMap<string, BookmarkRecord>;
+	tags: ReadonlyMap<string, TagRecord>;
 	/** The settings record, under SETTINGS_ID, once anything was set. */
 	settings: ReadonlyMap<string, SettingsRecord>;
 }
 
-/** Records to save: new versions of existing records, or new ones. Most edits change no settings, so they may leave them out. */
+/** Records to save: new versions of existing records, or new ones. Most edits change no tags or settings, so they may leave them out. */
 export interface Change {
 	folders: FolderRecord[];
 	bookmarks: BookmarkRecord[];
+	tags?: TagRecord[];
 	settings?: SettingsRecord[];
 }
 
 export const NO_CHANGE: Change = { folders: [], bookmarks: [] };
 
 export function emptyLibrary(): Library {
-	return { folders: new Map(), bookmarks: new Map(), settings: new Map() };
+	return { folders: new Map(), bookmarks: new Map(), tags: new Map(), settings: new Map() };
 }
 
 /** The library with these records in place of the ones they replace. */
@@ -35,15 +38,18 @@ export function applyChange(lib: Library, change: Change): Library {
 	const bookmarks = new Map(lib.bookmarks);
 	for (const f of change.folders) folders.set(f.id, f);
 	for (const b of change.bookmarks) bookmarks.set(b.id, b);
-	if (!change.settings?.length) return { folders, bookmarks, settings: lib.settings };
-	const settings = new Map(lib.settings);
-	for (const s of change.settings) settings.set(s.id, s);
-	return { folders, bookmarks, settings };
+	const replaced = <R extends { id: string }>(map: ReadonlyMap<string, R>, list: R[] = []): ReadonlyMap<string, R> => {
+		if (!list.length) return map;
+		const out = new Map(map);
+		for (const r of list) out.set(r.id, r);
+		return out;
+	};
+	return { folders, bookmarks, tags: replaced(lib.tags, change.tags), settings: replaced(lib.settings, change.settings) };
 }
 
 /** Two changes as one. */
 function both(a: Change, b: Change): Change {
-	return { folders: [...a.folders, ...b.folders], bookmarks: [...a.bookmarks, ...b.bookmarks], settings: [...(a.settings ?? []), ...(b.settings ?? [])] };
+	return { folders: [...a.folders, ...b.folders], bookmarks: [...a.bookmarks, ...b.bookmarks], tags: [...(a.tags ?? []), ...(b.tags ?? [])], settings: [...(a.settings ?? []), ...(b.settings ?? [])] };
 }
 
 const byOrder = (a: FolderRecord, b: FolderRecord) => a.order - b.order || a.name.localeCompare(b.name);
@@ -214,7 +220,12 @@ export function topToManual(lib: Library, now: string): Change {
 export function andThen(lib: Library, first: Change, next: (lib: Library) => Change): Change {
 	const second = next(applyChange(lib, first));
 	const merge = <R extends { id: string }>(a: R[] = [], b: R[] = []) => [...new Map([...a, ...b].map((r) => [r.id, r])).values()];
-	return { folders: merge(first.folders, second.folders), bookmarks: merge(first.bookmarks, second.bookmarks), settings: merge(first.settings, second.settings) };
+	return {
+		folders: merge(first.folders, second.folders),
+		bookmarks: merge(first.bookmarks, second.bookmarks),
+		tags: merge(first.tags, second.tags),
+		settings: merge(first.settings, second.settings)
+	};
 }
 
 /** The folders a folder can go inside: every one but Unsorted, `moving` and what's inside them. */
@@ -546,7 +557,7 @@ export function addBookmark(lib: Library, input: BookmarkInput, now: string, id:
 		title: input.title?.trim() ?? '',
 		notes: input.notes?.trim() ?? '',
 		folderId: input.folderId,
-		tags: [],
+		tags: {},
 		order: startOrder(now),
 		image: input.image ?? '',
 		icon: input.icon ?? '',
@@ -702,4 +713,97 @@ export function fillFromPages(lib: Library, found: ReadonlyMap<string, { image: 
 		};
 		return Object.keys(input).length ? editBookmark(l, id, input, now) : NO_CHANGE;
 	});
+}
+
+const byTagName = (a: TagRecord, b: TagRecord) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) || a.id.localeCompare(b.id);
+
+/** Every tag that isn't deleted, by name. */
+export function liveTags(lib: Library): TagRecord[] {
+	return [...lib.tags.values()].filter((t) => !t.deleted).sort(byTagName);
+}
+
+/** A tag that isn't deleted, or undefined. */
+export function liveTag(lib: Library, id: string): TagRecord | undefined {
+	const t = lib.tags.get(id);
+	return t && !t.deleted ? t : undefined;
+}
+
+/** The tag with this name (ignoring case and extra spaces), if there is one. */
+export function findTag(lib: Library, name: string): TagRecord | undefined {
+	const key = tagKey(name);
+	for (const t of lib.tags.values()) if (!t.deleted && tagKey(t.name) === key) return t;
+	return undefined;
+}
+
+/** A bookmark's tags, by name. */
+export function tagsOf(lib: Library, b: BookmarkRecord): TagRecord[] {
+	return tagIdsOn(b, lib.tags)
+		.map((id) => lib.tags.get(id)!)
+		.sort(byTagName);
+}
+
+/** Every bookmark with this tag that isn't deleted or in Trash, whatever its folder, in the given sort. */
+export function bookmarksTagged(lib: Library, tagId: string, sort: Sort): BookmarkRecord[] {
+	if (!liveTag(lib, tagId)) return [];
+	return sortBookmarks(
+		[...lib.bookmarks.values()].filter((b) => b.tags[tagId]?.on && !b.deleted && !bookmarkInTrash(lib, b)),
+		sort
+	);
+}
+
+/** The tag with this name, made when there is none: its id, and the change that makes it (empty when it exists). */
+export function ensureTag(lib: Library, name: string, now: string): { id: string; change: Change } {
+	const clean = cleanTagName(name);
+	const problem = tagNameProblem(clean);
+	if (problem) throw new Error(problem);
+	const found = findTag(lib, clean);
+	if (found) return { id: found.id, change: NO_CHANGE };
+	const tag = checkTag({ format: FORMAT, id: newTagId(clean, (id) => lib.tags.has(id)), name: clean, updated: now, deleted: null });
+	return { id: tag.id, change: { folders: [], bookmarks: [], tags: [tag] } };
+}
+
+/** Puts a tag on bookmarks or takes it off; ones that already have it that way, or that are gone, are left alone. */
+function markBookmarks(lib: Library, ids: readonly string[], tagId: string, on: boolean, now: string): BookmarkRecord[] {
+	const out: BookmarkRecord[] = [];
+	for (const id of liveBookmarkIds(lib, ids)) {
+		const b = lib.bookmarks.get(id)!;
+		if (!!b.tags[tagId]?.on === on) continue;
+		out.push(checkBookmark({ ...b, tags: { ...b.tags, [tagId]: { on, at: now } }, updated: now }));
+	}
+	return out;
+}
+
+/** Tags bookmarks with the tag of this name, making the tag when there is none yet. */
+export function tagBookmarks(lib: Library, ids: readonly string[], name: string, now: string): Change {
+	if (!liveBookmarkIds(lib, ids).length) throw new Error('That bookmark no longer exists.');
+	const { id, change } = ensureTag(lib, name, now);
+	return { folders: [], bookmarks: markBookmarks(lib, ids, id, true, now), tags: change.tags ?? [] };
+}
+
+/** Takes a tag off bookmarks. */
+export function untagBookmarks(lib: Library, ids: readonly string[], tagId: string, now: string): Change {
+	return { folders: [], bookmarks: markBookmarks(lib, ids, tagId, false, now) };
+}
+
+/** Renames a tag: one record, however many bookmarks have it. */
+export function renameTag(lib: Library, id: string, name: string, now: string): Change {
+	const t = liveTag(lib, id);
+	if (!t) throw new Error('That tag no longer exists.');
+	const clean = cleanTagName(name);
+	const problem = tagNameProblem(clean);
+	if (problem) throw new Error(problem);
+	const other = findTag(lib, clean);
+	if (other && other.id !== id) throw new Error(`There's already a tag called “${other.name}”.`);
+	if (clean === t.name) return NO_CHANGE;
+	return { folders: [], bookmarks: [], tags: [checkTag({ ...t, name: clean, updated: now })] };
+}
+
+/**
+ * Deletes a tag for good. Only the tag changes: bookmarks ignore tags that are deleted, so it's gone from all of them
+ * in one synced change. A tag made later with the same name is a new one, so it doesn't come back on them.
+ */
+export function deleteTag(lib: Library, id: string, now: string): Change {
+	const t = liveTag(lib, id);
+	if (!t) return NO_CHANGE;
+	return { folders: [], bookmarks: [], tags: [{ ...t, updated: now, deleted: now }] };
 }

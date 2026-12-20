@@ -1,11 +1,12 @@
 /**
- * The stored records. Each is one JSON file in the bookmarks folder: folders/<id>.json and bookmarks/<id>.json.
+ * The stored records. Each is one JSON file in the bookmarks folder: folders/<id>.json, bookmarks/<id>.json,
+ * tags/<id>.json and settings/settings.json.
  * Times are ISO 8601 strings in UTC, so they compare as text. `deleted` is a tombstone: the record stays so a
  * deletion reaches other devices instead of the old copy coming back.
  */
 
 /** The record format. Raise it when a stored shape changes, and add an upgrade step for the old one (upgrade.ts). */
-export const FORMAT = 4;
+export const FORMAT = 5;
 
 /** The folder every device has, under the same id, so quick saves always have somewhere to go. */
 export const UNSORTED_ID = 'unsorted';
@@ -57,8 +58,11 @@ export interface BookmarkRecord {
 	/** Your own notes about the page. */
 	notes: string;
 	folderId: string;
-	/** Tag ids (the tags phase); empty until then. */
-	tags: string[];
+	/**
+	 * Its tags, by tag id: each one on or off, and when that was last set. A tag taken off stays here as off, so the
+	 * removal can win when two devices' copies merge. Tags that are deleted are ignored.
+	 */
+	tags: Record<string, TagMark>;
 	/** Position in its folder under the manual sort, lowest first. New bookmarks get minus their creation time, so they come first. */
 	order: number;
 	/** The page's preview image (its og:image), or ''. */
@@ -72,10 +76,25 @@ export interface BookmarkRecord {
 	deleted: string | null;
 }
 
-export type RecordKind = 'folder' | 'bookmark' | 'settings';
+/** Whether a bookmark has a tag, and when that was last set. */
+export interface TagMark {
+	on: boolean;
+	at: string;
+}
+
+/** A free label on bookmarks, across folders. Bookmarks refer to it by id, so a rename changes this record only. */
+export interface TagRecord {
+	format: typeof FORMAT;
+	id: string;
+	name: string;
+	updated: string;
+	deleted: string | null;
+}
+
+export type RecordKind = 'folder' | 'bookmark' | 'tag' | 'settings';
 
 /** The folder in the bookmarks folder that holds each kind of record. */
-export const RECORD_DIRS: Record<RecordKind, string> = { folder: 'folders', bookmark: 'bookmarks', settings: 'settings' };
+export const RECORD_DIRS: Record<RecordKind, string> = { folder: 'folders', bookmark: 'bookmarks', tag: 'tags', settings: 'settings' };
 
 /** Where a record of this kind is stored. */
 export function recordPath(kind: RecordKind, id: string): string {

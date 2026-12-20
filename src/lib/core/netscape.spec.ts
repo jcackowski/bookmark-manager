@@ -49,7 +49,7 @@ describe('parseNetscape', () => {
 		expect(root.name).toBe('Bookmarks');
 		expect(names(root)).toEqual([{ 'Bookmarks bar': ['Brisket & ribs', { Taxes: ['Estimated taxes'] }] }, 'Settings', 'Example']);
 		const brisket = (root.children[0] as ParsedFolder).children[0] as ParsedBookmark;
-		expect(brisket).toEqual({ kind: 'bookmark', url: 'https://www.seriouseats.com/brisket', title: 'Brisket & ribs', description: '', addDate: 1700000100 });
+		expect(brisket).toEqual({ kind: 'bookmark', url: 'https://www.seriouseats.com/brisket', title: 'Brisket & ribs', description: '', addDate: 1700000100, tags: [] });
 	});
 
 	it('reads a Firefox export: descriptions with line breaks, and a folder description is not given to a bookmark', () => {
@@ -70,14 +70,14 @@ describe('writeNetscape', () => {
 	it('writes a file that reads back the same', () => {
 		const html = writeNetscape({
 			name: 'Bookmarks',
-			folders: [{ name: 'Grills & "smokers"', folders: [], bookmarks: [{ url: 'https://a.test/?x=1&y=2', title: 'A <b>', description: 'one\ntwo', added: '2023-11-14T22:13:20.000Z' }] }],
+			folders: [{ name: 'Grills & "smokers"', folders: [], bookmarks: [{ url: 'https://a.test/?x=1&y=2', title: 'A <b>', description: 'one\ntwo', added: '2023-11-14T22:13:20.000Z', tags: ['bbq', 'Tips & "tricks"'] }] }],
 			bookmarks: []
 		});
 		expect(html.startsWith('<!DOCTYPE NETSCAPE-Bookmark-file-1>')).toBe(true);
 		const back = parseNetscape(html);
 		const folder = back.children[0] as ParsedFolder;
 		expect(folder.name).toBe('Grills & "smokers"');
-		expect(folder.children[0]).toEqual({ kind: 'bookmark', url: 'https://a.test/?x=1&y=2', title: 'A <b>', description: 'one\ntwo', addDate: 1700000000 });
+		expect(folder.children[0]).toEqual({ kind: 'bookmark', url: 'https://a.test/?x=1&y=2', title: 'A <b>', description: 'one\ntwo', addDate: 1700000000, tags: ['bbq', 'Tips & "tricks"'] });
 	});
 });
 

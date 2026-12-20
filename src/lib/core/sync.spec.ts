@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
-import { addBookmark, addFolder, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, setSort, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
+import { addBookmark, addFolder, applyChange, findTag, liveTags, renameTag, tagBookmarks, tagsOf, untagBookmarks, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, setSort, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
 import { loadLibrary, saveChange } from '#lib/core/store.ts';
 import { merge, newer, snapshot, syncOnce, type RemoteStore } from '#lib/core/sync.ts';
 import { UNSORTED_ID } from '#lib/core/types.ts';
@@ -50,7 +50,7 @@ const live = (lib: Library) => [...lib.bookmarks.values()].filter((b) => !b.dele
 
 describe('newer', () => {
 	it('keeps the later edit, and picks the same copy on a tie whichever way round', () => {
-		const a = { format: 4, id: 'x', name: 'A', parentId: null, order: 0, sort: 'date-desc', updated: '2026-01-01T00:00:00.000Z', trashed: null, deleted: null } as const;
+		const a = { format: 5, id: 'x', name: 'A', parentId: null, order: 0, sort: 'date-desc', updated: '2026-01-01T00:00:00.000Z', trashed: null, deleted: null } as const;
 		const b = { ...a, name: 'B', updated: '2026-01-02T00:00:00.000Z' };
 		expect(newer(a, b)).toBe(b);
 		const tie = { ...a, name: 'Z' };
@@ -63,10 +63,10 @@ describe('merge', () => {
 		const t1 = tick();
 		const t2 = tick();
 		let local = emptyLibrary();
-		local = { ...local, folders: new Map([['f', { format: 4, id: 'f', name: 'Local newer', parentId: null, order: 0, sort: 'date-desc', updated: t2, trashed: null, deleted: null }]]) };
-		const remote: Change = { folders: [{ format: 4, id: 'f', name: 'Remote older', parentId: null, order: 0, sort: 'date-desc', updated: t1, trashed: null, deleted: null }], bookmarks: [] };
+		local = { ...local, folders: new Map([['f', { format: 5, id: 'f', name: 'Local newer', parentId: null, order: 0, sort: 'date-desc', updated: t2, trashed: null, deleted: null }]]) };
+		const remote: Change = { folders: [{ format: 5, id: 'f', name: 'Remote older', parentId: null, order: 0, sort: 'date-desc', updated: t1, trashed: null, deleted: null }], bookmarks: [] };
 		expect(merge(local, remote)).toMatchObject({ toLocal: { folders: [], bookmarks: [] }, remoteStale: true });
-		const remoteNewer: Change = { folders: [{ format: 4, id: 'f', name: 'Remote newest', parentId: null, order: 0, sort: 'date-desc', updated: tick(), trashed: null, deleted: null }], bookmarks: [] };
+		const remoteNewer: Change = { folders: [{ format: 5, id: 'f', name: 'Remote newest', parentId: null, order: 0, sort: 'date-desc', updated: tick(), trashed: null, deleted: null }], bookmarks: [] };
 		const m = merge(local, remoteNewer);
 		expect(m.toLocal.folders.map((f) => f.name)).toEqual(['Remote newest']);
 		expect(m.remoteStale).toBe(false);
@@ -78,7 +78,7 @@ describe('snapshot', () => {
 		let lib = emptyLibrary();
 		const now = tick();
 		const apply = (c: Change) => {
-			lib = { folders: new Map([...lib.folders, ...c.folders.map((f) => [f.id, f] as const)]), bookmarks: new Map([...lib.bookmarks, ...c.bookmarks.map((b) => [b.id, b] as const)]), settings: lib.settings };
+			lib = applyChange(lib, c);
 		};
 		apply(ensureUnsorted(lib));
 		apply(addBookmark(lib, { url: 'https://b.test/', folderId: UNSORTED_ID }, now, 'b'));
@@ -218,5 +218,81 @@ describe('syncOnce', () => {
 		const { state, store } = memoryRemote();
 		state.copies = ['{"hello":"world"}'];
 		await expect(device().sync(store)).rejects.toThrow(/exported from this app/);
+	});
+});
+
+describe('syncing tags', () => {
+	const tagNames = (lib: Library, id: string) => tagsOf(lib, lib.bookmarks.get(id)!).map((t) => t.name);
+
+	/** Two devices that both have one bookmark, synced. */
+	async function pair() {
+		const { state, store } = memoryRemote();
+		const a = device();
+		const b = device();
+		await a.edit((l) => ensureUnsorted(l));
+		await a.edit((l) => addBookmark(l, { url: 'https://one.test/', folderId: UNSORTED_ID }, tick(), 'one'));
+		await a.sync(store);
+		await b.sync(store);
+		return { state, store, a, b };
+	}
+
+	it('keeps tags added to one bookmark on two devices before either synced', async () => {
+		const { store, a, b } = await pair();
+		await a.edit((l) => tagBookmarks(l, ['one'], 'Recipes', tick()));
+		await b.edit((l) => tagBookmarks(l, ['one'], 'Travel', tick()));
+		await a.sync(store);
+		await b.sync(store);
+		await a.sync(store);
+		expect(tagNames(await a.lib(), 'one')).toEqual(['Recipes', 'Travel']);
+		expect(tagNames(await b.lib(), 'one')).toEqual(['Recipes', 'Travel']);
+	});
+
+	it('keeps a tag taken off on one device while the other edits the bookmark later', async () => {
+		const { store, a, b } = await pair();
+		await a.edit((l) => tagBookmarks(l, ['one'], 'Recipes', tick()));
+		await a.sync(store);
+		await b.sync(store);
+		const id = findTag(await a.lib(), 'Recipes')!.id;
+		await a.edit((l) => untagBookmarks(l, ['one'], id, tick()));
+		await b.edit((l) => editBookmark(l, 'one', { title: 'Edited on B' }, tick()));
+		await a.sync(store);
+		await b.sync(store);
+		await a.sync(store);
+		for (const lib of [await a.lib(), await b.lib()]) {
+			expect(tagNames(lib, 'one')).toEqual([]);
+			expect(lib.bookmarks.get('one')!.title).toBe('Edited on B');
+		}
+	});
+
+	it('makes one tag of a name both devices made, and carries a rename', async () => {
+		const { store, a, b } = await pair();
+		await a.edit((l) => tagBookmarks(l, ['one'], 'Recipes', tick()));
+		await b.edit((l) => tagBookmarks(l, ['one'], 'recipes', tick()));
+		await a.sync(store);
+		await b.sync(store);
+		expect(liveTags(await b.lib())).toHaveLength(1);
+		const id = liveTags(await b.lib())[0]!.id;
+		await b.edit((l) => renameTag(l, id, 'Cooking', tick()));
+		await b.sync(store);
+		await a.sync(store);
+		expect(tagNames(await a.lib(), 'one')).toEqual(['Cooking']);
+	});
+
+	it('writes the file back when it lacks a tag that only a merge brings', async () => {
+		const { state, store, a, b } = await pair();
+		await a.edit((l) => tagBookmarks(l, ['one'], 'Recipes', tick()));
+		// B's edit is newer, so the file would keep B's copy whole without the tag merge.
+		await b.edit((l) => editBookmark(l, 'one', { title: 'B' }, tick()));
+		await b.sync(store);
+		const writes = state.writes;
+		await a.sync(store);
+		expect(state.writes).toBe(writes + 1);
+		await b.sync(store);
+		expect(tagNames(await b.lib(), 'one')).toEqual(['Recipes']);
+		// Now both agree: another pass writes nothing.
+		const settled = state.writes;
+		await a.sync(store);
+		await b.sync(store);
+		expect(state.writes).toBe(settled);
 	});
 });

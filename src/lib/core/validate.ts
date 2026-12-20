@@ -1,4 +1,4 @@
-import { FOLDER_SORTS, FORMAT, SETTINGS_ID, SORTS, type BookmarkRecord, type FolderRecord, type FolderSort, type SettingsRecord, type Sort } from '#lib/core/types.ts';
+import { FOLDER_SORTS, FORMAT, SETTINGS_ID, SORTS, type BookmarkRecord, type FolderRecord, type FolderSort, type SettingsRecord, type Sort, type TagMark, type TagRecord } from '#lib/core/types.ts';
 
 /**
  * One check per stored record type, run on every read and before every write. Each returns the value with exactly
@@ -12,6 +12,9 @@ export const ID = /^[a-z0-9-]{1,64}$/;
 /** The longest name, title or address kept; longer values are refused rather than cut. */
 export const MAX_TEXT = 2000;
 export const MAX_NOTES = 10_000;
+/** The longest tag name, and the most tags (on or off) one bookmark keeps. */
+export const MAX_TAG = 100;
+export const MAX_MARKS = 1000;
 
 function fields(value: unknown): Fields {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('it is not an object');
@@ -113,9 +116,48 @@ export function checkSettings(value: unknown, expectedId?: string): SettingsReco
 	return r;
 }
 
+/** Why a tag name can't be used, or null when it can. The name is checked as given: trim it first. */
+export function tagNameProblem(name: string): string | null {
+	if (!name) return 'A tag needs a name.';
+	if (name.length > MAX_TAG) return `A tag's name can be at most ${MAX_TAG} characters.`;
+	if (name.includes(',')) return "A tag's name can't contain a comma.";
+	if (name !== name.trim()) return "A tag's name can't start or end with a space.";
+	return null;
+}
+
+export function checkTag(value: unknown, expectedId?: string): TagRecord {
+	const o = fields(value);
+	const r: TagRecord = {
+		format: checkFormat(o),
+		id: id(o, 'id'),
+		name: text(o, 'name', MAX_TAG),
+		updated: time(o, 'updated'),
+		deleted: timeOrNull(o, 'deleted')
+	};
+	if (expectedId !== undefined && r.id !== expectedId) throw new Error('its id does not match its file name');
+	const problem = tagNameProblem(r.name);
+	if (problem) throw new Error(`its name is not allowed: ${problem}`);
+	return r;
+}
+
+/** A bookmark's tag marks, keys sorted so equal marks always serialize the same. */
+function marks(o: Fields): Record<string, TagMark> {
+	const m = fields(o.tags);
+	const keys = Object.keys(m).sort();
+	if (keys.length > MAX_MARKS) throw new Error(`"tags" has more than ${MAX_MARKS} entries`);
+	const out: Record<string, TagMark> = {};
+	for (const k of keys) {
+		if (!ID.test(k)) throw new Error(`"tags" has an entry that is not a valid id`);
+		const e = fields(m[k]);
+		if (typeof e.on !== 'boolean') throw new Error(`"tags.${k}.on" is not true or false`);
+		out[k] = { on: e.on, at: time(e, 'at') };
+	}
+	return out;
+}
+
 export function checkBookmark(value: unknown, expectedId?: string): BookmarkRecord {
 	const o = fields(value);
-	if (!Array.isArray(o.tags)) throw new Error('"tags" is not a list');
+	if (!o.tags || typeof o.tags !== 'object' || Array.isArray(o.tags)) throw new Error('"tags" is not a set of tags');
 	const r: BookmarkRecord = {
 		format: checkFormat(o),
 		id: id(o, 'id'),
@@ -124,7 +166,7 @@ export function checkBookmark(value: unknown, expectedId?: string): BookmarkReco
 		title: text(o, 'title'),
 		notes: text(o, 'notes', MAX_NOTES),
 		folderId: id(o, 'folderId'),
-		tags: o.tags.map((t, i) => id({ [`tags[${i}]`]: t }, `tags[${i}]`)),
+		tags: marks(o),
 		order: number(o, 'order'),
 		image: image(o, 'image'),
 		icon: image(o, 'icon'),

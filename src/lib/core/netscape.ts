@@ -11,6 +11,8 @@ export interface ParsedBookmark {
 	description: string;
 	/** When it was added, in seconds since 1970, when the file says. */
 	addDate: number | null;
+	/** Its tags' names, from a TAGS attribute (Firefox writes one; Chrome and Edge don't). */
+	tags: string[];
 }
 
 export interface ParsedFolder {
@@ -95,7 +97,11 @@ export function parseNetscape(html: string): ParsedFolder {
 		} else if (name === 'a' && !close) {
 			const title = clean(textUntil(html, tag.lastIndex, /<\/a>/i));
 			const date = Number(attribute(attrs, 'add_date'));
-			last = { kind: 'bookmark', url: (attribute(attrs, 'href') ?? '').trim(), title, description: '', addDate: Number.isFinite(date) && date > 0 ? date : null };
+			const tags = (attribute(attrs, 'tags') ?? '')
+				.split(',')
+				.map((t) => t.replace(/\s+/g, ' ').trim())
+				.filter(Boolean);
+			last = { kind: 'bookmark', url: (attribute(attrs, 'href') ?? '').trim(), title, description: '', addDate: Number.isFinite(date) && date > 0 ? date : null, tags };
 			current().children.push(last);
 		} else if (name === 'dd' && !close) {
 			if (last) {
@@ -110,7 +116,7 @@ export function parseNetscape(html: string): ParsedFolder {
 export interface ExportNode {
 	name: string;
 	folders: ExportNode[];
-	bookmarks: { url: string; title: string; description: string; added: string }[];
+	bookmarks: { url: string; title: string; description: string; added: string; tags: string[] }[];
 }
 
 /** Writes a tree as a bookmark file that browsers import. */
@@ -131,7 +137,8 @@ export function writeNetscape(root: ExportNode): string {
 			list(f, depth + 1);
 		}
 		for (const b of node.bookmarks) {
-			out.push(`${pad}    <DT><A HREF="${escapeHtml(b.url)}" ADD_DATE="${seconds(b.added)}">${escapeHtml(b.title)}</A>`);
+			const tags = b.tags.length ? ` TAGS="${escapeHtml(b.tags.join(','))}"` : '';
+			out.push(`${pad}    <DT><A HREF="${escapeHtml(b.url)}" ADD_DATE="${seconds(b.added)}"${tags}>${escapeHtml(b.title)}</A>`);
 			if (b.description) out.push(`${pad}    <DD>${escapeHtml(b.description).replace(/\n/g, '<BR>')}`);
 		}
 		out.push(`${pad}</DL><p>`);

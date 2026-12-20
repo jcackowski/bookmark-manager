@@ -14,9 +14,10 @@ type Step = (r: Fields) => Fields;
 export const FOLDER_STEPS: Record<number, Step> = {
 	// Format 2: a sort per folder (format 1 always listed newest first) and Trash.
 	1: (r) => ({ ...r, format: 2, sort: 'date-desc', trashed: null }),
-	// Formats 3 and 4 changed only bookmarks.
+	// Formats 3 to 5 changed only bookmarks (and 5 added tag records).
 	2: (r) => ({ ...r, format: 3 }),
-	3: (r) => ({ ...r, format: 4 })
+	3: (r) => ({ ...r, format: 4 }),
+	4: (r) => ({ ...r, format: 5 })
 };
 
 export const BOOKMARK_STEPS: Record<number, Step> = {
@@ -25,13 +26,25 @@ export const BOOKMARK_STEPS: Record<number, Step> = {
 	// Format 3: `description` is called `notes`.
 	2: ({ description, ...r }) => ({ ...r, format: 3, notes: description }),
 	// Format 4: the site's icon.
-	3: (r) => ({ ...r, format: 4, icon: '' })
+	3: (r) => ({ ...r, format: 4, icon: '' }),
+	// Format 5: tags are marks by tag id (on or off, and when), so two devices' changes to them merge.
+	4: (r) => ({ ...r, format: 5, tags: marksFrom(r.tags, r.updated) })
 };
 
-/** Settings records began at format 3. Format 4 changed only bookmarks. */
+/** A format 4 tag list (always empty in practice: there were no tags yet) as format 5 marks. */
+function marksFrom(tags: unknown, updated: unknown): unknown {
+	if (!Array.isArray(tags)) return tags;
+	return Object.fromEntries(tags.map((t) => [t, { on: true, at: updated }]));
+}
+
+/** Settings records began at format 3. Formats 4 and 5 changed only bookmarks. */
 export const SETTINGS_STEPS: Record<number, Step> = {
-	3: (r) => ({ ...r, format: 4 })
+	3: (r) => ({ ...r, format: 4 }),
+	4: (r) => ({ ...r, format: 5 })
 };
+
+/** Tag records began at format 5. */
+export const TAG_STEPS: Record<number, Step> = {};
 
 function upgrade(value: unknown, steps: Record<number, Step>): unknown {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
@@ -52,6 +65,11 @@ export function upgradeFolder(value: unknown): unknown {
 /** A stored settings record in the current format, when there are steps from its own; anything else is returned as it is, for the check to refuse. */
 export function upgradeSettings(value: unknown): unknown {
 	return upgrade(value, SETTINGS_STEPS);
+}
+
+/** A stored tag in the current format, when there are steps from its own; anything else is returned as it is, for the check to refuse. */
+export function upgradeTag(value: unknown): unknown {
+	return upgrade(value, TAG_STEPS);
 }
 
 /** A stored bookmark in the current format, when there are steps from its own; anything else is returned as it is, for the check to refuse. */

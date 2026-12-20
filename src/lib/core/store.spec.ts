@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
-import { addBookmark, addFolder, applyChange, editBookmark, emptyLibrary, ensureUnsorted, setTopFolderSort, topFolderSort } from '#lib/core/library.ts';
+import { addBookmark, addFolder, applyChange, editBookmark, emptyLibrary, ensureUnsorted, findTag, setTopFolderSort, tagBookmarks, tagsOf, topFolderSort } from '#lib/core/library.ts';
 import { loadLibrary, readRecord, saveChange, type RecordRef } from '#lib/core/store.ts';
 import { UNSORTED_ID } from '#lib/core/types.ts';
 
@@ -64,6 +64,20 @@ describe('store', () => {
 		const stale = await saveChange(folder, a, editBookmark(lib, 'x', { title: 'From A' }, T2));
 		expect(stale.bookmarks[0]?.title).toBe('From B');
 		expect((await readRecord(folder, { kind: 'bookmark', id: 'x' }))).toMatchObject({ title: 'From B', updated: T3 });
+	});
+
+	it('keeps tags added by two pages to the same bookmark, and saves and loads tag records', async () => {
+		const folder = memoryFolder();
+		const hub = memoryCoordinators();
+		const [a, b] = [hub.page(), hub.page()];
+		let lib = applyChange(emptyLibrary(), ensureUnsorted(emptyLibrary()));
+		lib = applyChange(lib, await saveChange(folder, a, addBookmark(lib, { url: 'https://a.test/', folderId: UNSORTED_ID }, T1, 'x')));
+		await saveChange(folder, b, tagBookmarks(lib, ['x'], 'Recipes', T3));
+		const stale = await saveChange(folder, a, tagBookmarks(lib, ['x'], 'Travel', T2));
+		const loaded = (await loadLibrary(folder)).library;
+		expect(tagsOf(loaded, loaded.bookmarks.get('x')!).map((t) => t.name)).toEqual(['Recipes', 'Travel']);
+		expect(stale.bookmarks[0]?.updated).toBe(T3);
+		expect(findTag(loaded, 'recipes')?.name).toBe('Recipes');
 	});
 
 	it('runs saves from different pages one at a time', async () => {
