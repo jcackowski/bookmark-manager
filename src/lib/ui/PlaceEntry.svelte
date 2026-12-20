@@ -6,8 +6,8 @@
 	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
-	 * A fixed place above the folder tree (Unsorted, Trash): an icon, its name and how many things it holds, marked
-	 * with aria-current while it's open. With `onmenu` it has a menu like a folder's (right-click, long press, Shift+F10
+	 * A fixed place above the folder tree (Unsorted, Trash), or a tag below it (`tagId`): an icon, its name and how many
+	 * things it holds, marked with aria-current while it's open. With `onmenu` it has a menu like a folder's (right-click, long press, Shift+F10
 	 * or the menu key, and "…" on hover), and with `dropId` it takes dropped bookmarks as that folder.
 	 */
 	let {
@@ -18,6 +18,7 @@
 		current,
 		menuOpen = false,
 		dropId,
+		tagId,
 		onclick,
 		onmenu
 	}: {
@@ -29,6 +30,8 @@
 		current: boolean;
 		menuOpen?: boolean;
 		dropId?: string;
+		/** The tag it opens. Menus find a tag's entry by `data-tag` and a place's by `data-place`, so names can't clash. */
+		tagId?: string;
 		onclick: () => void;
 		onmenu?: (at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
 	} = $props();
@@ -40,7 +43,8 @@
 	aria-current={current ? 'page' : undefined}
 	aria-haspopup={onmenu ? 'menu' : undefined}
 	aria-keyshortcuts={onmenu ? 'Shift+F10' : undefined}
-	data-place={name}
+	data-place={tagId ? undefined : name}
+	data-tag={tagId}
 	data-drop-kind={dropId ? 'folder' : undefined}
 	data-drop-id={dropId}
 	{onclick}

@@ -12,7 +12,7 @@ import SquareCheck from '@lucide/svelte/icons/square-check';
 import SquarePen from '@lucide/svelte/icons/square-pen';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import X from '@lucide/svelte/icons/x';
-import { FOLDER_SORTS, SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type Sort } from '#lib/core/types.ts';
+import { FOLDER_SORTS, SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type Sort, type TagRecord } from '#lib/core/types.ts';
 import type { MenuEntry } from '#lib/ui/menu.svelte.ts';
 import { LIST_SORTS } from '#lib/ui/device-sort.svelte.ts';
 import { fitWidth, type WidthLimits } from '#lib/ui/pane-width.svelte.ts';
@@ -118,6 +118,16 @@ export function bookmarkActions(b: BookmarkRecord, place: Place | null, h: Bookm
 		'separator',
 		{ label: 'Move to Trash', icon: Trash2, danger: true, run: () => h.trash(b.id) }
 	];
+}
+
+export interface TagHandlers {
+	rename(id: string): void;
+	remove(id: string): void;
+}
+
+/** A tag's menu. Deleting asks first. */
+export function tagActions(t: TagRecord, h: TagHandlers): MenuEntry[] {
+	return [{ label: 'Rename…', icon: Pencil, run: () => h.rename(t.id) }, 'separator', { label: 'Delete tag…', icon: Trash2, danger: true, run: () => h.remove(t.id) }];
 }
 
 /**

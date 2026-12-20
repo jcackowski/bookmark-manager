@@ -45,6 +45,9 @@
 		andThen,
 		topmostFolders,
 		allBookmarks,
+		bookmarksTagged,
+		deleteTag,
+		liveTag,
 		sameUrlKey,
 		savePage,
 		trashBookmark,
@@ -65,13 +68,15 @@
 		folderSortItems,
 		SORT_LABELS,
 		sortItems,
+		tagActions,
 		trashActions,
 		trashPlaceActions,
 		widthActions,
 		type BatchHandlers,
 		type BookmarkHandlers,
 		type FolderHandlers,
-		type Place
+		type Place,
+		type TagHandlers
 	} from '#lib/ui/actions.ts';
 	import AddBookmarkDialog from '#lib/ui/AddBookmarkDialog.svelte';
 	import BookmarkList from '#lib/ui/BookmarkList.svelte';
@@ -100,6 +105,8 @@
 	import PlaceEntry from '#lib/ui/PlaceEntry.svelte';
 	import SettingsView from '#lib/ui/SettingsView.svelte';
 	import SyncDot from '#lib/ui/SyncDot.svelte';
+	import TagDialog from '#lib/ui/TagDialog.svelte';
+	import TagList from '#lib/ui/TagList.svelte';
 	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
@@ -132,20 +139,24 @@
 		| { kind: 'new-folder'; parentId: string | null }
 		| { kind: 'rename-folder'; id: string }
 		| { kind: 'move'; what: SelectionKind; ids: string[] }
+		| { kind: 'rename-tag'; id: string }
+		| { kind: 'delete-tag'; id: string; name: string; count: number }
 		| { kind: 'delete'; title: string; message: string; label: string; change: (l: Library, now: string) => Change; index: number }
 		| null;
 
 	let width = $state(0);
 	let chosenFolder = $state(UNSORTED_ID);
+	let chosenTag = $state('');
 	/**
-	 * What the main pane shows: All bookmarks, the chosen folder, Trash or Settings. A search shows its results over
-	 * any of them. It opens on All bookmarks.
+	 * What the main pane shows: All bookmarks, the chosen folder, the chosen tag, Trash or Settings. A search shows its
+	 * results over any of them. It opens on All bookmarks.
 	 */
-	let view = $state<'all' | 'folder' | 'trash' | 'settings'>('all');
+	let view = $state<'all' | 'folder' | 'tag' | 'trash' | 'settings'>('all');
 	/** The side panel's tab: Save, for the page in view, or Library, for browsing. It opens on Save. */
 	let tab = $state<'save' | 'library'>('save');
-	/** How All bookmarks and Trash are sorted on this device. */
+	/** How All bookmarks, a tag's bookmarks and Trash are sorted on this device. */
 	const allSort = new DeviceSortState('all-bookmarks-sort');
+	const tagSort = new DeviceSortState('tag-sort');
 	const trashSort = new DeviceSortState('trash-sort');
 	let editing = $state<string | null>(null);
 	let query = $state('');
@@ -164,15 +175,16 @@
 	/** The chosen folder, or Unsorted once it is deleted (here or in another page). */
 	const folderId = $derived(liveFolder(lib.library, chosenFolder) ? chosenFolder : UNSORTED_ID);
 	const searching = $derived(query.trim() !== '');
-	/** The view in effect: a folder that's gone (deleted here or on another device) leaves All bookmarks showing. */
-	const shown = $derived(view === 'folder' && !liveFolder(lib.library, chosenFolder) ? 'all' : view);
+	/** The view in effect: a folder or tag that's gone (deleted here or on another device) leaves All bookmarks showing. */
+	const shown = $derived((view === 'folder' && !liveFolder(lib.library, chosenFolder)) || (view === 'tag' && !liveTag(lib.library, chosenTag)) ? 'all' : view);
 	const inAll = $derived(shown === 'all' && !searching);
 	const inFolder = $derived(shown === 'folder' && !searching);
+	const inTag = $derived(shown === 'tag' && !searching);
 	const inTrash = $derived(shown === 'trash' && !searching);
 	const inSettings = $derived(shown === 'settings' && !searching);
 	/** The main pane's heading: a folder's path, or only its name in a narrow window, where there's room for little. */
 	const heading = $derived(
-		searching ? 'Search results' : inAll ? 'All bookmarks' : inTrash ? 'Trash' : inSettings ? 'Settings' : columns === 1 ? (liveFolder(lib.library, folderId)?.name ?? '') : folderPath(lib.library, folderId)
+		searching ? 'Search results' : inAll ? 'All bookmarks' : inTag ? (liveTag(lib.library, chosenTag)?.name ?? '') : inTrash ? 'Trash' : inSettings ? 'Settings' : columns === 1 ? (liveFolder(lib.library, folderId)?.name ?? '') : folderPath(lib.library, folderId)
 	);
 	const unsortedCount = $derived(bookmarksIn(lib.library, UNSORTED_ID).length);
 	const trashCount = $derived.by(() => {
@@ -180,9 +192,17 @@
 		return t.folders.length + t.bookmarks.length;
 	});
 	const allCount = $derived(allBookmarks(lib.library, 'manual').length);
-	const bookmarks = $derived(searching ? search(lib.library, query) : inAll ? allBookmarks(lib.library, allSort.sort) : bookmarksIn(lib.library, folderId));
+	const bookmarks = $derived(
+		searching
+			? search(lib.library, query)
+			: inAll
+				? allBookmarks(lib.library, allSort.sort)
+				: inTag
+					? bookmarksTagged(lib.library, chosenTag, tagSort.sort)
+					: bookmarksIn(lib.library, folderId)
+	);
 	/** The list's sort, and whether it's a folder in manual order (so bookmarks can be reordered in it). */
-	const sort = $derived<Sort>(inAll ? allSort.sort : (liveFolder(lib.library, folderId)?.sort ?? 'date-desc'));
+	const sort = $derived<Sort>(inAll ? allSort.sort : inTag ? tagSort.sort : (liveFolder(lib.library, folderId)?.sort ?? 'date-desc'));
 	const manual = $derived(inFolder && sort === 'manual');
 	/** The bookmark in the edit panel, until it is deleted or moved to Trash. */
 	const edited = $derived.by(() => {
@@ -199,6 +219,7 @@
 	const menuBookmark = $derived(menu.current?.trigger.dataset.bookmark ?? null);
 	const menuTrash = $derived(menu.current?.trigger.dataset.trash ?? null);
 	const trashPlaceMenuOpen = $derived(menu.current?.trigger.dataset.place === 'Trash');
+	const menuTag = $derived(menu.current?.trigger.dataset.tag ?? null);
 	/** The chosen bookmarks still in the list, in its order, and the chosen folders that can still move. */
 	const chosenBookmarks = $derived(selection.kind === 'bookmark' ? bookmarks.filter((b) => selection.ids.has(b.id)).map((b) => b.id) : []);
 	const chosenFolders = $derived(selection.kind === 'folder' ? topmostFolders(lib.library, selection.ids) : []);
@@ -344,6 +365,18 @@
 			view = place;
 			query = '';
 		}
+		if (narrow) {
+			pane = 'list';
+			closeDrawer('list');
+		}
+	}
+
+	/** Opens a tag's bookmarks, from every folder; in a narrow window the drawer closes. */
+	function openTag(id: string) {
+		if (selection.kind === 'bookmark') selection.clear();
+		chosenTag = id;
+		view = 'tag';
+		query = '';
 		if (narrow) {
 			pane = 'list';
 			closeDrawer('list');
@@ -510,6 +543,19 @@
 		} else menu.open({ label: `Actions for ${shownTitle(b)}`, items: bookmarkActions(b, bookmarkPlace(id), bookmarkHandlers), at, trigger, keyboard });
 	}
 
+	const tagHandlers: TagHandlers = {
+		rename: (id) => (dialog = { kind: 'rename-tag', id }),
+		remove: (id) => {
+			const t = liveTag(lib.library, id);
+			if (t) dialog = { kind: 'delete-tag', id, name: t.name, count: bookmarksTagged(lib.library, id, 'manual').length };
+		}
+	};
+
+	function tagMenu(id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) {
+		const t = liveTag(lib.library, id);
+		if (t) menu.open({ label: `Actions for ${t.name}`, items: tagActions(t, tagHandlers), at, trigger, keyboard });
+	}
+
 	function setFolderSort(s: Sort) {
 		const id = folderId;
 		void attempt((l, now) => setSort(l, id, s, now));
@@ -517,7 +563,11 @@
 
 	function sortMenu(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		const trigger = e.currentTarget;
-		const items = inAll ? sortItems(sort, (s) => allSort.set(s), LIST_SORTS) : sortItems(sort, setFolderSort);
+		const items = inAll
+			? sortItems(sort, (s) => allSort.set(s), LIST_SORTS)
+			: inTag
+				? sortItems(sort, (s) => tagSort.set(s), LIST_SORTS)
+				: sortItems(sort, setFolderSort);
 		menu.open({ label: 'Sort bookmarks', items, at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
 	}
 
@@ -923,7 +973,10 @@
 						<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
 							{#snippet empty()}
 								{#if searching}
-									No bookmarks match "{query.trim()}". Search looks at titles, addresses and notes in every folder.
+									No bookmarks match "{query.trim()}". Search looks at titles, addresses, notes and tags in every folder.
+								{:else if inTag}
+									{@const name = liveTag(lib.library, chosenTag)?.name ?? ''}
+									No bookmarks have the tag “{name}”. Open a bookmark and add “{name}” under Tags.
 								{:else if inAll && platform.beside}
 									No bookmarks yet. Use the Save tab to save the page you're reading.
 								{:else if inAll}
@@ -1049,6 +1102,7 @@
 		}}
 		onmenu={folderMenu}
 	/>
+	<TagList library={lib.library} current={shown === 'tag' ? chosenTag : null} menuFor={menuTag} onselect={openTag} onmenu={tagMenu} />
 	{#if selection.active('folder')}
 		<div class="float">
 			<SelectionBar
@@ -1087,9 +1141,9 @@
 
 {#if dialog?.kind === 'add'}
 	<AddBookmarkDialog
-		folderId={inAll ? UNSORTED_ID : folderId}
+		folderId={inAll || inTag ? UNSORTED_ID : folderId}
 		ondone={(id) => {
-			// All bookmarks already shows it, at the top when newest first; from a folder, go where it was saved.
+			// All bookmarks already shows it, at the top when newest first; from a folder or tag, go where it was saved.
 			const b = lib.library.bookmarks.get(id);
 			if (b && !inAll) chooseFolder(b.folderId);
 		}}
@@ -1122,6 +1176,28 @@
 			const index = del.index;
 			dialog = null;
 			refocusTrash(index);
+		}}
+	/>
+{:else if dialog?.kind === 'rename-tag'}
+	<TagDialog tagId={dialog.id} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === 'delete-tag'}
+	{@const del = dialog}
+	<ConfirmDialog
+		title="Delete tag?"
+		message={del.count
+			? `“${del.name}” comes off ${del.count} ${del.count === 1 ? 'bookmark' : 'bookmarks'}. The bookmarks stay.`
+			: `“${del.name}” is on no bookmarks.`}
+		confirmLabel="Delete tag"
+		danger
+		onconfirm={async () => {
+			await lib.apply((l, now) => deleteTag(l, del.id, now));
+			toasts.show(`Deleted the tag “${del.name}”.`);
+		}}
+		onclose={async () => {
+			dialog = null;
+			// The tag's entry, which opened this, is gone: focus the Tags heading instead.
+			await tick();
+			if (!document.activeElement || document.activeElement === document.body) document.getElementById('tags-heading')?.focus();
 		}}
 	/>
 {:else if dialog?.kind === 'move'}
