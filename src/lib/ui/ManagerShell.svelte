@@ -173,6 +173,9 @@
 	let pane = $state<Pane>('list');
 	let drawerOpen = $state(false);
 	let drawerEl: HTMLDivElement | undefined = $state();
+	let tabsEl: HTMLDivElement | undefined = $state();
+	/** Where the edit layer starts in a narrow window: under the side panel's tab bar, where it shows. */
+	let editTop = $state(0);
 	/** How far open a finger has pulled the drawer, 0 to 1; null when no finger is moving it. */
 	let drawerPull = $state<number | null>(null);
 	let dialog = $state<DialogState>(null);
@@ -410,6 +413,7 @@
 		// A tap in a narrow window puts focus on the heading rather than the first field, so the on-screen keyboard
 		// doesn't come up over the panel as it slides in.
 		const tapped = narrow && matchMedia('(pointer: coarse)').matches && !document.activeElement?.matches(':focus-visible');
+		editTop = Math.max(0, tabsEl?.getBoundingClientRect().bottom ?? 0);
 		editing = id;
 		pane = 'edit';
 		await tick();
@@ -832,7 +836,7 @@
 			</div>
 		{/if}
 		{#if platform.beside}
-			<div class="tabs">
+			<div class="tabs" bind:this={tabsEl}>
 				<div class="tablist" role="tablist" aria-label="Side panel">
 					{#each [{ key: 'save', name: 'Save' }, { key: 'library', name: 'Library' }] as const as t (t.key)}
 						<button
@@ -1051,7 +1055,7 @@
 
 			{#if showEdit && edited}
 				{#if narrow}
-					<SlideLayer onclose={closeEdit}>
+					<SlideLayer top={editTop} lockScroll={!platform.beside || tab === 'library'} onclose={closeEdit}>
 						{#snippet children(close)}
 							{@render editPaneView(edited, close)}
 						{/snippet}

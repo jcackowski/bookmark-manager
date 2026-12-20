@@ -5,34 +5,65 @@
 
 	/**
 	 * A full-window panel over the page in a one-pane window (the edit pane over the list). It slides in from the right
-	 * over the scrim, unless opened from the keyboard or with reduced motion, and slides back out when it closes: on
-	 * `close` (which `children` gets), Escape, Back, or a swipe right that follows the finger, showing the page under
-	 * it through the lifting scrim. `onclose` runs once it is out.
+	 * over the scrim, and slides back out when it closes: on `close` (which `children` gets), Escape, Back, or a swipe
+	 * right that follows the finger, showing the page under it through the lifting scrim. With reduced motion it fades
+	 * in and out instead; opened from the keyboard it comes and goes at once. `onclose` runs once it is out. While it's
+	 * open the window doesn't scroll, so the page under it stays put.
 	 */
 	interface Props {
+		/** Where the layer starts from the window's top, in px: under the side panel's tab bar. */
+		top?: number;
+		/** Whether to stop the window scrolling: false while the layer is out of view (another tab is open). */
+		lockScroll?: boolean;
 		onclose: () => void;
 		children: Snippet<[close: () => void]>;
 	}
 
-	let { onclose, children }: Props = $props();
+	let { top = 0, lockScroll = true, onclose, children }: Props = $props();
 
 	const back = getBackStack();
 	/** How long the slide in or out takes over the whole width, in ms. */
 	const SLIDE_MS = 300;
+	/** How long the fade in or out takes with reduced motion, in ms. */
+	const FADE_MS = 200;
 
 	let panel: HTMLDivElement | undefined = $state();
 	let scrim: HTMLDivElement | undefined = $state();
 	/** How far a finger has moved the panel to the right, in px; null when no finger is. */
 	let pulled = $state<number | null>(null);
 	let leaving = false;
-	/** Opened from the keyboard: no sliding, in or out. */
+	/** Opened from the keyboard: no motion, in or out. */
 	let instant = false;
 	/** Takes this layer's Back entry off, when it closes some other way than Back. */
 	let takeBackEntry = () => {};
 
-	function moves() {
-		return !instant && matchMedia('(prefers-reduced-motion: no-preference)').matches;
+	/** How it comes and goes: sliding, fading (reduced motion), or at once (opened from the keyboard). */
+	function motion(): 'slide' | 'fade' | 'none' {
+		if (instant) return 'none';
+		return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'fade' : 'slide';
 	}
+
+	/** Fades the panel and scrim in or out. */
+	function fade(to: 0 | 1) {
+		if (!panel || !scrim) return Promise.resolve();
+		const options: KeyframeAnimationOptions = { duration: FADE_MS, easing: 'ease', fill: to === 0 ? 'forwards' : 'none' };
+		const a = panel.animate([{ opacity: 1 - to }, { opacity: to }], options);
+		scrim.animate([{ opacity: 1 - to }, { opacity: to }], options);
+		return a.finished.catch(() => {});
+	}
+
+	// The window stays put under the layer. Its scrollbar goes too, with padding in its place so nothing under moves.
+	$effect(() => {
+		if (!lockScroll) return;
+		const root = document.documentElement;
+		const bar = innerWidth - root.clientWidth;
+		root.style.overflow = 'hidden';
+		if (bar > 0) root.style.paddingRight = `${bar}px`;
+		return () => {
+			root.style.overflow = '';
+			root.style.paddingRight = '';
+		};
+	});
 
 	function easing() {
 		return panel ? getComputedStyle(panel).getPropertyValue('--ease-drawer').trim() || 'ease-out' : 'ease-out';
@@ -57,16 +88,19 @@
 		takeBackEntry();
 		const from = pulled === null ? 0 : pulled / panel.offsetWidth;
 		pulled = null;
-		if (moves()) await slide(from, 1);
+		const m = motion();
+		if (m === 'slide') await slide(from, 1);
+		else if (m === 'fade') await fade(0);
 		onclose();
 	}
 </script>
 
 <!-- The scrim shows only while the panel is moving: it is under the panel the rest of the time. -->
-<div class="scrim" bind:this={scrim} style:opacity={pulled === null || !panel ? undefined : 1 - pulled / panel.offsetWidth}></div>
+<div class="scrim" bind:this={scrim} style:top="{top}px" style:opacity={pulled === null || !panel ? undefined : 1 - pulled / panel.offsetWidth}></div>
 <div
 	class="panel"
 	bind:this={panel}
+	style:top="{top}px"
 	style:translate={pulled === null ? undefined : `${pulled}px 0`}
 	{@attach (el) => {
 		// Opened from the keyboard (its trigger shows the focus ring), it appears without sliding in.
@@ -74,7 +108,7 @@
 		if (instant) {
 			el.dataset.instant = '';
 			if (scrim) scrim.dataset.instant = '';
-		}
+		} else if (motion() === 'fade') void fade(1);
 		takeBackEntry = back.open(() => void close());
 		return () => takeBackEntry();
 	}}
@@ -90,7 +124,7 @@
 			if (commit) return close();
 			const from = pulled === null || !panel ? 0 : pulled / panel.offsetWidth;
 			pulled = null;
-			if (moves()) await slide(from, 0);
+			if (motion() === 'slide') await slide(from, 0);
 		}
 	}))}
 	onkeydown={(e) => {
@@ -119,6 +153,8 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		background: var(--surface);
+		/* Shows only on the edge a swipe pulls into view, as the drawer's does. */
+		box-shadow: var(--shadow-float);
 		animation: slide-in 300ms var(--ease-drawer);
 	}
 	.scrim:global([data-instant]),
