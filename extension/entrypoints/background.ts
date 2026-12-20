@@ -6,7 +6,8 @@ import { openSidePanel, openSidePanelOnToolbarClick } from '../side-panel.ts';
 
 /**
  * The toolbar button opens the side panel. The right-click menu and the save shortcut save straight to Unsorted and
- * open the side panel on the saved bookmark, ready to edit and file.
+ * open the side panel on the saved bookmark, ready to edit and file. On a page that can't be saved, the shortcut shows the
+ * manager instead.
  */
 export default defineBackground(() => {
 	openSidePanelOnToolbarClick().catch((e) => console.error('Could not set the side panel to open from the toolbar.', e));
@@ -45,12 +46,29 @@ export default defineBackground(() => {
 		}
 	});
 
-	browser.commands.onCommand.addListener((command, tab) => {
-		if (command === 'open-side-panel' && tab?.windowId !== undefined) void openSidePanel(tab.windowId);
-		if (command === 'save-page') {
-			openFor(tab?.url, tab?.windowId);
-			if (tab?.url) void saveTab(tab);
-			else void browser.tabs.query({ active: true, lastFocusedWindow: true }).then(([t]) => saveTab(t));
+	/** Switches to the manager tab if one is open, or opens one. */
+	async function showManager() {
+		const url = browser.runtime.getURL('/manager.html');
+		const open = (await browser.tabs.query({})).find((t) => t.url?.startsWith(url));
+		if (open?.id === undefined) {
+			await browser.tabs.create({ url });
+			return;
 		}
+		await browser.tabs.update(open.id, { active: true });
+		await browser.windows.update(open.windowId, { focused: true });
+	}
+
+	/** Saves the tab's page, or, on a page that can't be saved (a new tab, a browser page, the manager), shows the manager. */
+	function saveOrShowManager(t: Parameters<typeof saveTab>[0]) {
+		if (isWebPage(t?.url)) void saveTab(t);
+		else showManager().catch((e) => console.error('Could not open the manager.', e));
+	}
+
+	browser.commands.onCommand.addListener((command, tab) => {
+		if (command !== 'save-page') return;
+		if (tab) {
+			openFor(tab.url, tab.windowId);
+			saveOrShowManager(tab);
+		} else void browser.tabs.query({ active: true, lastFocusedWindow: true }).then(([t]) => saveOrShowManager(t));
 	});
 });

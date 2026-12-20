@@ -20,7 +20,7 @@ The desktop browser extension, with its side panel and right-click saving, isn't
 - **Make bookmarks your own.** Set your own title and add notes. The page's own title is kept underneath.
 - **Find things fast.** Search looks through titles, addresses and notes in every folder. **All bookmarks** shows everything in one list, newest first or sorted by name.
 - **Save in one step.**
-  - **On a desktop:** use the browser extension's side panel, right-click "Save page to Bookmarks", or press Alt+Shift+S. The side panel opens on what you saved, ready to file.
+  - **On a desktop:** use the browser extension's side panel, right-click "Save page to Bookmarks", or press Alt+Shift+S. The side panel opens on what you saved, ready to file. On a page that can't be saved, such as a new tab, Alt+Shift+S opens the manager.
   - **On Android:** share a page from any app and pick **Bookmarks** in the share sheet.
 - **Change your mind.** Deleted items go to Trash for 30 days before they're gone for good.
 - **Sync between devices.** Connect Google Drive and each device keeps its own copy, merging changes one bookmark at a time. The newest edit wins, and a deleted bookmark doesn't come back.

@@ -42,8 +42,10 @@ export default defineConfig({
 			default_icon: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' }
 		},
 		commands: {
-			'open-side-panel': { suggested_key: { default: 'Alt+Shift+B' }, description: 'Open Bookmarks in the side panel' },
-			'save-page': { suggested_key: { default: 'Alt+Shift+S' }, description: 'Save the current page to Unsorted' }
+			'save-page': {
+				suggested_key: { default: 'Alt+Shift+S' },
+				description: 'Save the current page to Unsorted, or open the manager on a page that can’t be saved'
+			}
 		}
 	}
 });
