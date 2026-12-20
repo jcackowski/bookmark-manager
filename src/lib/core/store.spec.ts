@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
 import { addBookmark, addFolder, applyChange, editBookmark, emptyLibrary, ensureUnsorted, findTag, setTopFolderSort, tagBookmarks, tagsOf, topFolderSort } from '#lib/core/library.ts';
-import { loadLibrary, readRecord, saveChange, type RecordRef } from '#lib/core/store.ts';
+import { loadLibrary, readRecord, rewriteOutdated, saveChange, type RecordRef } from '#lib/core/store.ts';
+import { readText } from '#lib/core/folder.ts';
 import { UNSORTED_ID } from '#lib/core/types.ts';
 
 const T1 = '2026-12-17T12:00:00.000Z';
@@ -92,5 +93,37 @@ describe('store', () => {
 		const fast = b.exclusive(async () => order.push('b'));
 		await Promise.all([slow, fast]);
 		expect(order).toEqual(['a start', 'a end', 'b']);
+	});
+});
+
+describe('records in an older format', () => {
+	const D = '2026-12-18T12:00:00.000Z';
+	const old = { format: 5, id: 'b1', url: 'https://a.test/', pageTitle: 'A', title: '', notes: 'private', folderId: 'unsorted', tags: {}, order: 1, image: '', icon: '', created: T1, updated: D, trashed: null, deleted: D };
+
+	it('are listed when loaded and written again in the current format, erasing old tombstones on disk', async () => {
+		const folder = memoryFolder();
+		const coordinator = memoryCoordinators().page();
+		await folder.write('bookmarks/b1.json', JSON.stringify(old));
+		const { library, outdated } = await loadLibrary(folder);
+		expect(outdated).toEqual([{ kind: 'bookmark', id: 'b1' }]);
+		expect(library.bookmarks.get('b1')!.notes).toBe('');
+		await rewriteOutdated(folder, coordinator, outdated);
+		const text = (await readText(folder, 'bookmarks/b1.json'))!;
+		expect(text).not.toContain('private');
+		expect(JSON.parse(text).format).toBe(6);
+		expect((await loadLibrary(folder)).outdated).toEqual([]);
+	});
+
+	it('leaves a record another page has saved since in the current format', async () => {
+		const folder = memoryFolder();
+		const coordinator = memoryCoordinators().page();
+		await folder.write('bookmarks/b1.json', JSON.stringify({ ...old, deleted: null, notes: 'old' }));
+		const { outdated } = await loadLibrary(folder);
+		const lib = applyChange(emptyLibrary(), ensureUnsorted(emptyLibrary()));
+		await saveChange(folder, coordinator, ensureUnsorted(lib));
+		const current = { ...old, format: 6, deleted: null, notes: 'newer', updated: T3 };
+		await folder.write('bookmarks/b1.json', JSON.stringify(current));
+		await rewriteOutdated(folder, coordinator, outdated);
+		expect(JSON.parse((await readText(folder, 'bookmarks/b1.json'))!).notes).toBe('newer');
 	});
 });

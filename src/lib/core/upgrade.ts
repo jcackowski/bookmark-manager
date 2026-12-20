@@ -1,4 +1,4 @@
-import { FORMAT, startOrder } from '#lib/core/types.ts';
+import { erased, FORMAT, startOrder } from '#lib/core/types.ts';
 
 /*
  * The only code that knows what older records looked like. Each step turns a record of one format into the next,
@@ -10,6 +10,9 @@ import { FORMAT, startOrder } from '#lib/core/types.ts';
 type Fields = Record<string, unknown>;
 type Step = (r: Fields) => Fields;
 
+/** Format 6: a record deleted for good keeps none of what it said (`erased`). */
+const toSix: Step = (r) => (typeof r.deleted === 'string' ? erased({ ...r, format: 6, deleted: r.deleted }) : { ...r, format: 6 });
+
 /** The step from each format to the next, by the format it starts from. Every format below FORMAT has one. */
 export const FOLDER_STEPS: Record<number, Step> = {
 	// Format 2: a sort per folder (format 1 always listed newest first) and Trash.
@@ -17,7 +20,8 @@ export const FOLDER_STEPS: Record<number, Step> = {
 	// Formats 3 to 5 changed only bookmarks (and 5 added tag records).
 	2: (r) => ({ ...r, format: 3 }),
 	3: (r) => ({ ...r, format: 4 }),
-	4: (r) => ({ ...r, format: 5 })
+	4: (r) => ({ ...r, format: 5 }),
+	5: toSix
 };
 
 export const BOOKMARK_STEPS: Record<number, Step> = {
@@ -28,7 +32,8 @@ export const BOOKMARK_STEPS: Record<number, Step> = {
 	// Format 4: the site's icon.
 	3: (r) => ({ ...r, format: 4, icon: '' }),
 	// Format 5: tags are marks by tag id (on or off, and when), so two devices' changes to them merge.
-	4: (r) => ({ ...r, format: 5, tags: marksFrom(r.tags, r.updated) })
+	4: (r) => ({ ...r, format: 5, tags: marksFrom(r.tags, r.updated) }),
+	5: toSix
 };
 
 /** A format 4 tag list (always empty in practice: there were no tags yet) as format 5 marks. */
@@ -37,14 +42,17 @@ function marksFrom(tags: unknown, updated: unknown): unknown {
 	return Object.fromEntries(tags.map((t) => [t, { on: true, at: updated }]));
 }
 
-/** Settings records began at format 3. Formats 4 and 5 changed only bookmarks. */
+/** Settings records began at format 3. Formats 4 to 6 changed only other records. */
 export const SETTINGS_STEPS: Record<number, Step> = {
 	3: (r) => ({ ...r, format: 4 }),
-	4: (r) => ({ ...r, format: 5 })
+	4: (r) => ({ ...r, format: 5 }),
+	5: (r) => ({ ...r, format: 6 })
 };
 
 /** Tag records began at format 5. */
-export const TAG_STEPS: Record<number, Step> = {};
+export const TAG_STEPS: Record<number, Step> = {
+	5: toSix
+};
 
 function upgrade(value: unknown, steps: Record<number, Step>): unknown {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return value;

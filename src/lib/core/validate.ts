@@ -1,4 +1,4 @@
-import { FOLDER_SORTS, FORMAT, SETTINGS_ID, SORTS, type BookmarkRecord, type FolderRecord, type FolderSort, type SettingsRecord, type Sort, type TagMark, type TagRecord } from '#lib/core/types.ts';
+import { erased, FOLDER_SORTS, FORMAT, SETTINGS_ID, SORTS, type BookmarkRecord, type FolderRecord, type FolderSort, type SettingsRecord, type Sort, type TagMark, type TagRecord } from '#lib/core/types.ts';
 
 /**
  * One check per stored record type, run on every read and before every write. Each returns the value with exactly
@@ -83,6 +83,12 @@ export function checkUrl(value: string): string {
 	return value;
 }
 
+/** Refuses a record deleted for good that still holds what it said. */
+function mustBeErased<R extends { deleted: string | null }>(r: R): R {
+	if (r.deleted && JSON.stringify(r) !== JSON.stringify(erased(r))) throw new Error('it is deleted but still holds its contents');
+	return r;
+}
+
 export function checkFolder(value: unknown, expectedId?: string): FolderRecord {
 	const o = fields(value);
 	const r: FolderRecord = {
@@ -97,6 +103,7 @@ export function checkFolder(value: unknown, expectedId?: string): FolderRecord {
 		deleted: timeOrNull(o, 'deleted')
 	};
 	if (expectedId !== undefined && r.id !== expectedId) throw new Error('its id does not match its file name');
+	if (r.deleted) return mustBeErased(r);
 	if (r.name.trim() === '') throw new Error('its name is empty');
 	if (r.parentId === r.id) throw new Error('it is inside itself');
 	return r;
@@ -135,6 +142,7 @@ export function checkTag(value: unknown, expectedId?: string): TagRecord {
 		deleted: timeOrNull(o, 'deleted')
 	};
 	if (expectedId !== undefined && r.id !== expectedId) throw new Error('its id does not match its file name');
+	if (r.deleted) return mustBeErased(r);
 	const problem = tagNameProblem(r.name);
 	if (problem) throw new Error(`its name is not allowed: ${problem}`);
 	return r;
@@ -158,10 +166,12 @@ function marks(o: Fields): Record<string, TagMark> {
 export function checkBookmark(value: unknown, expectedId?: string): BookmarkRecord {
 	const o = fields(value);
 	if (!o.tags || typeof o.tags !== 'object' || Array.isArray(o.tags)) throw new Error('"tags" is not a set of tags');
+	const deleted = timeOrNull(o, 'deleted');
 	const r: BookmarkRecord = {
 		format: checkFormat(o),
 		id: id(o, 'id'),
-		url: checkUrl(text(o, 'url')),
+		// A bookmark deleted for good keeps no address.
+		url: deleted ? text(o, 'url') : checkUrl(text(o, 'url')),
 		pageTitle: text(o, 'pageTitle'),
 		title: text(o, 'title'),
 		notes: text(o, 'notes', MAX_NOTES),
@@ -173,8 +183,8 @@ export function checkBookmark(value: unknown, expectedId?: string): BookmarkReco
 		created: time(o, 'created'),
 		updated: time(o, 'updated'),
 		trashed: timeOrNull(o, 'trashed'),
-		deleted: timeOrNull(o, 'deleted')
+		deleted
 	};
 	if (expectedId !== undefined && r.id !== expectedId) throw new Error('its id does not match its file name');
-	return r;
+	return mustBeErased(r);
 }

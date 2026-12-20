@@ -2,11 +2,12 @@
  * The stored records. Each is one JSON file in the bookmarks folder: folders/<id>.json, bookmarks/<id>.json,
  * tags/<id>.json and settings/settings.json.
  * Times are ISO 8601 strings in UTC, so they compare as text. `deleted` is a tombstone: the record stays so a
- * deletion reaches other devices instead of the old copy coming back.
+ * deletion reaches other devices instead of the old copy coming back, but everything it said is erased (see
+ * `erased`), so deleted for good means gone.
  */
 
 /** The record format. Raise it when a stored shape changes, and add an upgrade step for the old one (upgrade.ts). */
-export const FORMAT = 5;
+export const FORMAT = 6;
 
 /** The folder every device has, under the same id, so quick saves always have somewhere to go. */
 export const UNSORTED_ID = 'unsorted';
@@ -131,4 +132,17 @@ export function clippedUrl(url: string, max = 80): string {
 /** The manual-sort position a new bookmark starts at: minus its creation time, so newer bookmarks come first. */
 export function startOrder(created: string): number {
 	return -Date.parse(created);
+}
+
+/**
+ * A record deleted for good, as it's kept: its id, format and times, with every other field emptied. A tombstone holds
+ * nothing of what the folder, bookmark or tag said. Works on any record of these kinds, or on a stored one being
+ * upgraded.
+ */
+export function erased<R extends { deleted: string | null }>(r: R): R {
+	const when = r.deleted;
+	if (!when) return r;
+	if ('url' in r) return { ...r, url: '', pageTitle: '', title: '', notes: '', folderId: UNSORTED_ID, tags: {}, order: 0, image: '', icon: '', created: when, trashed: null };
+	if ('parentId' in r) return { ...r, name: '', parentId: null, order: 0, sort: 'manual', trashed: null };
+	return { ...r, name: '' };
 }

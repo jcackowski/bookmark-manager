@@ -149,9 +149,10 @@ export function importHtml(lib: Library, html: string, rootName: string, now: st
 
 /**
  * A bookmarks.json from this app as records to merge: each one is saved unless the library has a newer copy (the
- * store keeps the newer one), so importing a backup never undoes later edits or deletions.
+ * store keeps the newer one), so importing a backup never undoes later edits or deletions. Records come upgraded to
+ * the current format; `format` is the file's own.
  */
-export function readExport(text: string): { change: Change; invalid: number } {
+export function readExport(text: string): { change: Change; invalid: number; format: number } {
 	let data: unknown;
 	try {
 		data = JSON.parse(text);
@@ -191,7 +192,7 @@ export function readExport(text: string): { change: Change; invalid: number } {
 			invalid++;
 		}
 	}
-	return { change, invalid };
+	return { change, invalid, format: o.format };
 }
 
 /** How many records of a merge were taken, as against kept because the library's copy was newer. */

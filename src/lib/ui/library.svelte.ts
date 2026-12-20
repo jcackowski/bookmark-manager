@@ -2,7 +2,7 @@ import { createContext } from 'svelte';
 import { browserCoordinator } from '#lib/core/coordinate.ts';
 import type { Folder } from '#lib/core/folder.ts';
 import { applyChange, emptyLibrary, ensureUnsorted, expireTrash, liftFromUnsorted, type Change, type Library } from '#lib/core/library.ts';
-import { loadLibrary, readRecord, saveChange, type Coordinator, type RecordRef, type Unreadable } from '#lib/core/store.ts';
+import { loadLibrary, readRecord, rewriteOutdated, saveChange, type Coordinator, type RecordRef, type Unreadable } from '#lib/core/store.ts';
 import { syncOnce, type RemoteStore, type SyncOptions, type SyncResult } from '#lib/core/sync.ts';
 import type { BookmarkRecord, FolderRecord, SettingsRecord, TagRecord } from '#lib/core/types.ts';
 import type { Platform } from '#lib/platform.ts';
@@ -34,9 +34,10 @@ export class LibraryState {
 		try {
 			this.#folder = await this.#platform.folder();
 			this.#coordinator = browserCoordinator('bookmark-manager');
-			const { library, unreadable } = await loadLibrary(this.#folder);
+			const { library, unreadable, outdated } = await loadLibrary(this.#folder);
 			this.library = library;
 			this.unreadable = unreadable;
+			await rewriteOutdated(this.#folder, this.#coordinator, outdated);
 			await this.apply((lib) => ensureUnsorted(lib));
 			await this.apply((lib, now) => expireTrash(lib, now));
 			await this.apply((lib, now) => liftFromUnsorted(lib, now));

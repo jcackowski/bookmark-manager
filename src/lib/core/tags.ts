@@ -62,6 +62,8 @@ export function mergeMarks(a: Record<string, TagMark>, b: Record<string, TagMark
 
 /** `keep`, the copy of a bookmark that wins, with the tags of both copies merged in. */
 export function withMergedTags(keep: BookmarkRecord, other: BookmarkRecord): BookmarkRecord {
+	// A bookmark deleted for good keeps no tags.
+	if (keep.deleted) return keep;
 	return { ...keep, tags: mergeMarks(keep.tags, other.tags) };
 }
 

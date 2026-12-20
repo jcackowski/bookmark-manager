@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { checkBookmark, checkFolder, checkSettings, checkTag, checkUrl } from '#lib/core/validate.ts';
 
 const T = '2026-12-17T12:00:00.000Z';
-const folder = { format: 5, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', updated: T, trashed: null, deleted: null };
-const bookmark = { format: 5, id: 'b1', url: 'https://example.com/', pageTitle: 'Example', title: '', notes: '', folderId: 'f1', tags: {}, order: -5, image: '', icon: '', created: T, updated: T, trashed: null, deleted: null };
+const folder = { format: 6, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', updated: T, trashed: null, deleted: null };
+const bookmark = { format: 6, id: 'b1', url: 'https://example.com/', pageTitle: 'Example', title: '', notes: '', folderId: 'f1', tags: {}, order: -5, image: '', icon: '', created: T, updated: T, trashed: null, deleted: null };
 
 describe('checkFolder', () => {
 	it('keeps exactly the fields of a folder', () => {
@@ -47,7 +47,7 @@ describe('checkBookmark', () => {
 });
 
 describe('checkTag', () => {
-	const tag = { format: 5, id: 't-1', name: 'Recipes', updated: T, deleted: null };
+	const tag = { format: 6, id: 't-1', name: 'Recipes', updated: T, deleted: null };
 	it('keeps exactly the fields of a tag', () => {
 		expect(checkTag({ ...tag, extra: 1 }, 't-1')).toEqual(tag);
 	});
@@ -74,7 +74,7 @@ describe('checkTag', () => {
 });
 
 describe('checkSettings', () => {
-	const settings = { format: 5, id: 'settings', topFolderSort: 'name-asc', updated: T };
+	const settings = { format: 6, id: 'settings', topFolderSort: 'name-asc', updated: T };
 
 	it('accepts the settings record', () => {
 		expect(checkSettings(settings, 'settings')).toEqual(settings);
@@ -89,5 +89,22 @@ describe('checkSettings', () => {
 describe('checkUrl', () => {
 	it('accepts http and https', () => {
 		expect(checkUrl('http://a.test/x?y=1')).toBe('http://a.test/x?y=1');
+	});
+});
+
+describe('records deleted for good', () => {
+	const D = '2026-12-18T12:00:00.000Z';
+	it('accepts a tombstone that holds nothing, with no address or name', () => {
+		const b = { ...bookmark, url: '', pageTitle: '', title: '', notes: '', folderId: 'unsorted', order: 0, created: D, updated: D, deleted: D };
+		expect(checkBookmark(b, 'b1')).toEqual(b);
+		const f = { ...folder, name: '', order: 0, updated: D, deleted: D };
+		expect(checkFolder(f, 'f1')).toEqual(f);
+		expect(checkTag({ format: 6, id: 't-1', name: '', updated: D, deleted: D })).toMatchObject({ name: '' });
+	});
+
+	it('refuses a tombstone that still holds what it said', () => {
+		expect(() => checkBookmark({ ...bookmark, updated: D, deleted: D })).toThrow(/still holds/);
+		expect(() => checkFolder({ ...folder, updated: D, deleted: D })).toThrow(/still holds/);
+		expect(() => checkTag({ format: 6, id: 't-1', name: 'Recipes', updated: D, deleted: D })).toThrow(/still holds/);
 	});
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cleanTagName, mergeMarks, newTagId, tagKey } from '#lib/core/tags.ts';
+import { cleanTagName, mergeMarks, newTagId, tagKey, withMergedTags } from '#lib/core/tags.ts';
+import type { BookmarkRecord } from '#lib/core/types.ts';
 
 const T1 = '2026-12-17T12:00:00.000Z';
 const T2 = '2026-12-17T13:00:00.000Z';
@@ -41,5 +42,15 @@ describe('mergeMarks', () => {
 		expect(mergeMarks(a, b)).toEqual({ t: { on: false, at: T1 } });
 		expect(JSON.stringify(mergeMarks(b, a))).toBe(JSON.stringify(mergeMarks(a, b)));
 		expect(Object.keys(mergeMarks({ z: a.t }, { a: a.t }))).toEqual(['a', 'z']);
+	});
+});
+
+describe('withMergedTags', () => {
+	it('gives a bookmark deleted for good no tags from the other copy', () => {
+		const at = '2026-12-17T12:00:00.000Z';
+		const live = { id: 'b', deleted: null, tags: { 't-1': { on: true, at } } } as unknown as BookmarkRecord;
+		const gone = { id: 'b', deleted: at, tags: {} } as unknown as BookmarkRecord;
+		expect(withMergedTags(gone, live).tags).toEqual({});
+		expect(withMergedTags(live, gone).tags).toEqual(live.tags);
 	});
 });

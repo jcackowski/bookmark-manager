@@ -1,7 +1,7 @@
 import { readText, type Folder } from '#lib/core/folder.ts';
 import type { Change, Library } from '#lib/core/library.ts';
 import { withMergedTags } from '#lib/core/tags.ts';
-import { RECORD_DIRS, recordPath, type BookmarkRecord, type FolderRecord, type RecordKind, type SettingsRecord, type TagRecord } from '#lib/core/types.ts';
+import { FORMAT, RECORD_DIRS, recordPath, type BookmarkRecord, type FolderRecord, type RecordKind, type SettingsRecord, type TagRecord } from '#lib/core/types.ts';
 import { upgradeBookmark, upgradeFolder, upgradeSettings, upgradeTag } from '#lib/core/upgrade.ts';
 import { checkBookmark, checkFolder, checkSettings, checkTag, ID } from '#lib/core/validate.ts';
 
@@ -43,9 +43,16 @@ function check(kind: RecordKind, value: unknown, id: string): StoredRecord {
 	return checkSettings(upgradeSettings(value), id);
 }
 
-async function readChecked(folder: Folder, ref: RecordRef): Promise<StoredRecord | null> {
+/** A record as stored, checked and in the current format, and whether the file holds an older format. */
+async function readStored(folder: Folder, ref: RecordRef): Promise<{ record: StoredRecord; outdated: boolean } | null> {
 	const text = await readText(folder, recordPath(ref.kind, ref.id));
-	return text === null ? null : check(ref.kind, JSON.parse(text), ref.id);
+	if (text === null) return null;
+	const raw = JSON.parse(text) as { format?: unknown };
+	return { record: check(ref.kind, raw, ref.id), outdated: typeof raw?.format === 'number' && raw.format < FORMAT };
+}
+
+async function readChecked(folder: Folder, ref: RecordRef): Promise<StoredRecord | null> {
+	return (await readStored(folder, ref))?.record ?? null;
 }
 
 /** One record as it is in the folder; null when it isn't there or can't be read. */
@@ -57,13 +64,17 @@ export async function readRecord(folder: Folder, ref: RecordRef): Promise<Stored
 	}
 }
 
-/** Every record in the folder. Files that fail their check are left where they are and listed. */
-export async function loadLibrary(folder: Folder): Promise<{ library: Library; unreadable: Unreadable[] }> {
+/**
+ * Every record in the folder. Files that fail their check are left where they are and listed; `outdated` lists the
+ * records whose files hold an older format (read upgraded), for `rewriteOutdated`.
+ */
+export async function loadLibrary(folder: Folder): Promise<{ library: Library; unreadable: Unreadable[]; outdated: RecordRef[] }> {
 	const folders = new Map<string, FolderRecord>();
 	const bookmarks = new Map<string, BookmarkRecord>();
 	const tags = new Map<string, TagRecord>();
 	const settings = new Map<string, SettingsRecord>();
 	const unreadable: Unreadable[] = [];
+	const outdated: RecordRef[] = [];
 	for (const kind of ['folder', 'bookmark', 'tag', 'settings'] as const) {
 		const dir = RECORD_DIRS[kind];
 		const entries = await folder.list(dir);
@@ -73,8 +84,10 @@ export async function loadLibrary(folder: Folder): Promise<{ library: Library; u
 				const path = `${dir}/${e.name}`;
 				if (e.kind !== 'file' || !e.name.endsWith('.json') || !ID.test(id)) return;
 				try {
-					const r = await readChecked(folder, { kind, id });
-					if (!r) return;
+					const stored = await readStored(folder, { kind, id });
+					if (!stored) return;
+					const r = stored.record;
+					if (stored.outdated) outdated.push({ kind, id });
 					if (kind === 'folder') folders.set(id, r as FolderRecord);
 					else if (kind === 'bookmark') bookmarks.set(id, r as BookmarkRecord);
 					else if (kind === 'tag') tags.set(id, r as TagRecord);
@@ -86,7 +99,26 @@ export async function loadLibrary(folder: Folder): Promise<{ library: Library; u
 		);
 	}
 	unreadable.sort((a, b) => a.path.localeCompare(b.path));
-	return { library: { folders, bookmarks, tags, settings }, unreadable };
+	return { library: { folders, bookmarks, tags, settings }, unreadable, outdated };
+}
+
+/**
+ * Writes these records again in the current format, each read afresh inside the lock so a newer save by another page
+ * is never overwritten. An upgrade can change what a record holds (format 6 erased what tombstones said), so the old
+ * file mustn't stay behind.
+ */
+export async function rewriteOutdated(folder: Folder, coordinator: Coordinator, refs: readonly RecordRef[]): Promise<void> {
+	if (!refs.length) return;
+	await coordinator.exclusive(async () => {
+		for (const ref of refs) {
+			try {
+				const stored = await readStored(folder, ref);
+				if (stored?.outdated) await folder.write(recordPath(ref.kind, ref.id), JSON.stringify(stored.record, null, 2));
+			} catch {
+				// Unreadable now: loading lists it, and it's left as it is.
+			}
+		}
+	});
 }
 
 /**

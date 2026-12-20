@@ -3,7 +3,7 @@ import { memoryFolder } from '#lib/core/folder-memory.ts';
 import { loadLibrary } from '#lib/core/store.ts';
 import { readExport } from '#lib/core/transfer.ts';
 import { FORMAT, startOrder } from '#lib/core/types.ts';
-import { BOOKMARK_STEPS, FOLDER_STEPS, SETTINGS_STEPS, upgradeBookmark, upgradeFolder, upgradeSettings, upgradeTag } from '#lib/core/upgrade.ts';
+import { BOOKMARK_STEPS, FOLDER_STEPS, SETTINGS_STEPS, TAG_STEPS, upgradeBookmark, upgradeFolder, upgradeSettings, upgradeTag } from '#lib/core/upgrade.ts';
 import { checkBookmark, checkFolder, checkSettings, checkTag } from '#lib/core/validate.ts';
 
 const T = '2026-12-17T12:00:00.000Z';
@@ -76,5 +76,22 @@ describe('upgrade', () => {
 		expect(invalid).toBe(0);
 		expect(change.folders[0]?.format).toBe(FORMAT);
 		expect(change.bookmarks[0]?.trashed).toBeNull();
+	});
+});
+
+describe('format 6', () => {
+	const D = '2026-12-18T12:00:00.000Z';
+	const bookmark5 = { format: 5, id: 'b1', url: 'https://a.test/', pageTitle: 'A', title: 'Mine', notes: 'private', folderId: 'f1', tags: { 't-1': { on: true, at: T } }, order: 1, image: '', icon: '', created: T, updated: D, trashed: null, deleted: D };
+
+	it('erases what a format 5 tombstone held, keeping when it was changed', () => {
+		expect(checkBookmark(upgradeBookmark(bookmark5))).toEqual({ ...bookmark5, format: 6, url: '', pageTitle: '', title: '', notes: '', folderId: 'unsorted', tags: {}, order: 0, created: D });
+		expect(checkFolder(upgradeFolder({ format: 5, id: 'f1', name: 'Work', parentId: 'p', order: 3, sort: 'name-asc', updated: D, trashed: T, deleted: D }))).toEqual({ format: 6, id: 'f1', name: '', parentId: null, order: 0, sort: 'manual', updated: D, trashed: null, deleted: D });
+		expect(checkTag(upgradeTag({ format: 5, id: 't-1', name: 'Secret', updated: D, deleted: D }))).toEqual({ format: 6, id: 't-1', name: '', updated: D, deleted: D });
+		expect(TAG_STEPS[5]).toBeTypeOf('function');
+	});
+
+	it('leaves a live format 5 record as it was', () => {
+		const live = { ...bookmark5, deleted: null };
+		expect(checkBookmark(upgradeBookmark(live))).toEqual({ ...live, format: 6 });
 	});
 });

@@ -176,8 +176,12 @@ export async function syncOnce(folder: Folder, coordinator: Coordinator, remote:
 		const copies = await remote.read();
 		const remoteChange = { folders: [] as FolderRecord[], bookmarks: [] as BookmarkRecord[], tags: [] as TagRecord[], settings: [] as SettingsRecord[] };
 		result.invalid = 0;
+		// A file in an older format is written again in the current one, even when its records already agree: an
+		// upgrade can change what a record holds (format 6 erased what tombstones said).
+		let outdated = false;
 		for (const text of copies) {
-			const { change, invalid } = readExport(text);
+			const { change, invalid, format } = readExport(text);
+			if (format < FORMAT) outdated = true;
 			remoteChange.folders.push(...change.folders);
 			remoteChange.bookmarks.push(...change.bookmarks);
 			remoteChange.tags.push(...(change.tags ?? []));
@@ -194,7 +198,7 @@ export async function syncOnce(folder: Folder, coordinator: Coordinator, remote:
 			await saveChange(folder, coordinator, toLocal);
 			result.pulled += pulled;
 		}
-		if (!remoteStale && copies.length === 1) return result;
+		if (!remoteStale && !outdated && copies.length === 1) return result;
 		const file = snapshot(merged, now());
 		await remote.write(`${JSON.stringify(file, null, 1)}\n`);
 		result.pushed = countDifferent(remoteChange, merged);
