@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
-import { addBookmark, addFolder, applyChange, findTag, liveTags, renameTag, tagBookmarks, tagsOf, untagBookmarks, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, setSort, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
+import { addBookmark, addFolder, applyChange, findTag, liveTags, renameTag, tagBookmarks, tagsOf, untagBookmarks, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, setSort, trashFolder, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
 import { loadLibrary, saveChange } from '#lib/core/store.ts';
-import { merge, newer, snapshot, syncOnce, type RemoteStore } from '#lib/core/sync.ts';
+import { isLargeRemoval, keepRemoved, LargeRemoval, merge, newer, snapshot, syncOnce, type RemoteStore, type SyncOptions } from '#lib/core/sync.ts';
 import { UNSORTED_ID } from '#lib/core/types.ts';
 
 let clock = 0;
@@ -40,8 +40,8 @@ function device() {
 		async edit(make: (lib: Library) => Change) {
 			await saveChange(folder, coordinator, make(await this.lib()));
 		},
-		sync(remote: RemoteStore) {
-			return syncOnce(folder, coordinator, remote, tick);
+		sync(remote: RemoteStore, options?: SyncOptions) {
+			return syncOnce(folder, coordinator, remote, tick, options);
 		}
 	};
 }
@@ -294,5 +294,72 @@ describe('syncing tags', () => {
 		await a.sync(store);
 		await b.sync(store);
 		expect(state.writes).toBe(settled);
+	});
+});
+
+describe('large removals', () => {
+	/** Two devices sharing `n` bookmarks in Unsorted, ids b0, b1… */
+	async function shared(n: number) {
+		const remote = memoryRemote();
+		const a = device();
+		const b = device();
+		await a.edit((l) => ensureUnsorted(l));
+		for (let i = 0; i < n; i++) await a.edit((l) => addBookmark(l, { url: `https://${i}.test/`, folderId: UNSORTED_ID }, tick(), `b${i}`));
+		await a.sync(remote.store);
+		await b.sync(remote.store);
+		return { remote, a, b };
+	}
+	const liveCount = (lib: Library) => [...lib.bookmarks.values()].filter((x) => !x.deleted && !x.trashed).length;
+
+	it('asks first only when both many and a large share would go', () => {
+		expect(isLargeRemoval(24, 24)).toBe(false);
+		expect(isLargeRemoval(25, 125)).toBe(true);
+		expect(isLargeRemoval(25, 126)).toBe(false);
+	});
+
+	it('holds back a sync that would delete most bookmarks here, saving nothing on either side', async () => {
+		const { remote, a, b } = await shared(30);
+		for (let i = 0; i < 26; i++) await a.edit((l) => deleteBookmark(l, `b${i}`, tick()));
+		await a.sync(remote.store);
+		const writes = remote.state.writes;
+		const held = await b.sync(remote.store).catch((e: unknown) => e);
+		expect(held).toBeInstanceOf(LargeRemoval);
+		expect(held).toMatchObject({ removed: 26, total: 30 });
+		expect((held as LargeRemoval).keep.bookmarks).toHaveLength(26);
+		expect(liveCount(await b.lib())).toBe(30);
+		expect(remote.state.writes).toBe(writes);
+
+		await b.sync(remote.store, { allowRemovals: true });
+		expect(liveCount(await b.lib())).toBe(4);
+	});
+
+	it('counts bookmarks taken away by trashing their folder, and keeping brings the folder back everywhere', async () => {
+		const remote = memoryRemote();
+		const a = device();
+		const b = device();
+		await a.edit((l) => ensureUnsorted(l));
+		await a.edit((l) => addFolder(l, { name: 'Work', parentId: null }, tick(), 'work'));
+		for (let i = 0; i < 25; i++) await a.edit((l) => addBookmark(l, { url: `https://${i}.test/`, folderId: 'work' }, tick(), `b${i}`));
+		await a.sync(remote.store);
+		await b.sync(remote.store);
+		await a.edit((l) => trashFolder(l, 'work', tick()));
+		await a.sync(remote.store);
+		const held = (await b.sync(remote.store).catch((e: unknown) => e)) as LargeRemoval;
+		expect(held).toMatchObject({ removed: 25, total: 25 });
+		expect(held.keep.folders.map((f) => f.id)).toEqual(['work']);
+		expect(held.keep.bookmarks).toEqual([]);
+
+		await b.edit(() => keepRemoved(held.keep, tick()));
+		await b.sync(remote.store);
+		await a.sync(remote.store);
+		expect((await a.lib()).folders.get('work')!.trashed).toBeNull();
+	});
+
+	it('lets small removals through', async () => {
+		const { remote, a, b } = await shared(30);
+		for (let i = 0; i < 24; i++) await a.edit((l) => deleteBookmark(l, `b${i}`, tick()));
+		await a.sync(remote.store);
+		await b.sync(remote.store);
+		expect(liveCount(await b.lib())).toBe(6);
 	});
 });

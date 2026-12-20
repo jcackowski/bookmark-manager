@@ -528,6 +528,64 @@ function purge(lib: Library, entries: Change, now: string): Change {
 	return tombstones(out, now);
 }
 
+/** A folder deleted for good at that same moment, which a record inside it went with. */
+function deletedWith(lib: Library, folderId: string | null, deleted: string): boolean {
+	if (folderId === null) return false;
+	const f = lib.folders.get(folderId);
+	return !!f && f.deleted === deleted;
+}
+
+/**
+ * What was deleted for good and can still be brought back, newest first: folders and bookmarks, leaving out what went
+ * with a folder deleted at the same moment (it comes back with that folder). A tombstone keeps the whole record, so
+ * nothing deleted is ever beyond reach.
+ */
+export function recentlyDeleted(lib: Library): Change {
+	const newest = (a: { deleted: string | null; id: string }, b: { deleted: string | null; id: string }) => b.deleted!.localeCompare(a.deleted!) || a.id.localeCompare(b.id);
+	const folders = [...lib.folders.values()].filter((f) => f.deleted && !deletedWith(lib, f.parentId, f.deleted)).sort(newest);
+	const bookmarks = [...lib.bookmarks.values()].filter((b) => b.deleted && !deletedWith(lib, b.folderId, b.deleted)).sort(newest);
+	return { folders, bookmarks };
+}
+
+/** A deleted folder and everything deleted with it, at any depth: what bringing it back brings back. */
+export function deletedTogether(lib: Library, id: string): Change {
+	const root = lib.folders.get(id);
+	if (!root?.deleted) return NO_CHANGE;
+	const when = root.deleted;
+	const folders: FolderRecord[] = [];
+	const seen = new Set<string>();
+	const visit = (f: FolderRecord) => {
+		if (seen.has(f.id)) return;
+		seen.add(f.id);
+		folders.push(f);
+		for (const c of lib.folders.values()) if (c.deleted === when && c.parentId === f.id) visit(c);
+	};
+	visit(root);
+	const bookmarks = [...lib.bookmarks.values()].filter((b) => b.deleted === when && seen.has(b.folderId));
+	return { folders, bookmarks };
+}
+
+/**
+ * Brings back a folder deleted for good, with everything deleted with it, or a bookmark, out of Trash and where it
+ * was. If the place it was in is gone or in Trash, a folder goes to the top level and a bookmark to Unsorted.
+ */
+export function undelete(lib: Library, kind: 'folder' | 'bookmark', id: string, now: string): Change {
+	const back = <R extends FolderRecord | BookmarkRecord>(r: R): R => ({ ...r, trashed: null, deleted: null, updated: now });
+	if (kind === 'folder') {
+		const { folders, bookmarks } = deletedTogether(lib, id);
+		if (!folders.length) return NO_CHANGE;
+		const [root, ...inside] = folders;
+		const homeless = root!.parentId !== null && !liveFolder(lib, root!.parentId);
+		const top = back({ ...root!, ...(homeless ? { parentId: null, order: nextOrder(lib, null) } : {}) });
+		return { folders: [top, ...inside.map(back)].map((f) => checkFolder(f)), bookmarks: bookmarks.map((b) => checkBookmark(back(b))) };
+	}
+	const b = lib.bookmarks.get(id);
+	if (!b?.deleted) return NO_CHANGE;
+	const homeless = !liveFolder(lib, b.folderId);
+	const unsorted = homeless ? ensureUnsorted(lib) : NO_CHANGE;
+	return { folders: unsorted.folders, bookmarks: [checkBookmark(back({ ...b, ...(homeless ? { folderId: UNSORTED_ID } : {}) }))] };
+}
+
 export interface BookmarkInput {
 	url: string;
 	pageTitle?: string;

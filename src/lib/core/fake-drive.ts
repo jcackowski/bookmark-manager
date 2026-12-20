@@ -27,7 +27,7 @@ export function fakeDrive() {
 	const time = () => new Date(Date.UTC(2026, 0, 1, 0, 0, clock++)).toISOString();
 	const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 	const error = (status: number, message: string) => json({ error: { code: status, message } }, status);
-	const meta = (f: FakeFile) => ({ id: f.id, name: f.name, modifiedTime: f.modifiedTime });
+	const meta = (f: FakeFile) => ({ id: f.id, name: f.name, modifiedTime: f.modifiedTime, appProperties: f.appProperties });
 
 	function matches(f: FakeFile, q: string): boolean {
 		for (const clause of q.split(/\s+and\s+(?![^{]*\})/)) {

@@ -58,6 +58,8 @@ import {
 	tagCounts,
 	tagsOf,
 	untagBookmarks,
+	recentlyDeleted,
+	undelete,
 	type Change,
 	type Library
 } from '#lib/core/library.ts';
@@ -518,6 +520,58 @@ describe('deleting from Trash', () => {
 		let lib = base();
 		lib = applyChange(lib, trashFolder(lib, 'work', T2));
 		expect(deleteFromTrash(lib, ['home', 'clients', 'a'], T3)).toEqual({ folders: [], bookmarks: [] });
+	});
+});
+
+describe('bringing back what was deleted for good', () => {
+	const T4 = '2026-12-17T15:00:00.000Z';
+
+	it('lists a deleted folder once, with what went with it left out, newest first', () => {
+		let lib = base();
+		lib = applyChange(lib, deleteBookmark(lib, 'b', T2));
+		lib = applyChange(lib, trashFolder(lib, 'work', T3));
+		lib = applyChange(lib, emptyTrash(lib, T3));
+		const gone = recentlyDeleted(lib);
+		expect(ids(gone.folders)).toEqual(['work']);
+		expect(ids(gone.bookmarks)).toEqual(['b']);
+	});
+
+	it('brings back a folder with everything deleted with it, out of Trash and where it was', () => {
+		let lib = base();
+		lib = applyChange(lib, trashFolder(lib, 'work', T2));
+		lib = applyChange(lib, emptyTrash(lib, T3));
+		const back = undelete(lib, 'folder', 'work', T4);
+		expect(ids(back.folders).sort()).toEqual(['clients', 'work']);
+		expect(ids(back.bookmarks).sort()).toEqual(['a', 'b']);
+		expect([...back.folders, ...back.bookmarks].every((r) => r.deleted === null && r.trashed === null && r.updated === T4)).toBe(true);
+		lib = applyChange(lib, back);
+		expect(liveFolder(lib, 'clients')?.parentId).toBe('work');
+		expect(ids(bookmarksIn(lib, 'clients'))).toEqual(['a']);
+		expect(recentlyDeleted(lib)).toEqual({ folders: [], bookmarks: [] });
+	});
+
+	it('leaves alone what was deleted inside the folder at another time', () => {
+		let lib = base();
+		lib = applyChange(lib, deleteBookmark(lib, 'a', T2));
+		lib = applyChange(lib, deleteFolder(lib, 'work', T3));
+		const back = undelete(lib, 'folder', 'work', T4);
+		expect(ids(back.bookmarks)).toEqual(['b']);
+	});
+
+	it('puts a folder whose parent is gone at the top level, and a bookmark whose folder is gone in Unsorted', () => {
+		let lib = base();
+		lib = applyChange(lib, deleteFolder(lib, 'clients', T2));
+		lib = applyChange(lib, deleteFolder(lib, 'work', T3));
+		const folder = undelete(lib, 'folder', 'clients', T4).folders[0]!;
+		expect(folder.parentId).toBeNull();
+		const bookmark = undelete(lib, 'bookmark', 'a', T4).bookmarks[0]!;
+		expect(bookmark.folderId).toBe(UNSORTED_ID);
+	});
+
+	it('does nothing for what is not deleted', () => {
+		const lib = base();
+		expect(undelete(lib, 'folder', 'work', T4)).toEqual({ folders: [], bookmarks: [] });
+		expect(undelete(lib, 'bookmark', 'a', T4)).toEqual({ folders: [], bookmarks: [] });
 	});
 });
 

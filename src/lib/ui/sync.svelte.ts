@@ -1,15 +1,19 @@
 import { createContext } from 'svelte';
 import { DriveError } from '#lib/core/drive.ts';
 import { SignInExpired } from '#lib/core/google-auth.ts';
-import type { SyncResult } from '#lib/core/sync.ts';
+import { backUpDaily, type BackupInfo } from '#lib/core/backup.ts';
+import { keepRemoved, LargeRemoval, type SyncResult } from '#lib/core/sync.ts';
 import type { SyncConnector } from '#lib/platform.ts';
 import type { LibraryState } from '#lib/ui/library.svelte.ts';
 
 /** How long after the last edit a sync starts, so a burst of edits goes up together. */
 export const QUIET_MS = 10_000;
 const LAST_KEY = 'sync-last';
+/** The day of the newest backup this device knows of, so it asks the cloud about backups once a day. */
+const BACKUP_KEY = 'backup-day';
 
-export type SyncPhase = 'off' | 'connecting' | 'idle' | 'syncing' | 'error' | 'expired';
+/** `held`: a sync would take away many bookmarks here, and waits for the person to keep them or accept it. */
+export type SyncPhase = 'off' | 'connecting' | 'idle' | 'syncing' | 'error' | 'expired' | 'held';
 
 /** Sync at a glance, for the status dot: its colour (`tone`), a word or two, and whether it pulses (work under way). */
 export interface SyncBadge {
@@ -45,6 +49,8 @@ export function syncBadge(phase: SyncPhase, pending: boolean): SyncBadge {
 			return { tone: 'busy', label: 'Syncing…', pulse: true };
 		case 'expired':
 			return { tone: 'warn', label: 'Sign in again', pulse: false };
+		case 'held':
+			return { tone: 'warn', label: 'Check sync', pulse: false };
 		case 'error':
 			return { tone: 'error', label: 'Sync failed', pulse: false };
 		case 'idle':
@@ -65,6 +71,8 @@ export class SyncState {
 	message = $state('');
 	/** Edits saved here that haven't been through a sync yet. */
 	pending = $state(false);
+	/** The removal a held sync would make, while the person decides. */
+	held = $state.raw<LargeRemoval | null>(null);
 	readonly badge = $derived(syncBadge(this.phase, this.pending));
 
 	readonly connector: SyncConnector;
@@ -137,6 +145,7 @@ export class SyncState {
 		this.phase = 'off';
 		this.message = '';
 		this.pending = false;
+		this.held = null;
 		this.#seen = null;
 	}
 
@@ -165,15 +174,76 @@ export class SyncState {
 		}
 	}
 
-	async syncNow(): Promise<void> {
+	/** Accepts a held removal: syncs, letting it through. */
+	async acceptRemoval(): Promise<void> {
+		if (this.phase !== 'held') return;
+		await this.syncNow(true);
+	}
+
+	/** Turns down a held removal: brings back here what it would take away, then syncs, so it comes back everywhere. */
+	async keepRemoved(): Promise<void> {
+		const held = this.held;
+		if (this.phase !== 'held' || !held) return;
+		await this.#lib.apply((_, now) => keepRemoved(held.keep, now));
+		this.held = null;
+		this.phase = 'idle';
+		await this.syncNow();
+	}
+
+	/** The daily backups beside the cloud file, newest first; empty where the service keeps none. */
+	async backups(): Promise<BackupInfo[]> {
+		const list = await this.#renewing(() => this.connector.remote().backups?.list() ?? Promise.resolve([]));
+		return list.sort((a, b) => b.day.localeCompare(a.day) || b.modifiedTime.localeCompare(a.modifiedTime));
+	}
+
+	/** One backup's text, in the bookmarks.json format. */
+	async readBackup(id: string): Promise<string> {
+		return this.#renewing(async () => {
+			const store = this.connector.remote().backups;
+			if (!store) throw new Error(`${this.connector.service} keeps no backups.`);
+			return store.read(id);
+		});
+	}
+
+	/** Runs a cloud call, once more with a fresh access token if the service turned the current one down. */
+	async #renewing<T>(call: () => Promise<T>): Promise<T> {
+		try {
+			return await call();
+		} catch (e) {
+			if (!(e instanceof DriveError && e.status === 401)) throw e;
+			await this.connector.renew();
+			return call();
+		}
+	}
+
+	/** Makes today's backup if no device has yet. A failure leaves sync as it is and is tried again on the next sync. */
+	async #backUp(): Promise<void> {
+		try {
+			const store = this.connector.remote().backups;
+			if (!store) return;
+			const day = await this.#renewing(() => backUpDaily(store, this.#lib.library, new Date().toISOString(), localStorage.getItem(BACKUP_KEY)));
+			localStorage.setItem(BACKUP_KEY, day);
+		} catch (e) {
+			console.warn('The daily backup was not made:', e);
+		}
+	}
+
+	/** Syncs now. A held sync waits for the person, unless `allowRemovals` (they accepted the removal). */
+	async syncNow(allowRemovals = false): Promise<void> {
 		if (this.phase === 'off' || this.phase === 'connecting' || this.phase === 'syncing') return;
+		if (this.phase === 'held' && !allowRemovals) return;
 		clearTimeout(this.#timer);
 		this.phase = 'syncing';
 		this.message = '';
+		this.held = null;
 		const waiting = this.pending;
 		this.pending = false;
 		try {
-			const result = await navigator.locks.request('bookmark-sync', () => this.#pass());
+			const result = await navigator.locks.request('bookmark-sync', async () => {
+				const r = await this.#pass(allowRemovals);
+				await this.#backUp();
+				return r;
+			});
 			this.last = new Date().toISOString();
 			localStorage.setItem(LAST_KEY, this.last);
 			this.message = describe(result);
@@ -182,7 +252,11 @@ export class SyncState {
 			// The edits didn't leave: they're still waiting (with any made meanwhile).
 			this.pending ||= waiting;
 			this.#seen = null;
-			if (e instanceof SignInExpired) {
+			if (e instanceof LargeRemoval) {
+				this.phase = 'held';
+				this.held = e;
+				this.message = `${e.message} Keep them here and on every device, or accept the removal.`;
+			} else if (e instanceof SignInExpired) {
 				this.phase = 'expired';
 				this.message = `The ${this.connector.service} sign-in has expired. Sign in again to keep syncing.`;
 			} else {
@@ -192,16 +266,16 @@ export class SyncState {
 		}
 	}
 
-	async #pass(): Promise<SyncResult> {
+	async #pass(allowRemovals: boolean): Promise<SyncResult> {
 		let remote = this.connector.remote();
 		try {
-			return await this.#lib.sync(remote);
+			return await this.#lib.sync(remote, { allowRemovals });
 		} catch (e) {
 			if (!(e instanceof DriveError && e.status === 401)) throw e;
 			// The access token was turned down early: get a new one and try once more.
 			await this.connector.renew();
 			remote = this.connector.remote();
-			return await this.#lib.sync(remote);
+			return await this.#lib.sync(remote, { allowRemovals });
 		} finally {
 			this.#seen = remote.seen ?? null;
 		}

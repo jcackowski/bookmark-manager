@@ -8,7 +8,7 @@ describe('syncing again', () => {
 	});
 
 	it("doesn't happen while off, connecting, syncing, or waiting for Sign in again", () => {
-		for (const phase of ['off', 'connecting', 'syncing', 'expired'] as const) expect(syncAgain(phase)).toBe(false);
+		for (const phase of ['off', 'connecting', 'syncing', 'expired', 'held'] as const) expect(syncAgain(phase)).toBe(false);
 	});
 });
 
@@ -34,6 +34,7 @@ describe('sync badge', () => {
 
 	it('asks for attention when the sign-in expired or a sync failed, and is grey when off', () => {
 		expect(syncBadge('expired', false).tone).toBe('warn');
+		expect(syncBadge('held', true)).toEqual({ tone: 'warn', label: 'Check sync', pulse: false });
 		expect(syncBadge('error', true)).toEqual({ tone: 'error', label: 'Sync failed', pulse: false });
 		expect(syncBadge('off', false)).toEqual({ tone: 'off', label: 'Sync off', pulse: false });
 	});

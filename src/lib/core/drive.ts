@@ -12,6 +12,8 @@ export interface DriveFile {
 	id: string;
 	name: string;
 	modifiedTime: string;
+	/** The app's private properties, when asked for. */
+	appProperties?: Record<string, string>;
 }
 
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -68,19 +70,23 @@ export async function readJson(fetcher: Fetch, token: string, id: string): Promi
 /** Drive's query string literal for a value. */
 export const driveString = (v: string) => `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 
-/** The app's files whose private property `key` is `value`, oldest first. Where they are in the Drive doesn't matter. */
-export async function findByProperty(fetcher: Fetch, token: string, key: string, value: string): Promise<DriveFile[]> {
-	const q = new URLSearchParams({ q: `appProperties has { key=${driveString(key)} and value=${driveString(value)} } and trashed = false`, fields: `files(${FIELDS})`, orderBy: 'createdTime', spaces: 'drive' });
+/**
+ * The app's files whose private property `key` is `value`, oldest first, with their private properties when
+ * `withProperties`. Where they are in the Drive doesn't matter.
+ */
+export async function findByProperty(fetcher: Fetch, token: string, key: string, value: string, withProperties = false): Promise<DriveFile[]> {
+	const fields = withProperties ? `${FIELDS},appProperties` : FIELDS;
+	const q = new URLSearchParams({ q: `appProperties has { key=${driveString(key)} and value=${driveString(value)} } and trashed = false`, fields: `files(${fields})`, orderBy: 'createdTime', spaces: 'drive' });
 	const res = await call(fetcher, token, `${API}/files?${q}`);
 	return ((await res.json()) as { files: DriveFile[] }).files;
 }
 
-/** Makes a folder (with a private property, so it can be found again) at the top of the Drive. */
-export async function createFolder(fetcher: Fetch, token: string, name: string, appProperties: Record<string, string>): Promise<DriveFile> {
+/** Makes a folder (with a private property, so it can be found again) inside `parent`, or at the top of the Drive. */
+export async function createFolder(fetcher: Fetch, token: string, name: string, appProperties: Record<string, string>, parent?: string): Promise<DriveFile> {
 	const res = await call(fetcher, token, `${API}/files?fields=${FIELDS}`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-		body: JSON.stringify({ name, mimeType: FOLDER_MIME, appProperties })
+		body: JSON.stringify({ name, mimeType: FOLDER_MIME, appProperties, ...(parent ? { parents: [parent] } : {}) })
 	});
 	return (await res.json()) as DriveFile;
 }

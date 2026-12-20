@@ -711,7 +711,7 @@
 	/** Asks before deleting for good, saying what goes. `index` is the Trash row to focus afterwards. */
 	function confirmDelete(title: string, label: string, change: (l: Library, now: string) => Change, index = 0) {
 		const goes = whatGoes(change(lib.library, new Date().toISOString()));
-		dialog = { kind: 'delete', title, label, change, index, message: `${goes} will be deleted for good, on every device. This can't be undone.` };
+		dialog = { kind: 'delete', title, label, change, index, message: `${goes} will be deleted for good, on every device. Recover in Settings can still bring them back.` };
 	}
 
 	function trashMenu(kind: SelectionKind, id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) {

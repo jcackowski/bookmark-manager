@@ -1,11 +1,12 @@
 <script lang="ts">
 	import ImageIcon from '@lucide/svelte/icons/image';
+	import RecoveryPanel from '#lib/ui/RecoveryPanel.svelte';
 	import SyncPanel from '#lib/ui/SyncPanel.svelte';
 	import TransferPanel from '#lib/ui/TransferPanel.svelte';
 	import type { SyncState } from '#lib/ui/sync.svelte.ts';
 
 	/**
-	 * Settings, in the main pane under its toolbar: Import and export, Sync where this build has it, and Page images where
+	 * Settings, in the main pane under its toolbar: Import and export, Sync where this build has it, Recover, and Page images where
 	 * this build can read other sites' pages (`imagesAllowed` is null where it can't).
 	 */
 	let {
@@ -34,6 +35,10 @@
 			<SyncPanel {sync} />
 		</section>
 	{/if}
+	<section aria-labelledby="{id}-recover">
+		<h3 id="{id}-recover">Recover</h3>
+		<RecoveryPanel {sync} />
+	</section>
 	{#if imagesAllowed !== null}
 		<section aria-labelledby="{id}-images">
 			<h3 id="{id}-images">Page images</h3>

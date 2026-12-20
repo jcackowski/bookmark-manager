@@ -1,4 +1,5 @@
 import { createFolder, createText, findByProperty, readText, trash, updateText, type DriveFile, type Fetch } from '#lib/core/drive.ts';
+import type { BackupInfo, BackupStore } from '#lib/core/backup.ts';
 import type { RemoteStore } from '#lib/core/sync.ts';
 
 /**
@@ -8,6 +9,7 @@ import type { RemoteStore } from '#lib/core/sync.ts';
 
 export const SYNC_FOLDER_NAME = 'Bookmark Manager';
 export const SYNC_FILE_NAME = 'bookmarks.json';
+export const BACKUP_FOLDER_NAME = 'Backups';
 const PROP = 'bookmarkManager';
 
 /** The state of the sync files as Drive lists them: which files, and when each last changed. */
@@ -18,12 +20,45 @@ function stampOf(files: DriveFile[]): string {
 		.join(' ');
 }
 
+/** The sync folder, made when it's missing. */
+async function syncFolder(fetcher: Fetch, t: string): Promise<DriveFile> {
+	return (await findByProperty(fetcher, t, PROP, 'folder'))[0] ?? (await createFolder(fetcher, t, SYNC_FOLDER_NAME, { [PROP]: 'folder' }));
+}
+
+/**
+ * The daily backups: bookmarks-YYYY-MM-DD.json files in a Backups folder inside the sync folder, made on the first
+ * backup. Like the sync file, each is found by a private property that also holds its day.
+ */
+export function driveBackups(fetcher: Fetch, token: () => Promise<string>): BackupStore {
+	return {
+		async list() {
+			const files = await findByProperty(fetcher, await token(), PROP, 'backup', true);
+			return files.flatMap((f): BackupInfo[] => {
+				const day = f.appProperties?.day;
+				return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? [{ id: f.id, day, modifiedTime: f.modifiedTime }] : [];
+			});
+		},
+		async read(id) {
+			return readText(fetcher, await token(), id);
+		},
+		async create(day, text) {
+			const t = await token();
+			const folder = (await findByProperty(fetcher, t, PROP, 'backups'))[0] ?? (await createFolder(fetcher, t, BACKUP_FOLDER_NAME, { [PROP]: 'backups' }, (await syncFolder(fetcher, t)).id));
+			await createText(fetcher, t, `bookmarks-${day}.json`, folder.id, { [PROP]: 'backup', day }, text);
+		},
+		async remove(id) {
+			await trash(fetcher, await token(), id);
+		}
+	};
+}
+
 export function driveStore(fetcher: Fetch, token: () => Promise<string>): RemoteStore {
 	let known: DriveFile[] | null = null;
 	let seen: string | null = null;
 	/** What this store last wrote, until the next read checks it came back as written. */
 	let written: string | null = null;
 	return {
+		backups: driveBackups(fetcher, token),
 		get seen() {
 			return seen;
 		},
@@ -46,7 +81,7 @@ export function driveStore(fetcher: Fetch, token: () => Promise<string>): Remote
 			if (main) {
 				await updateText(fetcher, t, main.id, text);
 			} else {
-				const folder = (await findByProperty(fetcher, t, PROP, 'folder'))[0] ?? (await createFolder(fetcher, t, SYNC_FOLDER_NAME, { [PROP]: 'folder' }));
+				const folder = await syncFolder(fetcher, t);
 				known = [await createText(fetcher, t, SYNC_FILE_NAME, folder.id, { [PROP]: 'library' }, text)];
 			}
 			// Copies made by two devices' first syncs at once: their records were merged into this write.

@@ -1,9 +1,10 @@
-import { applyChange, type Change, type Library } from '#lib/core/library.ts';
+import { applyChange, bookmarkInTrash, folderInTrash, type Change, type Library } from '#lib/core/library.ts';
 import { saveChange, loadLibrary, type Coordinator } from '#lib/core/store.ts';
 import { EXPORT_APP, readExport, type ExportFile } from '#lib/core/transfer.ts';
 import { withMergedTags } from '#lib/core/tags.ts';
 import { FORMAT, type BookmarkRecord, type FolderRecord, type SettingsRecord, type TagRecord } from '#lib/core/types.ts';
 import type { Folder } from '#lib/core/folder.ts';
+import type { BackupStore } from '#lib/core/backup.ts';
 
 /**
  * Sync with one shared file in cloud storage: the whole library in the bookmarks.json format, deleted records
@@ -30,6 +31,8 @@ export interface RemoteStore {
 	 * back that differs from the write before it). After a sync it says which state of the file the device has merged.
 	 */
 	readonly seen?: string | null;
+	/** Where daily backups are kept beside the file; absent where the store has none. */
+	readonly backups?: BackupStore;
 }
 
 export interface SyncResult {
@@ -42,6 +45,66 @@ export interface SyncResult {
 }
 
 type AnyRecord = FolderRecord | BookmarkRecord | TagRecord | SettingsRecord;
+
+/** A sync holds back when it would take away at least this many of the bookmarks here... */
+export const REMOVAL_MIN = 25;
+/** ...that are also at least this share of them. */
+export const REMOVAL_SHARE = 0.2;
+
+/**
+ * A sync that would delete or move to Trash a large part of the bookmarks here, held back before anything was saved
+ * on either side. It may be a mistake on another device or a fault; the person decides. `keep` is what this device
+ * had of the folders and bookmarks taken away, to bring them back with.
+ */
+export class LargeRemoval extends Error {
+	constructor(
+		readonly removed: number,
+		readonly total: number,
+		readonly keep: Change
+	) {
+		super(`Another device deleted or moved to Trash ${removed} of the ${total} bookmarks here.`);
+		this.name = 'LargeRemoval';
+	}
+}
+
+export interface SyncOptions {
+	/** Let a large removal through: the person has seen it and accepts it. */
+	allowRemovals?: boolean;
+}
+
+/** Whether taking away `removed` of `total` bookmarks is large enough to ask first. */
+export function isLargeRemoval(removed: number, total: number): boolean {
+	return removed >= REMOVAL_MIN && removed >= total * REMOVAL_SHARE;
+}
+
+const liveBookmark = (lib: Library, b: BookmarkRecord) => !b.deleted && !bookmarkInTrash(lib, b);
+
+/**
+ * The bookmarks live in `before` that aren't in `after`, the total live in `before`, and what `before` had of the
+ * records whose change took them away: bookmarks deleted or trashed, and folders deleted or trashed.
+ */
+export function removals(before: Library, after: Library): { removed: number; total: number; keep: Change } {
+	let removed = 0;
+	let total = 0;
+	for (const b of before.bookmarks.values()) {
+		if (!liveBookmark(before, b)) continue;
+		total++;
+		const now = after.bookmarks.get(b.id);
+		if (now && !liveBookmark(after, now)) removed++;
+	}
+	const gone = <R extends FolderRecord | BookmarkRecord>(mine: R, theirs: R | undefined) => !mine.deleted && !mine.trashed && !!theirs && (!!theirs.deleted || !!theirs.trashed);
+	const folders = [...before.folders.values()].filter((f) => !folderInTrash(before, f.id) && gone(f, after.folders.get(f.id)));
+	const bookmarks = [...before.bookmarks.values()].filter((b) => liveBookmark(before, b) && gone(b, after.bookmarks.get(b.id)));
+	return { removed, total, keep: { folders, bookmarks } };
+}
+
+/** The records in `keep` as live again, stamped `now` so they win over the removal on every device. */
+export function keepRemoved(keep: Change, now: string): Change {
+	return {
+		folders: keep.folders.map((f) => ({ ...f, trashed: null, deleted: null, updated: now })),
+		bookmarks: keep.bookmarks.map((b) => ({ ...b, trashed: null, deleted: null, updated: now }))
+	};
+}
 
 /** Every record, deleted ones included, sorted by id so the file changes only where records do. */
 export function snapshot(lib: Library, now: string): ExportFile {
@@ -102,8 +165,11 @@ export function merge(local: Library, remote: Change): { toLocal: Required<Chang
 	return { toLocal, merged: applyChange(local, toLocal), remoteStale };
 }
 
-/** One sync pass, retried when another device writes the file during it. */
-export async function syncOnce(folder: Folder, coordinator: Coordinator, remote: RemoteStore, now: () => string, attempts = 3): Promise<SyncResult> {
+/**
+ * One sync pass, retried when another device writes the file during it. Throws LargeRemoval, having saved nothing,
+ * when the cloud file would take away a large part of the bookmarks here, unless `options.allowRemovals`.
+ */
+export async function syncOnce(folder: Folder, coordinator: Coordinator, remote: RemoteStore, now: () => string, options: SyncOptions = {}, attempts = 3): Promise<SyncResult> {
 	const result: SyncResult = { pulled: 0, pushed: 0, invalid: 0 };
 	for (let attempt = 1; ; attempt++) {
 		const { library } = await loadLibrary(folder);
@@ -119,6 +185,10 @@ export async function syncOnce(folder: Folder, coordinator: Coordinator, remote:
 			result.invalid += invalid;
 		}
 		const { toLocal, merged, remoteStale } = merge(library, remoteChange);
+		if (!options.allowRemovals) {
+			const { removed, total, keep } = removals(library, merged);
+			if (isLargeRemoval(removed, total)) throw new LargeRemoval(removed, total, keep);
+		}
 		const pulled = toLocal.folders.length + toLocal.bookmarks.length + toLocal.tags.length + toLocal.settings.length;
 		if (pulled) {
 			await saveChange(folder, coordinator, toLocal);
