@@ -8,13 +8,15 @@
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 	import FolderPicker from '#lib/ui/FolderPicker.svelte';
 	import TagField from '#lib/ui/TagField.svelte';
+	import TitleField from '#lib/ui/TitleField.svelte';
 	import Tip from '#lib/ui/Tip.svelte';
 	import { getToast } from '#lib/ui/toast.svelte.ts';
 
 	/**
-	 * Edits one bookmark: your own title, its folder, its tags, your notes and its address. There's no Save: the title and
-	 * notes save a moment after you stop typing, the address when you leave it (so a half-typed one isn't refused), the
-	 * folder and tags when they're chosen, and anything left when the panel closes. `ontrash` moves the bookmark to Trash.
+	 * Edits one bookmark: your own title (at the top, edited in place), its folder, its tags, your notes and its address.
+	 * There's no Save: the notes save a moment after you stop typing, the title and the address when you leave them (so
+	 * a half-typed address isn't refused), the folder and tags when they're chosen, and anything left when the panel
+	 * closes. `ontrash` moves the bookmark to Trash.
 	 */
 	interface Props {
 		bookmark: BookmarkRecord;
@@ -116,7 +118,7 @@
 
 	function typed() {
 		clearTimeout(timer);
-		timer = setTimeout(() => void save(['title', 'notes']), PAUSE);
+		timer = setTimeout(() => void save(['notes']), PAUSE);
 	}
 
 	/** Saves everything first; with an address that can't be saved, stays open on it. */
@@ -126,13 +128,25 @@
 	}
 </script>
 
+{#snippet title()}
+	<TitleField
+		title={fields.title}
+		pageTitle={bookmark.pageTitle}
+		url={bookmark.url}
+		onchange={(t) => {
+			fields.title = t;
+			void save(['title']);
+		}}
+	/>
+{/snippet}
+
 <section class="panel" aria-labelledby="{id}-heading">
 	<div class="head">
 		{#if heading}
 			<div class="heading-at">{@render heading(`${id}-heading`)}</div>
 		{:else}
-			<!-- Focusable from script: a tap in a narrow window opens the panel with focus here, not in a field. -->
-			<svelte:element this={`h${headingLevel}`} id="{id}-heading" class="heading" tabindex="-1">Edit bookmark</svelte:element>
+			<!-- The title under this row stands in for the heading on screen; the panel keeps its name for screen readers. -->
+			<svelte:element this={`h${headingLevel}`} id="{id}-heading" class="visually-hidden">Edit bookmark</svelte:element>
 		{/if}
 		<!-- In the header, which is always the close button's height, so it comes and goes without moving anything. -->
 		<span class={['saved', saved && 'shown']} aria-hidden="true"><Check />Saved</span>
@@ -142,11 +156,8 @@
 		{/if}
 	</div>
 	<form onsubmit={(e) => e.preventDefault()} novalidate>
-		<div class="field">
-			<label for="{id}-title">Your title</label>
-			<input id="{id}-title" bind:value={fields.title} oninput={typed} autocomplete="off" placeholder={bookmark.pageTitle || undefined} aria-describedby="{id}-title-hint" />
-			<p id="{id}-title-hint" class="hint">Shown instead of the page's title. Leave empty to use the page's own.</p>
-		</div>
+		<!-- Its own row under the header, so a long title has the pane's whole width. -->
+		<div class="field">{@render title()}</div>
 		<div class="field">
 			<label for="{id}-folder" id="{id}-folder-label">Folder</label>
 			<FolderPicker
@@ -193,29 +204,23 @@
 	.panel {
 		padding: var(--space-4);
 	}
+	/* "Saved" at the start (where the side panel's status sits, before it) and × at the end. */
 	.head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
 		min-height: var(--target);
-		margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) var(--space-4) 0;
+		margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) var(--space-1) 0;
 	}
 	.heading-at {
-		flex: 1;
-		min-width: 0;
-	}
-	.heading {
-		font-family: var(--font-read);
-		font-size: var(--step-2);
-		font-weight: 600;
-		margin: 0;
 		flex: 1;
 		min-width: 0;
 	}
 	.saved {
 		display: inline-flex;
 		align-items: center;
+		flex: none;
 		gap: var(--space-1);
 		color: var(--ok);
 		font-size: var(--step--1);

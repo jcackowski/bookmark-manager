@@ -341,7 +341,9 @@
 		if (b && inView && sameUrlKey(inView.url) === sameUrlKey(b.url)) {
 			tab = 'save';
 			await tick();
-			document.getElementById('save-panel')?.querySelector<HTMLElement>('input')?.focus();
+			// The bookmark's title (focusing it doesn't bring up the on-screen keyboard), or the unsaved page's first field.
+			const panel = document.getElementById('save-panel');
+			(panel?.querySelector<HTMLElement>('[data-title-button]') ?? panel?.querySelector<HTMLElement>('input'))?.focus();
 			return;
 		}
 		tab = 'library';
@@ -410,15 +412,12 @@
 	}
 
 	async function edit(id: string) {
-		// A tap in a narrow window puts focus on the heading rather than the first field, so the on-screen keyboard
-		// doesn't come up over the panel as it slides in.
-		const tapped = narrow && matchMedia('(pointer: coarse)').matches && !document.activeElement?.matches(':focus-visible');
 		editTop = Math.max(0, tabsEl?.getBoundingClientRect().bottom ?? 0);
 		editing = id;
 		pane = 'edit';
 		await tick();
-		const panel = document.getElementById('edit-panel');
-		panel?.querySelector<HTMLElement>(tapped ? 'h2, h3' : 'input')?.focus();
+		// The title, which is a button: no field takes focus, so the on-screen keyboard doesn't come up.
+		document.getElementById('edit-panel')?.querySelector<HTMLElement>('[data-title-button]')?.focus();
 	}
 
 	async function closeEdit() {
