@@ -1,14 +1,15 @@
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
-	import { findTag, liveTags, tagBookmarks, tagsOf, untagBookmarks } from '#lib/core/library.ts';
+	import { findTag, liveTags, recentTags, tagBookmarks, tagsOf, untagBookmarks } from '#lib/core/library.ts';
 	import { cleanTagName, tagKey } from '#lib/core/tags.ts';
 	import type { BookmarkRecord } from '#lib/core/types.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 
 	/**
-	 * A bookmark's tags: each as a chip with a remove button, and a box that adds one. Typing suggests existing tags
-	 * (the WAI-ARIA combobox with a list): Up and Down move through them, Enter or a comma adds the one marked or what
+	 * A bookmark's tags: each as a chip with a remove button, and a box that adds one (the WAI-ARIA combobox with a
+	 * list). Clicking into the empty box lists the most recently used tags; typing lists every tag whose name holds the
+	 * text, plus one to create it when no tag has that name. Up and Down move through them, Enter or a comma adds the one marked or what
 	 * was typed (making the tag when it's new), Escape closes the list, and Backspace in the empty box removes the last
 	 * tag. Each change saves at once.
 	 */
@@ -23,8 +24,8 @@
 	let { id, bookmark, onsaved }: Props = $props();
 
 	const lib = getLibrary();
-	/** The most suggestions listed at once. */
-	const MAX_SUGGESTIONS = 8;
+	/** How many recently used tags the empty box lists. */
+	const RECENT = 8;
 
 	let query = $state('');
 	let open = $state(false);
@@ -40,9 +41,9 @@
 	const options = $derived.by((): Option[] => {
 		const key = tagKey(query);
 		const has = new Set(tags.map((t) => t.id));
-		const found: Option[] = liveTags(lib.library)
-			.filter((t) => !has.has(t.id) && tagKey(t.name).includes(key))
-			.slice(0, MAX_SUGGESTIONS)
+		const found: Option[] = (key ? liveTags(lib.library).filter((t) => tagKey(t.name).includes(key)) : recentTags(lib.library))
+			.filter((t) => !has.has(t.id))
+			.slice(0, key ? undefined : RECENT)
 			.map((t) => ({ kind: 'tag', name: t.name }));
 		const clean = cleanTagName(query);
 		if (clean && !findTag(lib.library, clean)) found.push({ kind: 'new', name: clean });
@@ -145,7 +146,8 @@
 				active = -1;
 				error = '';
 			}}
-			onfocus={() => (open = query !== '')}
+			onfocus={() => (open = true)}
+			onclick={() => (open = true)}
 			onblur={() => {
 				open = false;
 				active = -1;
@@ -153,7 +155,7 @@
 			{onkeydown}
 		/>
 		<!-- Kept in the page while closed, so aria-controls always names something. -->
-		<ul id="{id}-list" class="list" role="listbox" aria-label="Tags" hidden={!listShown}>
+		<ul id="{id}-list" class="list" role="listbox" aria-label={query ? 'Tags' : 'Recent tags'} hidden={!listShown}>
 			{#each options as option, i (option.kind + option.name)}
 				<!-- Chosen with Enter in the box; the box keeps focus, so a click mustn't take it. -->
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -223,7 +225,8 @@
 		inset-inline: 0;
 		top: calc(100% + var(--space-1));
 		z-index: 2;
-		max-height: 16rem;
+		/* Eight options exactly (the recent tags) with the padding and border; more scroll. */
+		max-height: calc(8 * var(--target) + 2 * var(--space-1) + 2px);
 		overflow-y: auto;
 		list-style: none;
 		margin: 0;

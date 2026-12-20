@@ -742,6 +742,20 @@ export function tagsOf(lib: Library, b: BookmarkRecord): TagRecord[] {
 		.sort((x, y) => b.tags[x.id]!.at.localeCompare(b.tags[y.id]!.at) || byTagName(x, y));
 }
 
+/**
+ * Live tags, the most recently put on a bookmark outside Trash first; then those with the most bookmarks, then by
+ * name. Tags on no bookmark come last.
+ */
+export function recentTags(lib: Library): TagRecord[] {
+	const last = new Map<string, string>();
+	for (const b of lib.bookmarks.values()) {
+		if (b.deleted || bookmarkInTrash(lib, b)) continue;
+		for (const [id, mark] of Object.entries(b.tags)) if (mark.on && mark.at > (last.get(id) ?? '')) last.set(id, mark.at);
+	}
+	const counts = tagCounts(lib);
+	return liveTags(lib).sort((x, y) => (last.get(y.id) ?? '').localeCompare(last.get(x.id) ?? '') || (counts.get(y.id) ?? 0) - (counts.get(x.id) ?? 0));
+}
+
 /** How many bookmarks outside Trash have each tag, by tag id. */
 export function tagCounts(lib: Library): Map<string, number> {
 	const out = new Map<string, number>();

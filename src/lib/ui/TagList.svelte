@@ -3,6 +3,8 @@
 	import TagIcon from '@lucide/svelte/icons/tag';
 	import { liveTags, tagCounts, type Library } from '#lib/core/library.ts';
 	import { TAG_SORT_LABELS, TAG_SORTS, tagSortItems, type TagSort } from '#lib/ui/actions.ts';
+	import { DeviceFlag } from '#lib/ui/device-flag.svelte.ts';
+	import FoldButton from '#lib/ui/FoldButton.svelte';
 	import { getMenu } from '#lib/ui/menu.svelte.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
 	import PlaceEntry from '#lib/ui/PlaceEntry.svelte';
@@ -10,7 +12,8 @@
 
 	/**
 	 * The sidebar's Tags section, under the folders: each tag as a place with how many bookmarks have it, by name or
-	 * the most used first (kept on the device, from the Sort button beside the heading, as the folders have).
+	 * the most used first (kept on the device, from the Sort button beside the heading, as the folders have). The
+	 * chevron after it folds the list away, also per device.
 	 */
 	let {
 		library,
@@ -31,6 +34,7 @@
 	const menu = getMenu();
 	const SORT_KEY = 'tag-list-sort';
 	let sort = $state<TagSort>(readSort());
+	const folded = new DeviceFlag('tags-folded');
 
 	function readSort(): TagSort {
 		try {
@@ -77,8 +81,9 @@
 				></Tip
 			>
 		{/if}
+		<FoldButton folded={folded.on} what="tags" controls="tags-list" ontoggle={() => folded.toggle()} />
 	</div>
-	<div class="list">
+	<div class="list" id="tags-list" hidden={folded.on}>
 		{#each tags as t (t.id)}
 			<PlaceEntry
 				icon={TagIcon}
@@ -107,12 +112,11 @@
 	.head {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
 		min-height: var(--target);
 		margin-bottom: var(--space-1);
 	}
 	.heading {
-		margin: 0 var(--space-2);
+		margin: 0 auto 0 var(--space-2);
 		font-size: var(--step--1);
 		font-weight: 600;
 		color: var(--text-2);
@@ -121,7 +125,7 @@
 	.sorted {
 		color: var(--accent);
 	}
-	.list {
+	.list:not([hidden]) {
 		display: flex;
 		flex-direction: column;
 		gap: 1px;

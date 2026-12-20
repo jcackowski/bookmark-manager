@@ -54,6 +54,7 @@ import {
 	liveTags,
 	renameTag,
 	tagBookmarks,
+	recentTags,
 	tagCounts,
 	tagsOf,
 	untagBookmarks,
@@ -606,6 +607,12 @@ describe('tags', () => {
 		const counts = tagCounts(applyChange(lib, trashBookmark(lib, 'b', T3)));
 		expect(counts.get(findTag(lib, 'Apple')!.id)).toBe(1);
 		expect(counts.get(findTag(lib, 'Mango')!.id)).toBeUndefined();
+	});
+
+	it('lists tags by last use, then most bookmarks, then name, unused last', () => {
+		const tagged = withEdits(base(), (l) => tagBookmarks(l, ['a', 'b'], 'Most', T1), (l) => tagBookmarks(l, ['a'], 'Beta', T1), (l) => tagBookmarks(l, ['a'], 'Alpha', T1), (l) => tagBookmarks(l, ['b'], 'Newest', T2), (l) => tagBookmarks(l, ['b'], 'Gone', T3));
+		const lib = withEdits(tagged, (l) => untagBookmarks(l, ['b'], findTag(l, 'Gone')!.id, T3));
+		expect(recentTags(lib).map((t) => t.name)).toEqual(['Newest', 'Most', 'Alpha', 'Beta', 'Gone']);
 	});
 
 	it('lists a tag\'s bookmarks across folders, leaving out Trash', () => {

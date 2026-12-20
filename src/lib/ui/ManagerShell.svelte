@@ -87,6 +87,8 @@
 	import EditPanel from '#lib/ui/EditPanel.svelte';
 	import FolderDialog from '#lib/ui/FolderDialog.svelte';
 	import FolderTree from '#lib/ui/FolderTree.svelte';
+	import FoldButton from '#lib/ui/FoldButton.svelte';
+	import { DeviceFlag } from '#lib/ui/device-flag.svelte.ts';
 	import { LibraryState, setLibrary } from '#lib/ui/library.svelte.ts';
 	import Menu from '#lib/ui/Menu.svelte';
 	import { MenuState, setMenu } from '#lib/ui/menu.svelte.ts';
@@ -147,6 +149,8 @@
 	let width = $state(0);
 	let chosenFolder = $state(UNSORTED_ID);
 	let chosenTag = $state('');
+	/** Whether the sidebar's folders are folded away, on this device. */
+	const foldersFolded = new DeviceFlag('folders-folded');
 	/**
 	 * What the main pane shows: All bookmarks, the chosen folder, the chosen tag, Trash or Settings. A search shows its
 	 * results over any of them. It opens on All bookmarks.
@@ -1071,6 +1075,9 @@
 	<div class="pane-head">
 		<h2 id="folders-heading" class="pane-heading">Folders</h2>
 		<div class="pane-actions">
+			<Tip text="New folder"
+				><button type="button" class="icon-button" aria-label="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button></Tip
+			>
 			<Tip text="Sort folders: {SORT_LABELS[folderSort]}"
 				><button
 					type="button"
@@ -1081,27 +1088,27 @@
 					onclick={folderSortMenu}><ArrowUpDown /></button
 				></Tip
 			>
-			<Tip text="New folder"
-				><button type="button" class="icon-button" aria-label="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button></Tip
-			>
+			<FoldButton folded={foldersFolded.on} what="folders" controls="folders-list" ontoggle={() => foldersFolded.toggle()} />
 		</div>
 	</div>
-	<FolderTree
-		library={lib.library}
-		selected={shown === 'folder' ? folderId : ''}
-		{expanded}
-		{selection}
-		{drag}
-		menuFor={menuFolder}
-		onreorder={reorderFolder}
-		onselect={chooseFolder}
-		onactivate={() => {
-			if (!narrow) return;
-			pane = 'list';
-			closeDrawer('list');
-		}}
-		onmenu={folderMenu}
-	/>
+	<div id="folders-list" hidden={foldersFolded.on}>
+		<FolderTree
+			library={lib.library}
+			selected={shown === 'folder' ? folderId : ''}
+			{expanded}
+			{selection}
+			{drag}
+			menuFor={menuFolder}
+			onreorder={reorderFolder}
+			onselect={chooseFolder}
+			onactivate={() => {
+				if (!narrow) return;
+				pane = 'list';
+				closeDrawer('list');
+			}}
+			onmenu={folderMenu}
+		/>
+	</div>
 	<TagList library={lib.library} current={shown === 'tag' ? chosenTag : null} menuFor={menuTag} onselect={openTag} onmenu={tagMenu} />
 	{#if selection.active('folder')}
 		<div class="float">
@@ -1233,7 +1240,13 @@
 	.side-by-side .panes {
 		min-height: 0;
 	}
+	/* The panes are the containing blocks of what's inside them (the visually hidden text of every row is positioned),
+	   so nothing in a pane reaches past it, and the frame clips anything that still would: only the panes scroll. */
+	.side-by-side .panes {
+		overflow: hidden;
+	}
 	.side-by-side .pane {
+		position: relative;
 		overflow-y: auto;
 	}
 	.panes {
@@ -1294,6 +1307,7 @@
 		background: var(--surface);
 	}
 	.side-by-side .tab-panel {
+		position: relative;
 		overflow-y: auto;
 	}
 	/* The resize handle sits on the line between the folders and the list, outside the scrolling pane. */
