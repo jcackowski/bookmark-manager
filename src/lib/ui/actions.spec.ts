@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FORMAT, UNSORTED_ID, type FolderRecord } from '#lib/core/types.ts';
-import { batchActions, folderActions, pickerFolderActions, tagActions, trashPlaceActions, widthActions, type FolderHandlers } from '#lib/ui/actions.ts';
+import { batchActions, folderActions, pickerFolderActions, tagActions, tagSortItems, trashPlaceActions, widthActions, type FolderHandlers } from '#lib/ui/actions.ts';
 import { SIDEBAR, sidebarMax } from '#lib/ui/pane-width.svelte.ts';
 import type { MenuEntry, MenuItem } from '#lib/ui/menu.svelte.ts';
 
@@ -97,5 +97,16 @@ describe('tagActions', () => {
 		item(entries, 'Delete tag…').run!();
 		expect(h.remove).toHaveBeenCalledWith('t-1');
 		expect(item(entries, 'Delete tag…').danger).toBe(true);
+	});
+});
+
+describe('tagSortItems', () => {
+	it('offers name and most used, the current one ticked', () => {
+		const set = vi.fn();
+		const entries = tagSortItems('count', set);
+		expect(labels(entries)).toEqual(['Name, A to Z', 'Most bookmarks']);
+		expect(item(entries, 'Most bookmarks').checked).toBe(true);
+		item(entries, 'Name, A to Z').run!();
+		expect(set).toHaveBeenCalledWith('name');
 	});
 });

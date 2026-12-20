@@ -13,9 +13,9 @@
 	import Thumbnail from '#lib/ui/Thumbnail.svelte';
 
 	/**
-	 * A list of bookmarks. Each title opens its page in a new tab, and a click elsewhere on the row opens it in the edit
-	 * panel. Each row's menu (`onmenu`) opens from its "…" button (shown on hover or focus with a mouse, always on
-	 * touch), right-click, Shift+F10 or the menu key, or a long press. `showFolder` adds each bookmark's folder, for
+	 * A list of bookmarks. Each title opens its page in a new tab, a tag on a row opens that tag's bookmarks (`ontag`),
+	 * and a click elsewhere on the row opens it in the edit panel. Each row's menu (`onmenu`) opens from its "…" button
+	 * (shown on hover or focus with a mouse, always on touch), right-click, Shift+F10 or the menu key, or a long press. `showFolder` adds each bookmark's folder, for
 	 * search results from every folder.
 	 *
 	 * Bookmarks are chosen for batch actions in `selection`: with each row's checkbox (shown on hover or focus with a
@@ -37,6 +37,7 @@
 		selection,
 		drag,
 		onedit,
+		ontag,
 		onmenu,
 		onreorder,
 		empty
@@ -50,6 +51,8 @@
 		selection: SelectionState;
 		drag: DragState;
 		onedit: (id: string) => void;
+		/** Opens a tag's bookmarks, from a tag on a row. */
+		ontag: (id: string) => void;
 		/** Moves a bookmark up (-1) or down (1) one place. */
 		onreorder: (id: string, delta: -1 | 1) => void;
 		/** Opens a bookmark's menu; focus goes back to `trigger` (the row's "…" button) when it closes. */
@@ -188,7 +191,10 @@
 					</p>
 					{#if rowTags.length}
 						<ul class="tags" aria-label="Tags">
-							{#each rowTags as t (t.id)}<li>{t.name}</li>{/each}
+							{#each rowTags as t (t.id)}
+								<!-- A pointer shortcut, out of the tab order: keyboard users open a tag from the sidebar. -->
+								<li><button type="button" tabindex="-1" onclick={() => ontag(t.id)}>{t.name}</button></li>
+							{/each}
 						</ul>
 					{/if}
 				</div>
@@ -366,16 +372,35 @@
 		margin: var(--space-1) 0 0;
 		padding: 0;
 	}
+	/* Undoes the row rules above, which match any li in the list. */
 	.tags li {
+		display: block;
 		max-width: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+	/* At least 24px tall, the WCAG 2.2 AA target size. */
+	.tags button {
+		display: block;
+		max-width: 100%;
+		min-height: var(--space-6);
 		padding: 0 var(--space-2);
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
+		background: transparent;
 		color: var(--text-2);
 		font-size: var(--step--1);
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
+	}
+	@media (hover: hover) {
+		.tags button:hover {
+			border-color: var(--control);
+			background: transparent;
+			color: var(--text);
+		}
 	}
 	.more {
 		margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) 0 0;

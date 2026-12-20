@@ -75,7 +75,7 @@ describe('store', () => {
 		await saveChange(folder, b, tagBookmarks(lib, ['x'], 'Recipes', T3));
 		const stale = await saveChange(folder, a, tagBookmarks(lib, ['x'], 'Travel', T2));
 		const loaded = (await loadLibrary(folder)).library;
-		expect(tagsOf(loaded, loaded.bookmarks.get('x')!).map((t) => t.name)).toEqual(['Recipes', 'Travel']);
+		expect(tagsOf(loaded, loaded.bookmarks.get('x')!).map((t) => t.name)).toEqual(['Travel', 'Recipes']);
 		expect(stale.bookmarks[0]?.updated).toBe(T3);
 		expect(findTag(loaded, 'recipes')?.name).toBe('Recipes');
 	});

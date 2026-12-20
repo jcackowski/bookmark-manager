@@ -1,13 +1,16 @@
 <script lang="ts">
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 	import TagIcon from '@lucide/svelte/icons/tag';
-	import { bookmarkInTrash, liveTags, type Library } from '#lib/core/library.ts';
+	import { liveTags, tagCounts, type Library } from '#lib/core/library.ts';
+	import { TAG_SORT_LABELS, TAG_SORTS, tagSortItems, type TagSort } from '#lib/ui/actions.ts';
+	import { getMenu } from '#lib/ui/menu.svelte.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
 	import PlaceEntry from '#lib/ui/PlaceEntry.svelte';
+	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
-	 * The sidebar's Tags section, under the folders: each tag as a place with how many bookmarks have it. Its heading
-	 * folds the list away; whether it's folded stays on the device.
+	 * The sidebar's Tags section, under the folders: each tag as a place with how many bookmarks have it, by name or
+	 * the most used first (kept on the device, from the Sort button beside the heading, as the folders have).
 	 */
 	let {
 		library,
@@ -25,45 +28,57 @@
 		onmenu: (id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
 	} = $props();
 
-	const FOLDED_KEY = 'tags-folded';
-	let folded = $state(readFolded());
+	const menu = getMenu();
+	const SORT_KEY = 'tag-list-sort';
+	let sort = $state<TagSort>(readSort());
 
-	function readFolded(): boolean {
+	function readSort(): TagSort {
 		try {
-			return localStorage.getItem(FOLDED_KEY) === '1';
+			return TAG_SORTS.find((s) => s === localStorage.getItem(SORT_KEY)) ?? 'name';
 		} catch {
-			return false;
+			return 'name';
 		}
 	}
 
-	function toggle() {
-		folded = !folded;
+	function setSort(next: TagSort) {
+		sort = next;
 		try {
-			localStorage.setItem(FOLDED_KEY, folded ? '1' : '0');
+			localStorage.setItem(SORT_KEY, next);
 		} catch {
 			// The choice just lasts for this visit.
 		}
 	}
 
-	const tags = $derived(liveTags(library));
-	/** How many bookmarks outside Trash have each tag, counted in one pass. */
-	const counts = $derived.by(() => {
-		const out = new Map<string, number>();
-		for (const b of library.bookmarks.values()) {
-			if (b.deleted || bookmarkInTrash(library, b)) continue;
-			for (const [id, mark] of Object.entries(b.tags)) if (mark.on) out.set(id, (out.get(id) ?? 0) + 1);
-		}
-		return out;
+	function sortMenu(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
+		const trigger = e.currentTarget;
+		menu.open({ label: 'Sort tags', items: tagSortItems(sort, setSort), at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
+	}
+
+	const counts = $derived(tagCounts(library));
+	/** By name, or the most used first (by name among equals: liveTags is already by name, and the sort is stable). */
+	const tags = $derived.by(() => {
+		const byName = liveTags(library);
+		return sort === 'name' ? byName : byName.sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
 	});
 </script>
 
 <section class="tags" aria-labelledby="tags-heading">
-	<h2 class="heading">
-		<button type="button" id="tags-heading" class="toggle" aria-expanded={!folded} aria-controls="tags-list" onclick={toggle}>
-			<ChevronRight class={folded ? 'chevron' : 'chevron open'} />Tags
-		</button>
-	</h2>
-	<div id="tags-list" class="list" hidden={folded}>
+	<div class="head">
+		<h2 id="tags-heading" class="heading" tabindex="-1">Tags</h2>
+		{#if tags.length > 1}
+			<Tip text="Sort tags: {TAG_SORT_LABELS[sort]}"
+				><button
+					type="button"
+					class={['icon-button', sort !== 'name' && 'sorted']}
+					aria-label="Sort tags: {TAG_SORT_LABELS[sort]}"
+					aria-haspopup="menu"
+					aria-expanded={menu.current?.label === 'Sort tags'}
+					onclick={sortMenu}><ArrowUpDown /></button
+				></Tip
+			>
+		{/if}
+	</div>
+	<div class="list">
 		{#each tags as t (t.id)}
 			<PlaceEntry
 				icon={TagIcon}
@@ -88,43 +103,28 @@
 		padding-top: var(--space-2);
 		border-top: 1px solid var(--line);
 	}
+	/* The same as the Folders heading above it. */
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-height: var(--target);
+		margin-bottom: var(--space-1);
+	}
 	.heading {
-		margin: 0 0 var(--space-1);
+		margin: 0 var(--space-2);
 		font-size: var(--step--1);
-	}
-	/* Looks like the Folders heading above it, as a button that folds the list. */
-	.toggle {
-		justify-content: flex-start;
-		gap: var(--space-1);
-		width: 100%;
-		padding: 0 var(--space-2);
-		border: none;
-		background: none;
-		color: var(--text-2);
 		font-weight: 600;
+		color: var(--text-2);
 	}
-	@media (hover: hover) {
-		.toggle:hover {
-			background: var(--surface-2);
-			color: var(--text);
-		}
-	}
-	/* Smaller than --icon, as the tree's expand arrows are. */
-	.toggle :global(.chevron) {
-		width: 1rem;
-		height: 1rem;
-		transition: transform 150ms var(--ease-out);
-	}
-	.toggle :global(.chevron.open) {
-		transform: rotate(90deg);
+	/* Tinted while the tags are listed by use, so the order's source is visible. */
+	.sorted {
+		color: var(--accent);
 	}
 	.list {
 		display: flex;
 		flex-direction: column;
 		gap: 1px;
-	}
-	.list[hidden] {
-		display: none;
 	}
 	.empty {
 		margin: 0 var(--space-2);

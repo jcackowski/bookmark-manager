@@ -970,7 +970,7 @@
 							expanded.add(id);
 						}} />
 					{:else}
-						<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
+						<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} ontag={openTag} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
 							{#snippet empty()}
 								{#if searching}
 									No bookmarks match "{query.trim()}". Search looks at titles, addresses, notes and tags in every folder.

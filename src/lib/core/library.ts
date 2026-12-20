@@ -735,11 +735,21 @@ export function findTag(lib: Library, name: string): TagRecord | undefined {
 	return undefined;
 }
 
-/** A bookmark's tags, by name. */
+/** A bookmark's tags, in the order they were put on it (by name when put on together). */
 export function tagsOf(lib: Library, b: BookmarkRecord): TagRecord[] {
 	return tagIdsOn(b, lib.tags)
 		.map((id) => lib.tags.get(id)!)
-		.sort(byTagName);
+		.sort((x, y) => b.tags[x.id]!.at.localeCompare(b.tags[y.id]!.at) || byTagName(x, y));
+}
+
+/** How many bookmarks outside Trash have each tag, by tag id. */
+export function tagCounts(lib: Library): Map<string, number> {
+	const out = new Map<string, number>();
+	for (const b of lib.bookmarks.values()) {
+		if (b.deleted || bookmarkInTrash(lib, b)) continue;
+		for (const [id, mark] of Object.entries(b.tags)) if (mark.on) out.set(id, (out.get(id) ?? 0) + 1);
+	}
+	return out;
 }
 
 /** Every bookmark with this tag that isn't deleted or in Trash, whatever its folder, in the given sort. */

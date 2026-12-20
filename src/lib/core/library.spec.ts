@@ -54,6 +54,7 @@ import {
 	liveTags,
 	renameTag,
 	tagBookmarks,
+	tagCounts,
 	tagsOf,
 	untagBookmarks,
 	type Change,
@@ -596,6 +597,15 @@ describe('tags', () => {
 		expect(names(off, 'a')).toEqual([]);
 		expect(off.bookmarks.get('a')!.tags[id]).toEqual({ on: false, at: T3 });
 		expect(untagBookmarks(off, ['a'], id, T3).bookmarks).toEqual([]);
+	});
+
+	it('lists a bookmark\'s tags in the order they were put on, and counts each tag\'s bookmarks outside Trash', () => {
+		const lib = withEdits(base(), (l) => tagBookmarks(l, ['a'], 'Zebra', T1), (l) => tagBookmarks(l, ['a', 'b'], 'Apple', T2), (l) => tagBookmarks(l, ['b'], 'Mango', T2));
+		expect(names(lib, 'a')).toEqual(['Zebra', 'Apple']);
+		expect(names(lib, 'b')).toEqual(['Apple', 'Mango']);
+		const counts = tagCounts(applyChange(lib, trashBookmark(lib, 'b', T3)));
+		expect(counts.get(findTag(lib, 'Apple')!.id)).toBe(1);
+		expect(counts.get(findTag(lib, 'Mango')!.id)).toBeUndefined();
 	});
 
 	it('lists a tag\'s bookmarks across folders, leaving out Trash', () => {

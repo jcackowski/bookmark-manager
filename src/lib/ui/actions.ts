@@ -120,6 +120,16 @@ export function bookmarkActions(b: BookmarkRecord, place: Place | null, h: Bookm
 	];
 }
 
+/** How the sidebar lists tags: by name, or the most used first. Kept per device. */
+export const TAG_SORTS = ['name', 'count'] as const;
+export type TagSort = (typeof TAG_SORTS)[number];
+export const TAG_SORT_LABELS: Record<TagSort, string> = { name: 'Name, A to Z', count: 'Most bookmarks' };
+
+/** The tag sorts as radio items, the current one ticked. */
+export function tagSortItems(current: TagSort, set: (sort: TagSort) => void): MenuEntry[] {
+	return TAG_SORTS.map((s) => ({ label: TAG_SORT_LABELS[s], checked: current === s, run: () => set(s) }));
+}
+
 export interface TagHandlers {
 	rename(id: string): void;
 	remove(id: string): void;
