@@ -14,6 +14,7 @@
 		"dev:ext": "wxt extension",
 		"dev:netlify": "netlify dev",
 		"build:ext": "wxt build extension",
+		"build:ext:e2e": "wxt build extension --mode e2e",
 		"prepare": "svelte-kit sync && wxt prepare extension || echo ''",
 		"check": "svelte-kit sync && wxt prepare extension && svelte-check --tsconfig ./tsconfig.json && svelte-check --tsconfig ./extension/tsconfig.json && tsc -p src/service-worker && tsc -p netlify/functions && node scripts/contrast.mjs --quiet",
 		"test:unit": "vitest",

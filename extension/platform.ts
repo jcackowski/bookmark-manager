@@ -7,12 +7,16 @@ import { googleDriveSync } from './sync.ts';
 
 const sync = googleDriveSync();
 
+/** The test hook, in the e2e build only (`npm run build:ext:e2e`); every other build leaves out the check and the import. */
+const testHook: Platform['testHook'] = import.meta.env.MODE === 'e2e' ? (app) => void import('./e2e.ts').then((m) => m.installTestHook(app)) : undefined;
+
 /** The extension's manager tab: bookmarks in the extension's own browser storage, shared with its side panel. */
 export const managerPlatform: Platform = {
 	kind: 'extension',
 	folder: browserFolder,
 	pages: pageReader,
-	sync
+	sync,
+	testHook
 };
 
 /** The extension's side panel: the same storage, plus the page in view in this window and a way to the manager. */
@@ -21,6 +25,7 @@ export const sidePanelPlatform: Platform = {
 	folder: browserFolder,
 	pages: pageReader,
 	sync,
+	testHook,
 	beside: {
 		async currentPage() {
 			const [tab] = await browser.tabs.query({ active: true, currentWindow: true });

@@ -7,7 +7,7 @@ import { authUrl, codeFrom, codeRequest, GOOGLE_TOKEN_URL, pkce, refreshRequest,
  * (WXT_GOOGLE_CLIENT_ID and WXT_GOOGLE_CLIENT_SECRET); tokens stay in the extension's local storage.
  */
 
-const STORE_KEY = 'google-tokens';
+export const STORE_KEY = 'google-tokens';
 
 export function googleClient(): GoogleClient | null {
 	const clientId = import.meta.env.WXT_GOOGLE_CLIENT_ID as string | undefined;

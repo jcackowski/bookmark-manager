@@ -261,6 +261,7 @@
 		lib.open().then(async (s) => {
 			stop = s;
 			if (lib.phase !== 'ready') return;
+			platform.testHook?.({ lib, sync });
 			if (view === 'folder') reveal(chosenFolder);
 			stopSaves = platform.beside?.watchSaves?.(showSave) ?? stopSaves;
 			// Saved before sync starts, so the first sync takes it along.

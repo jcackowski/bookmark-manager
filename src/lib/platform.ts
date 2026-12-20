@@ -2,6 +2,8 @@ import { createContext } from 'svelte';
 import type { Folder } from '#lib/core/folder.ts';
 import type { SharedPage } from '#lib/core/shared-page.ts';
 import type { RemoteStore } from '#lib/core/sync.ts';
+import type { LibraryState } from '#lib/ui/library.svelte.ts';
+import type { SyncState } from '#lib/ui/sync.svelte.ts';
 
 /** A page someone is looking at, as quick save sees it. */
 export interface Page {
@@ -99,6 +101,17 @@ export interface Platform {
 	 * null when what was shared held no web address. Absent where pages can't be shared to the app.
 	 */
 	takeShared?(): Promise<SharedPage | null | undefined>;
+	/**
+	 * Test builds only: called once the bookmarks are open, with the app's state, to put the test hook on the page
+	 * (`src/lib/ui/test-hook.ts`). Absent in every build that ships.
+	 */
+	testHook?(app: AppState): void;
+}
+
+/** The app's shared state, as `ManagerShell` makes it. */
+export interface AppState {
+	lib: LibraryState;
+	sync: SyncState | null;
 }
 
 export const [getPlatform, setPlatform] = createContext<Platform>();

@@ -9,6 +9,8 @@ export const webPlatform: Platform = {
 	kind: 'web',
 	folder: browserFolder,
 	sync: googleDriveSync(),
+	// The test hook, under the dev server only; builds leave out the check and the import.
+	testHook: import.meta.env.DEV ? (app) => void import('./e2e.ts').then((m) => m.installTestHook(app)) : undefined,
 	async takeShared() {
 		if (location.pathname !== SHARE_PATH) return undefined;
 		const q = new URLSearchParams(location.search);
