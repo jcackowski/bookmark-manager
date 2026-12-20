@@ -7,20 +7,25 @@
 	 * A modal dialog, open while it is shown. The browser keeps focus inside it, closes it on Escape and returns
 	 * focus to where it was. `children` gets a `close` function; closing in any way calls `onclose`. A `large` dialog is
 	 * wider, and in narrow windows fills the window, sliding in from the right and back out unless opened from the
-	 * keyboard; its content fills it as a flex column. `closeButton` puts a close × beside the title.
+	 * keyboard. A large dialog scrolls as a whole under a header that stays put: the title and `top`, such as a
+	 * filter box. `closeButton` puts a close × beside the title.
 	 */
 	interface Props {
 		title: string;
 		large?: boolean;
 		closeButton?: boolean;
+		/** Shown under the title, in the header that stays put while a large dialog scrolls. */
+		top?: Snippet;
 		onclose: () => void;
 		children: Snippet<[() => void]>;
 	}
 
-	let { title, large = false, closeButton = false, onclose, children }: Props = $props();
+	let { title, large = false, closeButton = false, top, onclose, children }: Props = $props();
 
 	const id = $props.id();
 	let dialog: HTMLDialogElement | undefined;
+	/** The header's height, kept clear when focus scrolls a row into view (WCAG 2.4.11). */
+	let headerHeight = $state(0);
 
 	let leaving = false;
 
@@ -53,6 +58,7 @@
 		d.showModal();
 	}}
 	class={{ large }}
+	style:scroll-padding-top={large ? `${headerHeight}px` : undefined}
 	aria-labelledby="{id}-title"
 	oncancel={(e) => {
 		// Escape slides a sliding dialog out rather than closing it at once.
@@ -62,14 +68,17 @@
 	}}
 	{onclose}
 >
-	{#if closeButton}
-		<div class="head">
+	<div class="top" bind:offsetHeight={headerHeight}>
+		{#if closeButton}
+			<div class="head">
+				<h2 id="{id}-title">{title}</h2>
+				<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
+			</div>
+		{:else}
 			<h2 id="{id}-title">{title}</h2>
-			<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
-		</div>
-	{:else}
-		<h2 id="{id}-title">{title}</h2>
-	{/if}
+		{/if}
+		{@render top?.()}
+	</div>
 	{@render children(close)}
 </dialog>
 
@@ -82,8 +91,21 @@
 		background: var(--surface);
 		color: var(--text);
 	}
+	/* A large dialog is the one scroller, with its padding at the top moved into the header so rows scroll under it. */
 	dialog.large {
 		width: min(32rem, calc(100vw - 2rem));
+		max-height: min(48rem, calc(100dvh - 2rem));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding-top: 0;
+	}
+	dialog.large .top {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		margin-inline: calc(-1 * var(--space-6));
+		padding: var(--space-6) var(--space-6) var(--space-2);
+		background: var(--surface);
 	}
 	/* Narrow (phones, the side panel): a large dialog is a full-window panel, so a long list gets all the room. */
 	@media (max-width: 679px) {
@@ -93,13 +115,15 @@
 			height: 100dvh;
 			max-height: none;
 			margin: 0;
-			padding: var(--space-4) var(--space-3);
+			padding: 0 var(--space-3) var(--space-4);
 			border: none;
 			border-radius: 0;
 		}
+		dialog.large .top {
+			margin-inline: calc(-1 * var(--space-3));
+			padding: var(--space-4) var(--space-3) var(--space-2);
+		}
 		dialog.large[open] {
-			display: flex;
-			flex-direction: column;
 			animation: slide-in 300ms var(--ease-drawer);
 		}
 		dialog.large:global([data-instant]) {

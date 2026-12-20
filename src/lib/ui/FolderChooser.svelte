@@ -67,6 +67,7 @@
 	/** The row that takes the tree's tab stop. */
 	let active = $state(untrack(() => (value === null ? TOP : (value ?? ''))));
 	let body: HTMLDivElement | undefined = $state();
+	let filterInput: HTMLInputElement | undefined = $state();
 	/** Closes the dialog, from inside its content. */
 	const dialog = { close: () => {} };
 	const expanded = new SvelteSet<string>();
@@ -155,7 +156,7 @@
 	}
 
 	function focusFilter() {
-		body?.querySelector<HTMLInputElement>('input')?.focus();
+		filterInput?.focus();
 	}
 
 	function focusRow(rowId: string | undefined) {
@@ -220,6 +221,22 @@
 </script>
 
 <Dialog {title} large closeButton {onclose}>
+	{#snippet top()}
+		<!-- In the dialog's header, which stays put while the folders scroll; the error shows under it, in view. -->
+		<!-- svelte-ignore a11y_autofocus -->
+		<input
+			type="search"
+			bind:this={filterInput}
+			bind:value={filter}
+			placeholder="Find or create a folder…"
+			aria-label="Find or create a folder"
+			aria-describedby="{id}-error"
+			autocomplete="off"
+			autofocus
+			onkeydown={onFilterKey}
+		/>
+		<p id="{id}-error" class="error" role="alert">{error}</p>
+	{/snippet}
 	{#snippet children(close)}
 		<div
 			class="chooser"
@@ -228,17 +245,6 @@
 				dialog.close = close;
 			}}
 		>
-			<!-- svelte-ignore a11y_autofocus -->
-			<input
-				type="search"
-				bind:value={filter}
-				placeholder="Find or create a folder…"
-				aria-label="Find or create a folder"
-				aria-describedby="{id}-error"
-				autocomplete="off"
-				autofocus
-				onkeydown={onFilterKey}
-			/>
 			<div class="list" {@attach revealChosen}>
 				{#if rows.length}
 					<ul class="tree" role="tree" aria-label="Folders">
@@ -305,7 +311,6 @@
 					>
 				{/if}
 			</div>
-			<p id="{id}-error" class="error" role="alert">{error}</p>
 		</div>
 		{#if menu.current}
 			<Menu {...menu.current} onclose={(returnFocus, ring) => menu.close(returnFocus, ring)} />
@@ -326,37 +331,11 @@
 </Dialog>
 
 <style>
-	.chooser {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-	.chooser input {
-		flex: none;
-	}
-	@media (max-width: 679px) {
-		.chooser {
-			flex: 1;
-			min-height: 0;
-		}
-	}
-	/* The list scrolls inside the dialog: as tall as its folders, up to what the window allows or 40rem, or the rest
-	   of the full-window dialog in narrow windows. */
+	/* The list is as tall as its folders: the dialog scrolls, not the list. */
 	.list {
 		display: flex;
 		flex-direction: column;
 		gap: 1px;
-		max-height: min(40rem, calc(100dvh - 16rem));
-		overflow-y: auto;
-		margin: 0 calc(-1 * var(--space-2));
-		padding: 0 var(--space-2);
-	}
-	@media (max-width: 679px) {
-		.list {
-			flex: 1;
-			max-height: none;
-			min-height: 0;
-		}
 	}
 	/* The rows follow the sidebar's tree: 1px apart, indented by depth, the ticked one shaded. */
 	.tree {
@@ -486,7 +465,7 @@
 		}
 	}
 	.error {
-		margin: 0;
+		margin: var(--space-2) 0 0;
 	}
 	.error:empty {
 		display: none;
