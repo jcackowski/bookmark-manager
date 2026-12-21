@@ -302,7 +302,10 @@
 		if (lib.phase === 'ready' && imagesAllowed && lib.library) void finder?.run();
 	});
 
-	/** Saves a page shared to the app as it opened into Unsorted, or says where it already is. */
+	/**
+	 * Saves a page shared to the app as it opened into Unsorted, then shows it in the edit pane over its folder
+	 * (Unsorted, or the folder it was already in), so it can be filed straight away.
+	 */
 	async function saveShared() {
 		const shared = await platform.takeShared?.();
 		if (shared === undefined) return;
@@ -318,9 +321,11 @@
 				existing = saved.existing;
 				return saved.change;
 			});
-			const shown = existing?.id ?? id;
-			const where = existing ? `Already in ${folderPath(lib.library, homeOf(lib.library, existing))}.` : 'Saved to Unsorted.';
-			toasts.show(where, { label: 'Edit', run: () => void edit(shown) });
+			const folder = existing ? homeOf(lib.library, existing) : UNSORTED_ID;
+			chooseFolder(folder);
+			reveal(folder);
+			toasts.show(existing ? `Already in ${folderPath(lib.library, folder)}.` : 'Saved to Unsorted.');
+			void edit(existing?.id ?? id);
 		} catch (e) {
 			toasts.show((e as Error).message);
 		}
