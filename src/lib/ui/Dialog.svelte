@@ -1,3 +1,8 @@
+<script lang="ts" module>
+	/** Whether the window is so narrow that a large dialog fills it. */
+	export const isNarrowWindow = () => matchMedia('(max-width: 679px)').matches;
+</script>
+
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
@@ -11,20 +16,23 @@
 	 * wider, and in narrow windows fills the window, sliding in from the right and back out unless opened from the
 	 * keyboard; there a swipe right moves it with the finger and closes it, and Back closes it. A large dialog scrolls
 	 * as a whole under a header that stays put: the title and `top`, such as a filter box. `closeButton` puts a close
-	 * × beside the title. Opened by touch, no text box takes focus (so the on-screen keyboard stays down): the element
+	 * × beside the title, and `icon` a decorative picture before it. Inside a large dialog, `--dialog-top` is the header's
+	 * height, for anything that sticks under it. Opened by touch, no text box takes focus (so the on-screen keyboard stays down): the element
 	 * marked `data-touch-focus` does, else the title, and closing gives focus back without a focus ring.
 	 */
 	interface Props {
 		title: string;
 		large?: boolean;
 		closeButton?: boolean;
+		/** A decorative picture before the title; needs `closeButton`. */
+		icon?: Snippet;
 		/** Shown under the title, in the header that stays put while a large dialog scrolls. */
 		top?: Snippet;
 		onclose: () => void;
 		children: Snippet<[() => void]>;
 	}
 
-	let { title, large = false, closeButton = false, top, onclose, children }: Props = $props();
+	let { title, large = false, closeButton = false, icon, top, onclose, children }: Props = $props();
 
 	const id = $props.id();
 	let dialog: HTMLDialogElement | undefined = $state();
@@ -46,7 +54,7 @@
 
 	/** Whether this dialog fills a narrow window: large, below 680px. */
 	function fillsWindow() {
-		return large && matchMedia('(max-width: 679px)').matches;
+		return large && isNarrowWindow();
 	}
 
 	/** Whether this dialog slides: filling a narrow window, not opened from the keyboard, motion not reduced. */
@@ -111,6 +119,7 @@
 	}))}
 	class={{ large }}
 	style:scroll-padding-top={large ? `${headerHeight}px` : undefined}
+	style:--dialog-top={large ? `${headerHeight}px` : undefined}
 	style:translate={pulled === null ? undefined : `${pulled}px 0`}
 	style:--backdrop-opacity={pulled === null || !dialog ? undefined : 1 - pulled / dialog.offsetWidth}
 	aria-labelledby="{id}-title"
@@ -133,6 +142,7 @@
 	<div class="top" bind:offsetHeight={headerHeight}>
 		{#if closeButton}
 			<div class="head">
+				{@render icon?.()}
 				<h2 id="{id}-title" tabindex="-1">{title}</h2>
 				<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
 			</div>

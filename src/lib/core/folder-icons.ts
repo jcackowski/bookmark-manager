@@ -2,7 +2,7 @@ import type { FolderIcon } from '#lib/core/types.ts';
 
 /** The colors the plain folder icon can have. Each id has a `--folder-<id>` token (tokens.css). */
 export const FOLDER_COLORS = [
-	'red', 'coral', 'orange', 'gold', 'yellow', 'lime', 'green', 'mint', 'teal', 'cyan', 'sky', 'blue',
+	'red', 'orange', 'gold', 'yellow', 'lime', 'green', 'mint', 'teal', 'cyan', 'sky', 'blue',
 	'indigo', 'lavender', 'purple', 'magenta', 'pink', 'rose', 'maroon', 'brown', 'olive', 'forest', 'navy', 'plum'
 ] as const;
 export type FolderColor = (typeof FOLDER_COLORS)[number];
@@ -23,7 +23,15 @@ export interface IconFamily {
 	license: string;
 	/** One image of all its icons for the icon picker, in rows of `columns`, in the order `groups` lists them. */
 	sheet: { file: string; columns: number };
+	/** The names of the icons shown first, in order. */
+	picks: string[];
 	groups: { title: string; icons: IndexIcon[] }[];
+}
+
+/** The icons of a family that the picker shows first, in order. */
+export function pickedIcons(family: IconFamily): IndexIcon[] {
+	const byName = new Map(family.groups.flatMap((g) => g.icons).map((i) => [i[0], i]));
+	return family.picks.map((name) => byName.get(name)).filter((i) => i !== undefined);
 }
 
 /** Where an icon is on its family's sheet, as CSS background values for a square box. */
@@ -67,6 +75,11 @@ const matches = (typed: string[], text: string) => {
 	const words = wordsIn(text);
 	return typed.every((t) => words.some((w) => w.startsWith(t)));
 };
+
+/** Whether what was typed matches a name, word by word. */
+export function matchesName(query: string, name: string): boolean {
+	return matches(wordsIn(query), name);
+}
 
 /** The colors whose names match what was typed. */
 export function findColors(query: string): FolderColor[] {

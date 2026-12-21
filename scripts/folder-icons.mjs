@@ -35,7 +35,8 @@ function emoji() {
 	const seen = new Set();
 	const out = [];
 	for (const [chars, name] of Object.entries(read('@iconify-json/fluent-emoji-flat/chars.json'))) {
-		if (/1f3f[b-f]/.test(chars) || seen.has(name)) continue;
+		// The set draws this one on an opaque square.
+		if (/1f3f[b-f]/.test(chars) || seen.has(name) || name === 'face-in-clouds') continue;
 		seen.add(name);
 		const e = known.get(chars.replaceAll('-fe0f', ''));
 		out.push({ name, label: words(name), keywords: [e?.label, ...(e?.tags ?? [])].filter(Boolean).join(' '), group: groupOf.get(name) ?? 'Symbols', order: e?.order ?? Infinity });
@@ -79,6 +80,16 @@ const plain = (set) =>
 	Object.keys(set.icons)
 		.map((name) => ({ name, label: words(name), keywords: '', group: '' }))
 		.sort(byLabel);
+
+/** The icons the picker shows of each family before "Show all": ones that suit folders and show on
+ * both themes' panels, in this order. */
+const PICKS = {
+	emoji: 'briefcase house money-bag credit-card receipt chart-increasing airplane world-map camping mountain beach-with-umbrella automobile fork-and-knife cooking hot-beverage pizza red-apple seedling books trophy light-bulb memo newspaper calendar laptop video-game clapper-board guitar camera artist-palette shopping-cart hammer-and-wrench stethoscope soccer-ball dog-face star',
+	classic: 'home briefcase calculator calendar contacts document folder library reading graduation-cap news idea music film camera gallery shop phone money-transfer bar-chart settings lock support globe',
+	modern: 'home building building-store briefcase calendar mail book library notebook news lightbulb bookmark code database cloud bot chat people camera headphones food gift heart star',
+	flags: 'us gb ca mx br fr de es it nl ie se pl ua tr jp kr cn in au nz za european-union united-nations',
+	tech: 'github git vscode javascript typescript html css react svelte vuejs nodejs python rust golang java docker kubernetes aws cloudflare linux apple windows figma postgresql'
+};
 
 /** The families, in the order the picker shows them. `id` is kept in folder records, so it must stay the same. */
 const FAMILIES = [
@@ -149,12 +160,14 @@ for (const family of FAMILIES) {
 		if (!group) groups.push((group = { title: icon.group, icons: [] }));
 		group.icons.push([icon.name, icon.label, icon.keywords]);
 	}
+	const picks = PICKS[family.id].split(' ');
+	for (const pick of picks) if (!names.has(pick)) throw new Error(`${family.id}: "${pick}" is picked but isn't there`);
 	count += names.size;
 	const image = await sheet(groups.flatMap((g) => g.icons.map(([name]) => svg(set, fromOf.get(name)))));
 	// Named by what's in it, since the service worker keeps a picture for good once it's been shown.
 	const file = `sheets/${family.id}-${createHash('sha256').update(image).digest('hex').slice(0, 8)}.webp`;
 	for (const out of OUT) writeFileSync(new URL(file, out), image);
-	index.push({ id: family.id, title: family.title, source: family.source, by: author.name, url: author.url, license: license.title, sheet: { file, columns: COLUMNS }, groups });
+	index.push({ id: family.id, title: family.title, source: family.source, by: author.name, url: author.url, license: license.title, sheet: { file, columns: COLUMNS }, picks, groups });
 	credits += `\n${family.source} (${family.id}/)\n  By ${author.name}: ${author.url}\n  License: ${license.title}${license.url ? `, ${license.url}` : ''}\n`;
 	console.log(`${family.title.padEnd(8)} ${String(names.size).padStart(5)}  ${family.source}`);
 }

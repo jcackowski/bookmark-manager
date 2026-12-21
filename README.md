@@ -17,7 +17,7 @@ The desktop browser extension, with its side panel and right-click saving, isn't
 
 ## What you can do
 - **Organize in folders.** Nest them as deep as you like, and drag bookmarks and folders around. Everything that isn't filed yet waits in **Unsorted**.
-- **Give folders their own icons.** Pick one of 24 folder colors, or a picture from about 2,600 emoji, icons, flags and logos.
+- **Give folders their own icons.** Pick one of 23 folder colors, or a picture from about 2,600 emoji, icons, flags and logos.
 - **Make bookmarks your own.** Set your own title and add notes. The page's own title is kept underneath.
 - **Find things fast.** Search looks through titles, addresses and notes in every folder. **All bookmarks** shows everything in one list, newest first or sorted by name.
 - **Save in one step.**

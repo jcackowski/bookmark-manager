@@ -6,7 +6,8 @@
 		/** Unique in the grid. */
 		key: string;
 		label: string;
-		icon: FolderIcon;
+		/** Null for the default: the plain folder. */
+		icon: FolderIcon | null;
 		/** Where its picture is on its family's sheet; absent for a color. */
 		tile?: Tile;
 	}
@@ -14,6 +15,15 @@
 	export interface GridGroup {
 		title: string;
 		icons: GridIcon[];
+	}
+
+	/** Of the cells in the row at `top`, the one closest to `left` (both as offsets in the dialog). */
+	export function nearestInRow(cells: readonly HTMLElement[], top: number, left: number): HTMLElement | undefined {
+		let best: HTMLElement | undefined;
+		for (const c of cells) {
+			if (c.offsetTop === top && (!best || Math.abs(c.offsetLeft - left) < Math.abs(best.offsetLeft - left))) best = c;
+		}
+		return best;
 	}
 </script>
 
@@ -23,8 +33,8 @@
 
 	/**
 	 * Icons to choose one from: a WAI-ARIA listbox laid out as a grid, with one tab stop. Left and Right go through them,
-	 * Up and Down by rows (Up from the first row calls `onleave`), Home and End to the ends; Enter, Space or a click
-	 * chooses (`onpick`). The current one is marked. Pictures are
+	 * Up and Down by rows (past the first or last row they call `onleave`), Home and End to the ends; Enter, Space or a click
+	 * chooses (`onpick`). The current one is marked. Group names stay under the dialog's header while their icons scroll. Pictures are
 	 * tiles of one image per family: an `<img>` of an SVG file for each would freeze the page for seconds.
 	 */
 	interface Props {
@@ -32,8 +42,9 @@
 		groups: GridGroup[];
 		/** The key of the icon the folder has now, if it's one of these. */
 		current: string | null;
-		onpick: (icon: FolderIcon) => void;
-		onleave: () => void;
+		onpick: (icon: FolderIcon | null) => void;
+		/** Up (-1) or Down (1) was pressed with no row further that way, on the cell at offset `left`. */
+		onleave: (step: -1 | 1, left: number) => void;
 	}
 
 	let { label, groups, current, onpick, onleave }: Props = $props();
@@ -55,12 +66,7 @@
 		const { offsetTop: top, offsetLeft: left } = list[from]!;
 		let i = from;
 		while (list[i] && list[i]!.offsetTop === top) i += step;
-		const row = list[i]?.offsetTop;
-		let best: HTMLElement | undefined;
-		for (; list[i] && list[i]!.offsetTop === row; i += step) {
-			if (!best || Math.abs(list[i]!.offsetLeft - left) < Math.abs(best.offsetLeft - left)) best = list[i];
-		}
-		return best;
+		return list[i] && nearestInRow(list, list[i]!.offsetTop, left);
 	}
 
 	function onkeydown(e: KeyboardEvent, item: GridIcon) {
@@ -77,10 +83,11 @@
 				break;
 			case 'ArrowDown':
 				target = vertical(list, at, 1);
+				if (!target) onleave(1, list[at]!.offsetLeft);
 				break;
 			case 'ArrowUp':
 				target = vertical(list, at, -1);
-				if (!target) onleave();
+				if (!target) onleave(-1, list[at]!.offsetLeft);
 				break;
 			case 'Home':
 				target = list[0];
@@ -106,6 +113,7 @@
 			{#if g.title}<div class="title" id="{id}-{n}" role="presentation">{g.title}</div>{/if}
 			<div class="cells" role="presentation">
 				{#each g.icons as item (item.key)}
+					{@const color = iconColor(item.icon)}
 					<div
 						role="option"
 						aria-label={item.label}
@@ -123,7 +131,7 @@
 								style:background-position={item.tile.position}
 							></span>
 						{:else}
-							<Folder style="color: var(--folder-{iconColor(item.icon)})" />
+							<Folder style={color ? `color: var(--folder-${color})` : undefined} />
 						{/if}
 					</div>
 				{/each}
@@ -134,7 +142,10 @@
 
 <style>
 	.title {
-		margin: var(--space-3) 0 var(--space-1);
+		position: sticky;
+		top: var(--dialog-top, 0);
+		padding: var(--space-2) 0 var(--space-1);
+		background: var(--surface);
 		color: var(--text-2);
 		font-size: var(--step--1);
 	}
@@ -149,9 +160,15 @@
 		place-items: center;
 		height: var(--target);
 		border-radius: var(--radius);
+		/* The default, the plain folder; a color sets its own. */
+		color: var(--text-2);
 		cursor: pointer;
 		user-select: none;
 		outline-offset: -2px;
+	}
+	/* Focus scrolls a cell clear of the group name stuck above it. */
+	.title + .cells [role='option'] {
+		scroll-margin-top: calc(var(--space-6) + var(--space-3));
 	}
 	@media (hover: hover) {
 		[role='option']:hover {

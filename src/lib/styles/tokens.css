@@ -25,7 +25,6 @@
 	/* The colors a folder's icon can have (FOLDER_COLORS in folder-icons.ts), each 3:1 on every panel shade. */
 	--folder-red: light-dark(#df2225, #ff655a);
 	--folder-maroon: light-dark(#791920, #be5a59);
-	--folder-coral: light-dark(#c56159, #fe9b92);
 	--folder-orange: light-dark(#bc5b03, #ff9044);
 	--folder-brown: light-dark(#6e401e, #ac7957);
 	--folder-gold: light-dark(#906606, #fabb41);

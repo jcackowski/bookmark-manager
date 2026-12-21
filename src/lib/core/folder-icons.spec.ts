@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findColors, findIcons, FOLDER_COLORS, iconColor, iconUrl, sameIcon, tiles, type IconFamily } from '#lib/core/folder-icons.ts';
+import { findColors, findIcons, FOLDER_COLORS, iconColor, iconUrl, matchesName, pickedIcons, sameIcon, tiles, type IconFamily } from '#lib/core/folder-icons.ts';
 import { applyChange, emptyLibrary, addFolder, ensureUnsorted, setFolderIcon } from '#lib/core/library.ts';
 import { mergeRecord } from '#lib/core/sync.ts';
 import { UNSORTED_ID, type FolderIcon } from '#lib/core/types.ts';
@@ -10,7 +10,7 @@ const T3 = '2026-12-03T00:00:00.000Z';
 const teal: FolderIcon = { kind: 'color', color: 'teal' };
 const rocket: FolderIcon = { kind: 'picture', family: 'emoji', name: 'rocket' };
 
-const family = (id: string, groups: IconFamily['groups']): IconFamily => ({ id, title: id, source: id, by: '', url: '', license: '', sheet: { file: `sheets/${id}.webp`, columns: 3 }, groups });
+const family = (id: string, groups: IconFamily['groups']): IconFamily => ({ id, title: id, source: id, by: '', url: '', license: '', sheet: { file: `sheets/${id}.webp`, columns: 3 }, picks: ['scarf', 'gone', 'automobile'], groups });
 const families = [
 	family('emoji', [
 		{ title: 'Travel & Places', icons: [['automobile', 'Automobile', 'car vehicle'], ['rocket', 'Rocket', 'launch space']] },
@@ -18,6 +18,19 @@ const families = [
 	]),
 	family('classic', [{ title: '', icons: [['car-list', 'Car list', ''], ['anvil', 'Anvil', 'work']] }])
 ];
+
+describe('pickedIcons', () => {
+	it('lists the picks in their own order, across groups, without names the family lacks', () => {
+		expect(pickedIcons(families[0]!).map((i) => i[0])).toEqual(['scarf', 'automobile']);
+	});
+});
+
+describe('matchesName', () => {
+	it('matches the start of a word, whatever its case', () => {
+		expect(matchesName('def', 'Default')).toBe(true);
+		expect(matchesName('fault', 'Default')).toBe(false);
+	});
+});
 
 describe('tiles', () => {
 	it('places icons in rows, on from one group to the next', () => {
@@ -59,8 +72,8 @@ describe('findIcons', () => {
 });
 
 describe('folder colors', () => {
-	it('are 24 different ones, found by name', () => {
-		expect(new Set(FOLDER_COLORS).size).toBe(24);
+	it('are 23 different ones, found by name', () => {
+		expect(new Set(FOLDER_COLORS).size).toBe(23);
 		expect(findColors('te')).toEqual(['teal']);
 		expect(findColors('')).toEqual([...FOLDER_COLORS]);
 	});
