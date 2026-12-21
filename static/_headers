@@ -1,0 +1,13 @@
+# Response headers for Cloudflare Workers static assets. Rules for different paths are combined. They don't apply
+# to the Worker's own responses (the token swap and 404s), which set their own.
+#
+# The full policy, with the hash of SvelteKit's start-up script, is a <meta> tag in index.html. This header adds
+# what a <meta> policy can't: no other site may show the app in a frame.
+# X-Robots-Tag: search engines never index the app; robots.txt also disallows crawling.
+/*
+  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json

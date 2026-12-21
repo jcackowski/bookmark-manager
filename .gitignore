@@ -4,6 +4,8 @@ node_modules/
 /extension/.output/
 /extension/.wxt/
 /.netlify/
+/.wrangler/
+.dev.vars*
 /.playwright-cli/
 /.scratch/
 .env*.local

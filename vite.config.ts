@@ -6,7 +6,14 @@ import { sveltekit } from '@sveltejs/kit/vite';
 const DEV_PORT = 5210;
 
 export default defineConfig({
-	server: { host: '127.0.0.1', port: DEV_PORT, strictPort: true },
+	server: {
+		host: '127.0.0.1',
+		port: DEV_PORT,
+		strictPort: true,
+		// `npm run dev:signin` (port 5218, the local address the Google client allows) reaches the token swap through
+		// this: `npm run dev:api` serves the Worker on 5219. Under plain `npm run dev` nothing calls /api.
+		proxy: { '/api': 'http://127.0.0.1:5219' }
+	},
 	plugins: [
 		sveltekit({
 			compilerOptions: {

@@ -1,0 +1,24 @@
+// Cloudflare Workers serves the built app from build/ as static assets, and worker/index.ts serves /api/google-token
+// and 404s for missing files. Workers Builds runs `npm test && npm run build` (with GOOGLE_CLIENT_ID as a build
+// variable), then `npx wrangler deploy` on main and `npx wrangler preview` on other branches. Headers are in
+// static/_headers. Nothing person-specific is here: the Google settings are the Worker's variables and secret, set in
+// Cloudflare, and keep_vars stops a deploy from removing them. Local sign-in testing: `npm run dev:api` (this Worker
+// on 5219, settings from .dev.vars) with `npm run dev:signin` (the app on 5218, forwarding /api to it).
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "bookmark-manager",
+	"compatibility_date": "2026-12-21",
+	"main": "./worker/index.ts",
+	"keep_vars": true,
+	"assets": {
+		"directory": "./build",
+		// The app is one page. A page visit (Sec-Fetch-Mode: navigate) to any path gets it. Any other request that
+		// matches no file goes to the Worker: the token swap's fetch() calls, and missing files, which get a 404.
+		// No run_worker_first: a pattern list turns off that page-visit check, so missing files would get the app.
+		"not_found_handling": "single-page-application"
+	},
+	// Branch previews live at <branch>-bookmark-manager.jaycackowski.workers.dev, which Cloudflare marks noindex.
+	// Google sign-in works only at the addresses the Google client allows, so previews run without cloud sync.
+	"workers_dev": true,
+	"preview_urls": true
+}

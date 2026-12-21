@@ -138,9 +138,16 @@ describe('handleTokenRequest', () => {
 	});
 });
 
-describe('the Netlify function', () => {
-	it('is served at TOKEN_PATH, written as the plain string Netlify reads', () => {
-		const source = readFileSync(new URL('../../../netlify/functions/google-token.mts', import.meta.url), 'utf8');
-		expect(source).toContain(`export const config: Config = { path: '${TOKEN_PATH}' };`);
+describe('the Worker', () => {
+	it('is the Worker script, with no run_worker_first list (which would send missing files to the app)', () => {
+		const config = readFileSync(new URL('../../../wrangler.jsonc', import.meta.url), 'utf8');
+		expect(config).toContain('"main": "./worker/index.ts"');
+		expect(config).not.toMatch(/^\s*"run_worker_first"/m);
+	});
+
+	it('answers 404 for any other path, and 500 at TOKEN_PATH when its settings are missing', async () => {
+		const { default: worker } = await import('../../../worker/index.ts');
+		expect((await worker.fetch(new Request(`${ORIGIN}/_app/immutable/missing.js`), {})).status).toBe(404);
+		expect((await worker.fetch(request({ grant: 'refresh' }), {})).status).toBe(500);
 	});
 });
