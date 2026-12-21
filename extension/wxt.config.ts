@@ -19,6 +19,9 @@ export default defineConfig({
 	imports: false,
 	targetBrowsers: ['chrome', 'edge', 'firefox'],
 	dev: { server: { port: 5214 } },
+	// The dev server doesn't open a browser of its own: load .output/chrome-mv3-dev unpacked in your own Chrome,
+	// and it reloads itself as files change while `npm run dev:ext` runs.
+	webExt: { disabled: true },
 	manifest: {
 		name: 'Bookmarks',
 		version: pkg.version,
