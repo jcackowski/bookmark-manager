@@ -4,8 +4,16 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>Bookmarks</title>
+		<link rel="stylesheet" href="../../../static/boot-loader.css" />
 	</head>
 	<body>
+		<div id="boot-loader" class="boot-loader" role="status">
+			<picture>
+				<source srcset="../../../static/boot-loader.svg#still" media="(prefers-reduced-motion: reduce)" />
+				<img src="../../../static/boot-loader.svg" alt="" width="48" height="48" />
+			</picture>
+			<p>Opening your bookmarks…</p>
+		</div>
 		<div id="app"></div>
 		<script type="module" src="./main.ts"></script>
 	</body>

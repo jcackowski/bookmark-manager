@@ -8,9 +8,17 @@
 		<meta name="theme-color" content="#12171d" media="(prefers-color-scheme: dark)" />
 		<link rel="icon" href="/icon.svg" type="image/svg+xml" />
 		<link rel="manifest" href="/manifest.webmanifest" />
+		<link rel="stylesheet" href="%sveltekit.assets%/boot-loader.css" />
 		%sveltekit.head%
 	</head>
 	<body>
+		<div id="boot-loader" class="boot-loader" role="status">
+			<picture>
+				<source srcset="%sveltekit.assets%/boot-loader.svg#still" media="(prefers-reduced-motion: reduce)" />
+				<img src="%sveltekit.assets%/boot-loader.svg" alt="" width="48" height="48" />
+			</picture>
+			<p>Opening your bookmarks…</p>
+		</div>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

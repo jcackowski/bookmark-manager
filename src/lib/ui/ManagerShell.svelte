@@ -273,6 +273,8 @@
 		let stopSaves = () => {};
 		lib.open().then(async (s) => {
 			stop = s;
+			// The page's own loader (boot-loader.css) has shown since the first paint; the app takes over here.
+			document.getElementById('boot-loader')?.remove();
 			if (lib.phase !== 'ready') return;
 			platform.testHook?.({ lib, sync });
 			if (view === 'folder') reveal(chosenFolder);
@@ -810,14 +812,12 @@
 <div class={['app', columns >= 2 && 'side-by-side']} bind:clientWidth={width} inert={drawerShown}>
 	<h1 class="visually-hidden">Bookmarks</h1>
 
-	{#if lib.phase === 'loading'}
-		<p class="message" role="status">Opening your bookmarks…</p>
-	{:else if lib.phase === 'failed'}
+	{#if lib.phase === 'failed'}
 		<div class="message" role="alert">
 			<p><strong>Your bookmarks couldn't be opened.</strong></p>
 			<p>{lib.failure}</p>
 		</div>
-	{:else}
+	{:else if lib.phase === 'ready'}
 		{#if lib.unreadable.length}
 			<p class="notice" role="status">
 				{lib.unreadable.length}

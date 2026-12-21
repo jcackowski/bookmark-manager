@@ -1,0 +1,47 @@
+/*
+ * The loader that shows while the app starts: linked from each page's HTML, so it paints before any script runs,
+ * and taken away by ManagerShell once the bookmarks are open. Nothing else is loaded yet, so the colours repeat
+ * tokens.css (--bg, --text) and the type falls back to Georgia until Literata arrives with the app's styles.
+ */
+:root {
+	color-scheme: light dark;
+}
+
+body {
+	margin: 0;
+	background: light-dark(#eef1f4, #12171d);
+}
+
+.boot-loader {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 1.5rem;
+	padding: 1.5rem;
+	color: light-dark(#17202b, #e4e9ef);
+	font-family: 'Literata Variable', Georgia, serif;
+	font-size: clamp(1.5rem, 1.1rem + 2vw, 2.25rem);
+	line-height: 1.25;
+	text-align: center;
+	text-wrap: balance;
+	/* Held back a moment, so a quick start shows nothing rather than a flash. */
+	animation: boot-loader-in 200ms cubic-bezier(0.23, 1, 0.32, 1) 300ms both;
+}
+
+.boot-loader img {
+	width: 4rem;
+	height: 4rem;
+}
+
+.boot-loader p {
+	margin: 0;
+}
+
+@keyframes boot-loader-in {
+	from {
+		opacity: 0;
+	}
+}

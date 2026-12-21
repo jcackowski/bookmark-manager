@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="still" viewBox="0 0 48 48" width="48" height="48">
+	<!--
+		A wavy circular progress indicator, after Material 3's indeterminate CircularWavyProgressIndicator
+		(androidx compose material3): a 48 box, 4 strokes, a 4 gap between arc and track, a 15 wavelength
+		(9 waves on this ring) and a 1.6 amplitude. Over 6s the arc grows from 10% to 87% of the ring and back
+		while the whole turns 1080deg plus a 90deg step every 1.5s; the wave moves along the arc one
+		wavelength a second. Colours are the accent (arc) and line (track) colours from tokens.css.
+	-->
+	<style>
+		g,
+		path {
+			transform-box: view-box;
+			transform-origin: 50% 50%;
+		}
+		circle,
+		path {
+			fill: none;
+			stroke-width: 4;
+			stroke-linecap: round;
+		}
+		circle {
+			stroke: #d3dae2;
+			stroke-dasharray: 0.2752 0.7248;
+			stroke-dashoffset: -0.6624;
+			animation: track 6s infinite;
+		}
+		path {
+			stroke: #1d5c8f;
+			stroke-dasharray: 0.6 0.4;
+			animation:
+				sweep 6s infinite,
+				travel 0.9495s linear infinite;
+		}
+		.turn {
+			animation: turn 2s linear infinite;
+		}
+		.step {
+			animation: step 6s linear infinite;
+		}
+		@media (prefers-color-scheme: dark) {
+			circle {
+				stroke: #2c3541;
+			}
+			path {
+				stroke: #82b6e3;
+			}
+		}
+		/* Still, at 60%: boot-loader.svg#still, which the page asks for with reduced motion. */
+		svg:target g,
+		svg:target circle,
+		svg:target path {
+			animation: none;
+		}
+		@keyframes turn {
+			to {
+				transform: rotate(360deg);
+			}
+		}
+		@keyframes step {
+			5%,
+			25% {
+				transform: rotate(90deg);
+			}
+			30%,
+			50% {
+				transform: rotate(180deg);
+			}
+			55%,
+			75% {
+				transform: rotate(270deg);
+			}
+			80%,
+			100% {
+				transform: rotate(360deg);
+			}
+		}
+		/* The arc's length: 10% to 87% steadily, then back with the standard easing. */
+		@keyframes sweep {
+			0%,
+			100% {
+				stroke-dasharray: 0.1 0.9;
+				animation-timing-function: linear;
+			}
+			50% {
+				stroke-dasharray: 0.87 0.13;
+				animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+			}
+		}
+		/* The track fills the rest of the ring, a gap (4 plus a stroke, for the round caps) from each end of the arc. */
+		@keyframes track {
+			0%,
+			100% {
+				stroke-dasharray: 0.7752 0.2248;
+				stroke-dashoffset: -0.1624;
+				animation-timing-function: linear;
+			}
+			50% {
+				stroke-dasharray: 0.0052 0.9948;
+				stroke-dashoffset: -0.9324;
+				animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+			}
+		}
+		/* The wave moves along the ring by one wavelength (40deg) while the dash moves back by as much, so the arc stays put. */
+		@keyframes travel {
+			to {
+				transform: rotate(40deg);
+				stroke-dashoffset: 0.1111;
+			}
+		}
+	</style>
+	<g class="turn">
+		<g class="step">
+			<circle cx="24" cy="24" r="20.4" pathLength="1" />
+			<path pathLength="1" d="M44.4 24C44.67 24.4 44.96 24.81 45.16 25.23C45.37 25.65 45.55 26.1 45.64 26.53C45.72 26.96 45.74 27.4 45.67 27.82C45.59 28.24 45.42 28.65 45.2 29.02C44.97 29.4 44.65 29.75 44.31 30.08C43.97 30.41 43.56 30.7 43.17 30.98C42.78 31.26 42.36 31.5 42 31.76C41.63 32.02 41.28 32.26 40.99 32.53C40.71 32.81 40.47 33.08 40.28 33.4C40.1 33.72 39.98 34.06 39.89 34.45C39.79 34.83 39.76 35.26 39.72 35.7C39.68 36.15 39.68 36.64 39.63 37.11C39.58 37.59 39.53 38.09 39.42 38.55C39.31 39 39.16 39.46 38.95 39.85C38.74 40.23 38.46 40.58 38.14 40.85C37.82 41.12 37.42 41.33 37.01 41.47C36.59 41.62 36.12 41.68 35.65 41.71C35.18 41.74 34.68 41.7 34.2 41.67C33.72 41.63 33.24 41.55 32.8 41.52C32.35 41.48 31.93 41.43 31.53 41.46C31.14 41.48 30.78 41.54 30.43 41.67C30.08 41.79 29.77 41.98 29.45 42.22C29.14 42.45 28.84 42.76 28.52 43.07C28.2 43.38 27.89 43.76 27.54 44.09C27.2 44.42 26.84 44.78 26.46 45.06C26.08 45.33 25.68 45.59 25.27 45.75C24.86 45.91 24.42 46 24 46C23.58 46 23.14 45.91 22.73 45.75C22.32 45.59 21.92 45.33 21.54 45.06C21.16 44.78 20.8 44.42 20.46 44.09C20.11 43.76 19.8 43.38 19.48 43.07C19.16 42.76 18.86 42.45 18.55 42.22C18.23 41.98 17.92 41.79 17.57 41.67C17.22 41.54 16.86 41.48 16.47 41.46C16.07 41.43 15.65 41.48 15.2 41.52C14.76 41.55 14.28 41.63 13.8 41.67C13.32 41.7 12.82 41.74 12.35 41.71C11.88 41.68 11.41 41.62 10.99 41.47C10.58 41.33 10.18 41.12 9.86 40.85C9.54 40.58 9.26 40.23 9.05 39.85C8.84 39.46 8.69 39 8.58 38.55C8.47 38.09 8.42 37.59 8.37 37.11C8.32 36.64 8.32 36.15 8.28 35.7C8.24 35.26 8.21 34.83 8.11 34.45C8.02 34.06 7.9 33.72 7.72 33.4C7.53 33.08 7.29 32.81 7.01 32.53C6.72 32.26 6.37 32.02 6 31.76C5.64 31.5 5.22 31.26 4.83 30.98C4.44 30.7 4.03 30.41 3.69 30.08C3.35 29.75 3.03 29.4 2.8 29.02C2.58 28.65 2.41 28.24 2.33 27.82C2.26 27.4 2.28 26.96 2.36 26.53C2.45 26.1 2.63 25.65 2.84 25.23C3.04 24.81 3.33 24.4 3.6 24C3.87 23.6 4.18 23.23 4.43 22.86C4.69 22.49 4.94 22.15 5.11 21.79C5.29 21.44 5.42 21.1 5.49 20.74C5.55 20.37 5.54 20.01 5.5 19.61C5.45 19.22 5.33 18.81 5.22 18.38C5.11 17.95 4.95 17.49 4.83 17.02C4.72 16.56 4.58 16.07 4.53 15.6C4.48 15.14 4.46 14.66 4.53 14.22C4.6 13.79 4.74 13.37 4.95 13C5.16 12.63 5.46 12.31 5.8 12.03C6.14 11.75 6.57 11.53 6.99 11.34C7.42 11.15 7.91 11.02 8.37 10.89C8.83 10.76 9.31 10.67 9.74 10.55C10.17 10.43 10.59 10.33 10.95 10.17C11.31 10.01 11.63 9.84 11.92 9.6C12.2 9.36 12.43 9.08 12.65 8.75C12.86 8.42 13.04 8.03 13.23 7.62C13.42 7.22 13.59 6.76 13.8 6.33C14.01 5.9 14.22 5.44 14.49 5.05C14.75 4.67 15.04 4.28 15.37 4C15.7 3.71 16.08 3.47 16.48 3.33C16.87 3.18 17.31 3.12 17.75 3.13C18.19 3.14 18.66 3.24 19.11 3.37C19.56 3.5 20.02 3.72 20.46 3.91C20.89 4.1 21.32 4.35 21.72 4.53C22.13 4.72 22.52 4.91 22.89 5.02C23.27 5.13 23.63 5.2 24 5.2C24.37 5.2 24.73 5.13 25.11 5.02C25.48 4.91 25.87 4.72 26.28 4.53C26.68 4.35 27.11 4.1 27.54 3.91C27.98 3.72 28.44 3.5 28.89 3.37C29.34 3.24 29.81 3.14 30.25 3.13C30.69 3.12 31.13 3.18 31.52 3.33C31.92 3.47 32.3 3.71 32.63 4C32.96 4.28 33.25 4.67 33.51 5.05C33.78 5.44 33.99 5.9 34.2 6.33C34.41 6.76 34.58 7.22 34.77 7.62C34.96 8.03 35.14 8.42 35.35 8.75C35.57 9.08 35.8 9.36 36.08 9.6C36.37 9.84 36.69 10.01 37.05 10.17C37.41 10.33 37.83 10.43 38.26 10.55C38.69 10.67 39.17 10.76 39.63 10.89C40.09 11.02 40.58 11.15 41.01 11.34C41.43 11.53 41.86 11.75 42.2 12.03C42.54 12.31 42.84 12.63 43.05 13C43.26 13.37 43.4 13.79 43.47 14.22C43.54 14.66 43.52 15.14 43.47 15.6C43.42 16.07 43.28 16.56 43.17 17.02C43.05 17.49 42.89 17.95 42.78 18.38C42.67 18.81 42.55 19.22 42.5 19.61C42.46 20.01 42.45 20.37 42.51 20.74C42.58 21.1 42.71 21.44 42.89 21.79C43.06 22.15 43.31 22.49 43.57 22.86C43.82 23.23 44.13 23.6 44.4 24" />
+		</g>
+	</g>
+</svg>
