@@ -326,7 +326,7 @@ describe('top-level folder sort', () => {
 
 	it('saves one settings record, and nothing when the sort is already set', () => {
 		const change = setTopFolderSort(lib(), 'name-asc', T2);
-		expect(change.settings).toEqual([{ format: 6, id: 'settings', topFolderSort: 'name-asc', updated: T2 }]);
+		expect(change.settings).toEqual([{ format: 7, id: 'settings', topFolderSort: 'name-asc', updated: T2 }]);
 		expect(setTopFolderSort(lib(), 'manual', T2)).toEqual({ folders: [], bookmarks: [] });
 	});
 });

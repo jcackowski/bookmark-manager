@@ -6,6 +6,7 @@ import Flame from '@lucide/svelte/icons/flame';
 import ExternalLink from '@lucide/svelte/icons/external-link';
 import FolderInput from '@lucide/svelte/icons/folder-input';
 import FolderPlus from '@lucide/svelte/icons/folder-plus';
+import Palette from '@lucide/svelte/icons/palette';
 import Pencil from '@lucide/svelte/icons/pencil';
 import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 import SquareCheck from '@lucide/svelte/icons/square-check';
@@ -60,6 +61,7 @@ function moveItems(place: Place | null, moveBy: (delta: -1 | 1) => void): MenuEn
 export interface FolderHandlers {
 	newFolder(parentId: string): void;
 	rename(id: string): void;
+	changeIcon(id: string): void;
 	move(id: string): void;
 	sort(id: string, sort: Sort): void;
 	moveBy(id: string, delta: -1 | 1): void;
@@ -79,6 +81,7 @@ export function folderActions(f: FolderRecord, place: Place | null, h: FolderHan
 	return [
 		newFolderInside(f, h),
 		{ label: 'Rename…', icon: Pencil, run: () => h.rename(f.id) },
+		{ label: 'Change icon…', icon: Palette, run: () => h.changeIcon(f.id) },
 		sort,
 		...moveItems(place, (d) => h.moveBy(f.id, d)),
 		{ label: 'Move to…', icon: FolderInput, run: () => h.move(f.id) },

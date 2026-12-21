@@ -1,9 +1,9 @@
 <script lang="ts">
-	import FolderIcon from '@lucide/svelte/icons/folder';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import { folderPath, type Library } from '#lib/core/library.ts';
 	import { UNSORTED_ID } from '#lib/core/types.ts';
 	import FolderChooser from '#lib/ui/FolderChooser.svelte';
+	import FolderMark from '#lib/ui/FolderMark.svelte';
 
 	/**
 	 * A field showing the chosen folder; it opens the folder chooser, where clicking a folder chooses it. Focus comes
@@ -35,7 +35,7 @@
 	bind:this={field}
 	onclick={() => (open = true)}
 >
-	{#if value === UNSORTED_ID}<Inbox />{:else}<FolderIcon />{/if}
+	{#if value === UNSORTED_ID}<Inbox />{:else}<FolderMark icon={library.folders.get(value)?.icon ?? null} />{/if}
 	<span class="path" id="{id}-path">{label}</span>
 </button>
 

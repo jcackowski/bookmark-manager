@@ -87,6 +87,7 @@
 	import DragLayer from '#lib/ui/DragLayer.svelte';
 	import EditPanel from '#lib/ui/EditPanel.svelte';
 	import FolderDialog from '#lib/ui/FolderDialog.svelte';
+	import FolderIconDialog from '#lib/ui/FolderIconDialog.svelte';
 	import FolderTree from '#lib/ui/FolderTree.svelte';
 	import FoldButton from '#lib/ui/FoldButton.svelte';
 	import { DeviceFlag } from '#lib/ui/device-flag.svelte.ts';
@@ -146,6 +147,7 @@
 		| { kind: 'add' }
 		| { kind: 'new-folder'; parentId: string | null }
 		| { kind: 'rename-folder'; id: string }
+		| { kind: 'folder-icon'; id: string }
 		| { kind: 'move'; what: SelectionKind; ids: string[] }
 		| { kind: 'rename-tag'; id: string }
 		| { kind: 'delete-tag'; id: string; name: string; count: number }
@@ -521,6 +523,7 @@
 	const folderHandlers: FolderHandlers = {
 		newFolder: (parentId) => (dialog = { kind: 'new-folder', parentId }),
 		rename: (id) => (dialog = { kind: 'rename-folder', id }),
+		changeIcon: (id) => (dialog = { kind: 'folder-icon', id }),
 		move: (id) => (dialog = { kind: 'move', what: 'folder', ids: [id] }),
 		moveBy: (id, delta) => reorderFolder(id, delta),
 		select: (id) => selection.start('folder', id),
@@ -1247,6 +1250,8 @@
 		}}
 		onclose={() => (dialog = null)}
 	/>
+{:else if dialog?.kind === 'folder-icon'}
+	<FolderIconDialog folderId={dialog.id} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'delete'}
 	{@const del = dialog}
 	<ConfirmDialog

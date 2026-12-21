@@ -52,6 +52,11 @@ const PAIRS = [
 	['control', 'surface-2', 3, 'sync off ring on a hovered sync button']
 ];
 
+// Every color a folder's icon can have, on the sidebar, on panels and on a hovered or selected row.
+for (const name of Object.keys(light).filter((n) => n.startsWith('folder-'))) {
+	for (const bg of ['bg', 'surface', 'surface-2']) PAIRS.push([name, bg, 3, 'folder icon']);
+}
+
 const rows = [];
 for (const [mode, t] of [['light', light], ['dark', dark]]) {
 	for (const [fg, bg, min, what] of PAIRS) {

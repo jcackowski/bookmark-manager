@@ -20,7 +20,7 @@ describe('upgrade', () => {
 	});
 
 	it('turns a format 1 folder into one that lists newest first and is not in Trash, keeping when it was changed', () => {
-		expect(checkFolder(upgradeFolder(folder1))).toEqual({ ...folder1, format: FORMAT, sort: 'date-desc', trashed: null });
+		expect(checkFolder(upgradeFolder(folder1))).toEqual({ ...folder1, format: FORMAT, sort: 'date-desc', icon: null, trashed: null });
 	});
 
 	it('gives a format 1 bookmark a manual position in newest-first order, no image, and not in Trash', () => {
@@ -51,7 +51,7 @@ describe('upgrade', () => {
 
 	it('moves format 4 folders and settings on unchanged, and reads current tags as they are', () => {
 		const folder4 = { format: 4, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', updated: T, trashed: null, deleted: null };
-		expect(checkFolder(upgradeFolder(folder4))).toEqual({ ...folder4, format: FORMAT });
+		expect(checkFolder(upgradeFolder(folder4))).toEqual({ ...folder4, format: FORMAT, icon: null });
 		const tag = { format: FORMAT, id: 't-1', name: 'Recipes', updated: T, deleted: null };
 		expect(checkTag(upgradeTag(tag))).toEqual(tag);
 	});
@@ -84,14 +84,23 @@ describe('format 6', () => {
 	const bookmark5 = { format: 5, id: 'b1', url: 'https://a.test/', pageTitle: 'A', title: 'Mine', notes: 'private', folderId: 'f1', tags: { 't-1': { on: true, at: T } }, order: 1, image: '', icon: '', created: T, updated: D, trashed: null, deleted: D };
 
 	it('erases what a format 5 tombstone held, keeping when it was changed', () => {
-		expect(checkBookmark(upgradeBookmark(bookmark5))).toEqual({ ...bookmark5, format: 6, url: '', pageTitle: '', title: '', notes: '', folderId: 'unsorted', tags: {}, order: 0, created: D });
-		expect(checkFolder(upgradeFolder({ format: 5, id: 'f1', name: 'Work', parentId: 'p', order: 3, sort: 'name-asc', updated: D, trashed: T, deleted: D }))).toEqual({ format: 6, id: 'f1', name: '', parentId: null, order: 0, sort: 'manual', updated: D, trashed: null, deleted: D });
-		expect(checkTag(upgradeTag({ format: 5, id: 't-1', name: 'Secret', updated: D, deleted: D }))).toEqual({ format: 6, id: 't-1', name: '', updated: D, deleted: D });
+		expect(checkBookmark(upgradeBookmark(bookmark5))).toEqual({ ...bookmark5, format: FORMAT, url: '', pageTitle: '', title: '', notes: '', folderId: 'unsorted', tags: {}, order: 0, created: D });
+		expect(checkFolder(upgradeFolder({ format: 5, id: 'f1', name: 'Work', parentId: 'p', order: 3, sort: 'name-asc', updated: D, trashed: T, deleted: D }))).toEqual({ format: FORMAT, id: 'f1', name: '', parentId: null, order: 0, sort: 'manual', icon: null, updated: D, trashed: null, deleted: D });
+		expect(checkTag(upgradeTag({ format: 5, id: 't-1', name: 'Secret', updated: D, deleted: D }))).toEqual({ format: FORMAT, id: 't-1', name: '', updated: D, deleted: D });
 		expect(TAG_STEPS[5]).toBeTypeOf('function');
 	});
 
 	it('leaves a live format 5 record as it was', () => {
 		const live = { ...bookmark5, deleted: null };
-		expect(checkBookmark(upgradeBookmark(live))).toEqual({ ...live, format: 6 });
+		expect(checkBookmark(upgradeBookmark(live))).toEqual({ ...live, format: FORMAT });
+	});
+});
+
+describe('format 7', () => {
+	it('gives a format 6 folder the plain icon and moves other records on, keeping when they were changed', () => {
+		const folder6 = { format: 6, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', updated: T, trashed: null, deleted: null };
+		expect(checkFolder(upgradeFolder(folder6))).toEqual({ ...folder6, format: 7, icon: null });
+		const tag6 = { format: 6, id: 't-1', name: 'Recipes', updated: T, deleted: null };
+		expect(checkTag(upgradeTag(tag6))).toEqual({ ...tag6, format: 7 });
 	});
 });

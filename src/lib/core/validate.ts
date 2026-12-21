@@ -1,4 +1,4 @@
-import { erased, FOLDER_SORTS, FORMAT, SETTINGS_ID, SORTS, type BookmarkRecord, type FolderRecord, type FolderSort, type SettingsRecord, type Sort, type TagMark, type TagRecord } from '#lib/core/types.ts';
+import { erased, FOLDER_SORTS, FORMAT, SETTINGS_ID, SORTS, type BookmarkRecord, type FolderIcon, type FolderRecord, type FolderSort, type SettingsRecord, type Sort, type TagMark, type TagRecord } from '#lib/core/types.ts';
 
 /**
  * One check per stored record type, run on every read and before every write. Each returns the value with exactly
@@ -65,6 +65,23 @@ function sort(o: Fields): Sort {
 	return v as Sort;
 }
 
+/** A color's id, or an icon family's or picture's name: it becomes part of a style or a file's address. */
+const ICON_NAME = /^[a-z0-9-]{1,100}$/;
+
+/** A folder's icon. A name this version doesn't have is kept, since another version may: it shows as the plain folder. */
+function folderIcon(o: Fields): FolderIcon | null {
+	if (o.icon === null) return null;
+	const i = fields(o.icon);
+	const name = (key: string) => {
+		const v = i[key];
+		if (typeof v !== 'string' || !ICON_NAME.test(v)) throw new Error(`"icon.${key}" is not a valid name`);
+		return v;
+	};
+	if (i.kind === 'color') return { kind: 'color', color: name('color') };
+	if (i.kind === 'picture') return { kind: 'picture', family: name('family'), name: name('name') };
+	throw new Error('"icon" is not one of the kinds of icon');
+}
+
 /** An image's address (a preview image, an icon): '' for none, else http or https. */
 function image(o: Fields, key: string): string {
 	const v = text(o, key);
@@ -98,6 +115,7 @@ export function checkFolder(value: unknown, expectedId?: string): FolderRecord {
 		parentId: idOrNull(o, 'parentId'),
 		order: number(o, 'order'),
 		sort: sort(o),
+		icon: folderIcon(o),
 		updated: time(o, 'updated'),
 		trashed: timeOrNull(o, 'trashed'),
 		deleted: timeOrNull(o, 'deleted')

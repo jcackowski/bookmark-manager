@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Tip from '#lib/ui/Tip.svelte';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import FolderIcon from '@lucide/svelte/icons/folder';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import Square from '@lucide/svelte/icons/square';
@@ -9,6 +8,7 @@
 	import type { SvelteSet } from 'svelte/reactivity';
 	import { bookmarksIn, treeFolders, type Library } from '#lib/core/library.ts';
 	import type { FolderRecord } from '#lib/core/types.ts';
+	import FolderMark from '#lib/ui/FolderMark.svelte';
 	import type { DragPayload, DragState } from '#lib/ui/drag.svelte.ts';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
@@ -229,7 +229,7 @@
 					}}>{#if selection.has('folder', row.folder.id)}<SquareCheck class="icon" />{:else}<Square class="icon" />{/if}</span
 				>
 			{:else}
-				<FolderIcon class="icon" />
+				<FolderMark icon={row.folder.icon} />
 			{/if}
 			<span class="name" title={row.folder.name}>{row.folder.name}</span>
 			<span class="count"><span class="visually-hidden">, </span>{row.count}<span class="visually-hidden"> {row.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>

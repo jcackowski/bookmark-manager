@@ -2,6 +2,7 @@ import { self } from '$app/service-worker';
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { isBuiltFile } from '#lib/core/built-file.ts';
+import { ICONS_ROOT } from '#lib/core/folder-icons.ts';
 
 /**
  * Keeps the app itself (code, styles, fonts, icons and the page shell) in a cache per build, so the
@@ -9,13 +10,17 @@ import { isBuiltFile } from '#lib/core/built-file.ts';
  * storage. Requests to other sites, such as cloud storage, are left to the browser.
  */
 const CACHE = `app-${version}`;
+/** Folders' pictures: thousands, so each is kept once it's been shown, and stays from one version to the next. */
+const PICTURES = 'folder-pictures';
 const url = (path: string) => new URL(path.replace(/^\//, ''), self.registration.scope).href;
 // The page shell, fetched as the site root: every host serves the app there, but not every host
 // (vite preview, for one) serves 200.html under its own name.
 const SHELL = url('');
 // static/_headers is the host's header rules: it's in the build but never served, so it can't be precached.
 const served = (f: { path: string }) => !f.path.endsWith('/_headers') && f.path !== '_headers';
-const PRECACHE = new Set([...immutable, ...assets].filter(served).map((f) => url(f.path)).concat(SHELL));
+const picturesRoot = url(`${ICONS_ROOT}/`);
+const isPicture = (href: string) => href.startsWith(picturesRoot);
+const PRECACHE = new Set([...immutable, ...assets].filter((f) => served(f) && !isPicture(url(f.path))).map((f) => url(f.path)).concat(SHELL));
 
 const usable = (href: string, response: Response) => isBuiltFile(href, SHELL, response);
 
@@ -29,6 +34,19 @@ async function precache(cache: Cache, href: string) {
 	await cache.put(href, response);
 }
 
+/** A picture from the cache, else the network; the list of them the other way round, since a new version may change it. */
+async function picture(request: Request): Promise<Response> {
+	const cache = await caches.open(PICTURES);
+	const kept = () => cache.match(request, { ignoreVary: true });
+	const fresh = async () => {
+		const response = await fetch(request);
+		if (usable(request.url, response)) await cache.put(request, response.clone());
+		return response;
+	};
+	if (request.url.endsWith('.json')) return fresh().catch(async () => (await kept()) ?? Response.error());
+	return (await kept()) ?? fresh();
+}
+
 self.addEventListener('install', (event) => {
 	// No skipWaiting: a new version takes over once every tab of the old one has closed,
 	// so a running page never loses the files it was built with.
@@ -40,7 +58,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
-			for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+			for (const key of await caches.keys()) if (key !== CACHE && key !== PICTURES) await caches.delete(key);
 			await self.clients.claim();
 		})()
 	);
@@ -53,6 +71,11 @@ self.addEventListener('fetch', (event) => {
 	if (request.mode === 'navigate') {
 		// The network first, so a new version shows up; the cached shell when offline.
 		event.respondWith(fetch(request).catch(async () => (await caches.match(SHELL)) ?? Response.error()));
+		return;
+	}
+
+	if (isPicture(request.url)) {
+		event.respondWith(picture(request));
 		return;
 	}
 

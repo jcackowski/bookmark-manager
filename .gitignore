@@ -3,6 +3,8 @@ node_modules/
 /.svelte-kit/
 /extension/.output/
 /extension/.wxt/
+/static/folder-icons/
+/extension/public/folder-icons/
 /.netlify/
 /.wrangler/
 .dev.vars*

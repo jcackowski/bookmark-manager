@@ -89,7 +89,7 @@ export function importHtml(lib: Library, html: string, rootName: string, now: st
 
 	const addFolder = (name: string, parentId: string | null, order: number): string => {
 		// Browsers keep bookmarks in the order you put them, so imported folders list them that way.
-		const f = checkFolder({ format: FORMAT, id: newId(), name: name.slice(0, 2000), parentId, order, sort: 'manual', updated: now, trashed: null, deleted: null });
+		const f = checkFolder({ format: FORMAT, id: newId(), name: name.slice(0, 2000), parentId, order, sort: 'manual', icon: null, updated: now, trashed: null, deleted: null });
 		change.folders.push(f);
 		return f.id;
 	};

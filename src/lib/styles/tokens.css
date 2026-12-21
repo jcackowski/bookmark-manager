@@ -22,6 +22,31 @@
 	--warn: light-dark(#a35f00, #e8b35a);
 	/* Behind a site's icon in a thumbnail: light in both themes, since icons are drawn for light browser tabs. */
 	--icon-plate: light-dark(#ffffff, #e4e9ef);
+	/* The colors a folder's icon can have (FOLDER_COLORS in folder-icons.ts), each 3:1 on every panel shade. */
+	--folder-red: light-dark(#df2225, #ff655a);
+	--folder-maroon: light-dark(#791920, #be5a59);
+	--folder-coral: light-dark(#c56159, #fe9b92);
+	--folder-orange: light-dark(#bc5b03, #ff9044);
+	--folder-brown: light-dark(#6e401e, #ac7957);
+	--folder-gold: light-dark(#906606, #fabb41);
+	--folder-yellow: light-dark(#8f8207, #fbeb75);
+	--folder-olive: light-dark(#58560b, #9d9d59);
+	--folder-lime: light-dark(#659003, #b6f259);
+	--folder-green: light-dark(#038d2c, #56ce66);
+	--folder-forest: light-dark(#085023, #519160);
+	--folder-mint: light-dark(#2e916a, #96f5c9);
+	--folder-teal: light-dark(#04736c, #4cb9b0);
+	--folder-cyan: light-dark(#0791a0, #56e0f3);
+	--folder-sky: light-dark(#0482c0, #5cbefe);
+	--folder-blue: light-dark(#0065da, #5097ff);
+	--folder-navy: light-dark(#10347d, #4c75c3);
+	--folder-indigo: light-dark(#443ac0, #6c6ef7);
+	--folder-lavender: light-dark(#8273bc, #c8bdff);
+	--folder-purple: light-dark(#7f2ec7, #b370fe);
+	--folder-plum: light-dark(#612665, #a465a7);
+	--folder-magenta: light-dark(#c227bb, #f964f1);
+	--folder-pink: light-dark(#c84c8b, #ffafd1);
+	--folder-rose: light-dark(#c10152, #f14477);
 
 	--font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
 	/* Bookmark titles and the folder heading. */

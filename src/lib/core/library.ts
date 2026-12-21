@@ -1,5 +1,6 @@
+import { sameIcon } from '#lib/core/folder-icons.ts';
 import { cleanTagName, newTagId, tagIdsOn, tagKey } from '#lib/core/tags.ts';
-import { erased, FORMAT, SETTINGS_ID, shownTitle, startOrder, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type SettingsRecord, type Sort, type TagRecord } from '#lib/core/types.ts';
+import { erased, FORMAT, SETTINGS_ID, shownTitle, startOrder, UNSORTED_ID, type BookmarkRecord, type FolderIcon, type FolderRecord, type FolderSort, type SettingsRecord, type Sort, type TagRecord } from '#lib/core/types.ts';
 import { checkBookmark, checkFolder, checkSettings, checkTag, checkUrl, tagNameProblem } from '#lib/core/validate.ts';
 
 /**
@@ -266,7 +267,7 @@ export const UNSORTED_MADE = '2000-01-01T00:00:00.000Z';
 /** The Unsorted folder, made when it is missing (a new library, or one whose Unsorted was never saved). */
 export function ensureUnsorted(lib: Library): Change {
 	if (liveFolder(lib, UNSORTED_ID)) return NO_CHANGE;
-	const f = checkFolder({ format: FORMAT, id: UNSORTED_ID, name: 'Unsorted', parentId: null, order: 0, sort: 'date-desc', updated: UNSORTED_MADE, trashed: null, deleted: null });
+	const f = checkFolder({ format: FORMAT, id: UNSORTED_ID, name: 'Unsorted', parentId: null, order: 0, sort: 'date-desc', icon: null, updated: UNSORTED_MADE, trashed: null, deleted: null });
 	return { folders: [f], bookmarks: [] };
 }
 
@@ -280,6 +281,7 @@ export function addFolder(lib: Library, input: { name: string; parentId: string 
 		parentId: input.parentId,
 		order: nextOrder(lib, input.parentId),
 		sort: 'date-desc',
+		icon: null,
 		updated: now,
 		trashed: null,
 		deleted: null
@@ -324,6 +326,15 @@ export function setSort(lib: Library, id: string, sort: Sort, now: string): Chan
 	if (!f) throw new Error('That folder no longer exists.');
 	if (f.sort === sort) return NO_CHANGE;
 	return { folders: [checkFolder({ ...f, sort, updated: now })], bookmarks: [] };
+}
+
+/** Gives a folder its own icon, or the plain folder again (null). Unsorted keeps its icon. */
+export function setFolderIcon(lib: Library, id: string, icon: FolderIcon | null, now: string): Change {
+	const f = liveFolder(lib, id);
+	if (!f) throw new Error('That folder no longer exists.');
+	if (id === UNSORTED_ID) throw new Error('Unsorted keeps its icon.');
+	if (sameIcon(f.icon, icon)) return NO_CHANGE;
+	return { folders: [checkFolder({ ...f, icon, updated: now })], bookmarks: [] };
 }
 
 /**

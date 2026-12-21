@@ -2,7 +2,6 @@
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import FolderIcon from '@lucide/svelte/icons/folder';
 	import FolderPlus from '@lucide/svelte/icons/folder-plus';
 	import Folders from '@lucide/svelte/icons/folders';
 	import Inbox from '@lucide/svelte/icons/inbox';
@@ -13,6 +12,7 @@
 	import { pickerFolderActions } from '#lib/ui/actions.ts';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import FolderDialog from '#lib/ui/FolderDialog.svelte';
+	import FolderMark from '#lib/ui/FolderMark.svelte';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 	import Menu from '#lib/ui/Menu.svelte';
 	import { MenuState } from '#lib/ui/menu.svelte.ts';
@@ -272,7 +272,7 @@
 								{:else if !filtering}
 									<span class="twisty" aria-hidden="true"></span>
 								{/if}
-								{#if row.id === UNSORTED_ID}<Inbox class="icon" />{:else if row.id === TOP}<Folders class="icon" />{:else}<FolderIcon class="icon" />{/if}
+								{#if row.id === UNSORTED_ID}<Inbox class="icon" />{:else if row.id === TOP}<Folders class="icon" />{:else}<FolderMark icon={library.folders.get(row.id)?.icon ?? null} />{/if}
 								<span class="name" title={row.name}>{row.name}</span>
 								{#if row.id === chosen}
 									<Check class="check" />

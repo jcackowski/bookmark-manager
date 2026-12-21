@@ -17,6 +17,7 @@ The desktop browser extension, with its side panel and right-click saving, isn't
 
 ## What you can do
 - **Organize in folders.** Nest them as deep as you like, and drag bookmarks and folders around. Everything that isn't filed yet waits in **Unsorted**.
+- **Give folders their own icons.** Pick one of 24 folder colors, or a picture from about 2,600 emoji, icons, flags and logos.
 - **Make bookmarks your own.** Set your own title and add notes. The page's own title is kept underneath.
 - **Find things fast.** Search looks through titles, addresses and notes in every folder. **All bookmarks** shows everything in one list, newest first or sorted by name.
 - **Save in one step.**
@@ -39,3 +40,6 @@ The desktop browser extension, with its side panel and right-click saving, isn't
 - The web app uses one small serverless function, only to sign in to Google. It keeps the sign-in in a cookie that page scripts can't read, and never sees your bookmarks.
 - The extension can show page preview images. It reads the pages you save only if you allow it, and your browser asks first.
 - There are no ads and no tracking.
+
+## Credits
+Folder pictures come from [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) and [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) by Microsoft (MIT), [Flat Color Icons](https://github.com/icons8/flat-Color-icons) by Icons8 (MIT), [Circle Flags](https://github.com/HatScripts/circle-flags) by HatScripts (MIT) and [Skill Icons](https://github.com/tandpfun/skill-icons) by tandpfun (MIT). Logos belong to their owners.

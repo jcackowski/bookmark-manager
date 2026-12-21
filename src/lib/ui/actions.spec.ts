@@ -4,14 +4,14 @@ import { batchActions, folderActions, pickerFolderActions, tagActions, tagSortIt
 import { SIDEBAR, sidebarMax } from '#lib/ui/pane-width.svelte.ts';
 import type { MenuEntry, MenuItem } from '#lib/ui/menu.svelte.ts';
 
-const folder = (id: string): FolderRecord => ({ format: FORMAT, id, name: id, parentId: null, order: 0, sort: 'name-asc', updated: '2026-12-01T00:00:00.000Z', trashed: null, deleted: null });
-const handlers = (): FolderHandlers => ({ newFolder: vi.fn(), rename: vi.fn(), move: vi.fn(), sort: vi.fn(), moveBy: vi.fn(), select: vi.fn(), trash: vi.fn() });
+const folder = (id: string): FolderRecord => ({ format: FORMAT, id, name: id, parentId: null, order: 0, sort: 'name-asc', icon: null, updated: '2026-12-01T00:00:00.000Z', trashed: null, deleted: null });
+const handlers = (): FolderHandlers => ({ newFolder: vi.fn(), rename: vi.fn(), changeIcon: vi.fn(), move: vi.fn(), sort: vi.fn(), moveBy: vi.fn(), select: vi.fn(), trash: vi.fn() });
 const labels = (entries: MenuEntry[]) => entries.map((e) => (e === 'separator' ? '—' : e.label));
 const item = (entries: MenuEntry[], label: string) => entries.find((e): e is MenuItem => e !== 'separator' && e.label === label)!;
 
 describe('folderActions', () => {
 	it('offers every action on an ordinary folder', () => {
-		expect(labels(folderActions(folder('recipes'), null, handlers()))).toEqual(['New folder inside…', 'Rename…', 'Sort', 'Move to…', 'Select', '—', 'Move to Trash']);
+		expect(labels(folderActions(folder('recipes'), null, handlers()))).toEqual(['New folder inside…', 'Rename…', 'Change icon…', 'Sort', 'Move to…', 'Select', '—', 'Move to Trash']);
 	});
 
 	it("offers only Sort on Unsorted: no renaming, moving, folders inside it, or putting it in Trash", () => {

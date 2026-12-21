@@ -4,7 +4,7 @@ import { memoryFolder } from '#lib/core/folder-memory.ts';
 import { addBookmark, addFolder, applyChange, editBookmark, emptyLibrary, ensureUnsorted, findTag, setTopFolderSort, tagBookmarks, tagsOf, topFolderSort } from '#lib/core/library.ts';
 import { loadLibrary, readRecord, rewriteOutdated, saveChange, type RecordRef } from '#lib/core/store.ts';
 import { readText } from '#lib/core/folder.ts';
-import { UNSORTED_ID } from '#lib/core/types.ts';
+import { FORMAT, UNSORTED_ID } from '#lib/core/types.ts';
 
 const T1 = '2026-12-17T12:00:00.000Z';
 const T2 = '2026-12-17T13:00:00.000Z';
@@ -110,7 +110,7 @@ describe('records in an older format', () => {
 		await rewriteOutdated(folder, coordinator, outdated);
 		const text = (await readText(folder, 'bookmarks/b1.json'))!;
 		expect(text).not.toContain('private');
-		expect(JSON.parse(text).format).toBe(6);
+		expect(JSON.parse(text).format).toBe(FORMAT);
 		expect((await loadLibrary(folder)).outdated).toEqual([]);
 	});
 
@@ -121,7 +121,7 @@ describe('records in an older format', () => {
 		const { outdated } = await loadLibrary(folder);
 		const lib = applyChange(emptyLibrary(), ensureUnsorted(emptyLibrary()));
 		await saveChange(folder, coordinator, ensureUnsorted(lib));
-		const current = { ...old, format: 6, deleted: null, notes: 'newer', updated: T3 };
+		const current = { ...old, format: 7, deleted: null, notes: 'newer', updated: T3 };
 		await folder.write('bookmarks/b1.json', JSON.stringify(current));
 		await rewriteOutdated(folder, coordinator, outdated);
 		expect(JSON.parse((await readText(folder, 'bookmarks/b1.json'))!).notes).toBe('newer');

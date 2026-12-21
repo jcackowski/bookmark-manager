@@ -7,7 +7,7 @@
  */
 
 /** The record format. Raise it when a stored shape changes, and add an upgrade step for the old one (upgrade.ts). */
-export const FORMAT = 6;
+export const FORMAT = 7;
 
 /** The folder every device has, under the same id, so quick saves always have somewhere to go. */
 export const UNSORTED_ID = 'unsorted';
@@ -32,6 +32,12 @@ export interface SettingsRecord {
 	updated: string;
 }
 
+/**
+ * A folder's own icon: the plain folder in a color (an id in FOLDER_COLORS), or a picture from one of the icon
+ * families, by its family and file name. One this version doesn't have shows as the plain folder.
+ */
+export type FolderIcon = { kind: 'color'; color: string } | { kind: 'picture'; family: string; name: string };
+
 export interface FolderRecord {
 	format: typeof FORMAT;
 	id: string;
@@ -42,6 +48,8 @@ export interface FolderRecord {
 	order: number;
 	/** How its bookmarks are listed. */
 	sort: Sort;
+	/** Its own icon; null for the plain folder. */
+	icon: FolderIcon | null;
 	updated: string;
 	/** When it was moved to Trash, with everything inside it; null when it isn't in Trash. */
 	trashed: string | null;
@@ -143,6 +151,6 @@ export function erased<R extends { deleted: string | null }>(r: R): R {
 	const when = r.deleted;
 	if (!when) return r;
 	if ('url' in r) return { ...r, url: '', pageTitle: '', title: '', notes: '', folderId: UNSORTED_ID, tags: {}, order: 0, image: '', icon: '', created: when, trashed: null };
-	if ('parentId' in r) return { ...r, name: '', parentId: null, order: 0, sort: 'manual', trashed: null };
+	if ('parentId' in r) return { ...r, name: '', parentId: null, order: 0, sort: 'manual', icon: null, trashed: null };
 	return { ...r, name: '' };
 }

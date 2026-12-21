@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { checkBookmark, checkFolder, checkSettings, checkTag, checkUrl } from '#lib/core/validate.ts';
 
 const T = '2026-12-17T12:00:00.000Z';
-const folder = { format: 6, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', updated: T, trashed: null, deleted: null };
-const bookmark = { format: 6, id: 'b1', url: 'https://example.com/', pageTitle: 'Example', title: '', notes: '', folderId: 'f1', tags: {}, order: -5, image: '', icon: '', created: T, updated: T, trashed: null, deleted: null };
+const folder = { format: 7, id: 'f1', name: 'Work', parentId: null, order: 0, sort: 'manual', icon: null, updated: T, trashed: null, deleted: null };
+const bookmark = { format: 7, id: 'b1', url: 'https://example.com/', pageTitle: 'Example', title: '', notes: '', folderId: 'f1', tags: {}, order: -5, image: '', icon: '', created: T, updated: T, trashed: null, deleted: null };
 
 describe('checkFolder', () => {
 	it('keeps exactly the fields of a folder', () => {
@@ -20,6 +20,24 @@ describe('checkFolder', () => {
 		expect(() => checkFolder({ ...folder, id: 'Bad Id' })).toThrow(/valid id/);
 		expect(() => checkFolder({ ...folder, updated: 'yesterday' })).toThrow(/date and time/);
 		expect(() => checkFolder([])).toThrow(/not an object/);
+	});
+});
+
+describe("a folder's icon", () => {
+	const icon = (value: unknown) => checkFolder({ ...folder, icon: value }).icon;
+
+	it('keeps exactly the fields of a color or a picture, known here or not', () => {
+		expect(icon({ kind: 'color', color: 'teal', extra: 1 })).toEqual({ kind: 'color', color: 'teal' });
+		expect(icon({ kind: 'picture', family: 'emoji', name: 'rocket', extra: 1 })).toEqual({ kind: 'picture', family: 'emoji', name: 'rocket' });
+		expect(icon({ kind: 'color', color: 'not-a-color-yet' })).toEqual({ kind: 'color', color: 'not-a-color-yet' });
+	});
+
+	it('refuses a missing icon, another kind, and names that could reach another file', () => {
+		expect(() => icon(undefined)).toThrow(/not an object/);
+		expect(() => icon({ kind: 'custom', id: 'x' })).toThrow(/kinds of icon/);
+		expect(() => icon({ kind: 'color' })).toThrow(/icon.color/);
+		expect(() => icon({ kind: 'picture', family: '..', name: 'rocket' })).toThrow(/icon.family/);
+		expect(() => icon({ kind: 'picture', family: 'emoji', name: 'a/b' })).toThrow(/icon.name/);
 	});
 });
 
@@ -47,7 +65,7 @@ describe('checkBookmark', () => {
 });
 
 describe('checkTag', () => {
-	const tag = { format: 6, id: 't-1', name: 'Recipes', updated: T, deleted: null };
+	const tag = { format: 7, id: 't-1', name: 'Recipes', updated: T, deleted: null };
 	it('keeps exactly the fields of a tag', () => {
 		expect(checkTag({ ...tag, extra: 1 }, 't-1')).toEqual(tag);
 	});
@@ -74,7 +92,7 @@ describe('checkTag', () => {
 });
 
 describe('checkSettings', () => {
-	const settings = { format: 6, id: 'settings', topFolderSort: 'name-asc', updated: T };
+	const settings = { format: 7, id: 'settings', topFolderSort: 'name-asc', updated: T };
 
 	it('accepts the settings record', () => {
 		expect(checkSettings(settings, 'settings')).toEqual(settings);
@@ -99,12 +117,12 @@ describe('records deleted for good', () => {
 		expect(checkBookmark(b, 'b1')).toEqual(b);
 		const f = { ...folder, name: '', order: 0, updated: D, deleted: D };
 		expect(checkFolder(f, 'f1')).toEqual(f);
-		expect(checkTag({ format: 6, id: 't-1', name: '', updated: D, deleted: D })).toMatchObject({ name: '' });
+		expect(checkTag({ format: 7, id: 't-1', name: '', updated: D, deleted: D })).toMatchObject({ name: '' });
 	});
 
 	it('refuses a tombstone that still holds what it said', () => {
 		expect(() => checkBookmark({ ...bookmark, updated: D, deleted: D })).toThrow(/still holds/);
 		expect(() => checkFolder({ ...folder, updated: D, deleted: D })).toThrow(/still holds/);
-		expect(() => checkTag({ format: 6, id: 't-1', name: 'Recipes', updated: D, deleted: D })).toThrow(/still holds/);
+		expect(() => checkTag({ format: 7, id: 't-1', name: 'Recipes', updated: D, deleted: D })).toThrow(/still holds/);
 	});
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
+	import FolderMark from '#lib/ui/FolderMark.svelte';
 	import Tip from '#lib/ui/Tip.svelte';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import FolderIcon from '@lucide/svelte/icons/folder';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import { folderPath, homeOf, parentFolder, trashContents, trashEnds, type Library } from '#lib/core/library.ts';
 	import { shownTitle, shownUrl, type Sort } from '#lib/core/types.ts';
@@ -75,7 +75,7 @@
 	<ul class="list">
 		{#each entries as e (e.id)}
 			<li class={{ 'menu-open': e.id === menuFor }} {@attach menuTrigger((at, keyboard, row) => onmenu(e.kind, e.id, at, menuButton(row), keyboard))}>
-				<span class="kind" aria-hidden="true">{#if e.kind === 'folder'}<FolderIcon />{:else}<LinkIcon />{/if}</span>
+				<span class="kind" aria-hidden="true">{#if e.kind === 'folder'}<FolderMark icon={library.folders.get(e.id)?.icon ?? null} />{:else}<LinkIcon />{/if}</span>
 				<div class="text">
 					<p class="name">{e.name}</p>
 					<p class="meta">

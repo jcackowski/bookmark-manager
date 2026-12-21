@@ -4,7 +4,7 @@ import { memoryFolder } from '#lib/core/folder-memory.ts';
 import { addBookmark, addFolder, applyChange, findTag, liveTags, renameTag, tagBookmarks, tagsOf, untagBookmarks, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, setSort, trashFolder, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
 import { loadLibrary, saveChange } from '#lib/core/store.ts';
 import { isLargeRemoval, keepRemoved, LargeRemoval, merge, newer, snapshot, syncOnce, type RemoteStore, type SyncOptions } from '#lib/core/sync.ts';
-import { UNSORTED_ID } from '#lib/core/types.ts';
+import { FORMAT, UNSORTED_ID } from '#lib/core/types.ts';
 
 let clock = 0;
 const tick = () => new Date(Date.UTC(2026, 11, 17, 12, 0, clock++)).toISOString();
@@ -50,7 +50,7 @@ const live = (lib: Library) => [...lib.bookmarks.values()].filter((b) => !b.dele
 
 describe('newer', () => {
 	it('keeps the later edit, and picks the same copy on a tie whichever way round', () => {
-		const a = { format: 6, id: 'x', name: 'A', parentId: null, order: 0, sort: 'date-desc', updated: '2026-01-01T00:00:00.000Z', trashed: null, deleted: null } as const;
+		const a = { format: 7, id: 'x', name: 'A', parentId: null, order: 0, sort: 'date-desc', icon: null, updated: '2026-01-01T00:00:00.000Z', trashed: null, deleted: null } as const;
 		const b = { ...a, name: 'B', updated: '2026-01-02T00:00:00.000Z' };
 		expect(newer(a, b)).toBe(b);
 		const tie = { ...a, name: 'Z' };
@@ -63,10 +63,10 @@ describe('merge', () => {
 		const t1 = tick();
 		const t2 = tick();
 		let local = emptyLibrary();
-		local = { ...local, folders: new Map([['f', { format: 6, id: 'f', name: 'Local newer', parentId: null, order: 0, sort: 'date-desc', updated: t2, trashed: null, deleted: null }]]) };
-		const remote: Change = { folders: [{ format: 6, id: 'f', name: 'Remote older', parentId: null, order: 0, sort: 'date-desc', updated: t1, trashed: null, deleted: null }], bookmarks: [] };
+		local = { ...local, folders: new Map([['f', { format: 7, id: 'f', name: 'Local newer', parentId: null, order: 0, sort: 'date-desc', icon: null, updated: t2, trashed: null, deleted: null }]]) };
+		const remote: Change = { folders: [{ format: 7, id: 'f', name: 'Remote older', parentId: null, order: 0, sort: 'date-desc', icon: null, updated: t1, trashed: null, deleted: null }], bookmarks: [] };
 		expect(merge(local, remote)).toMatchObject({ toLocal: { folders: [], bookmarks: [] }, remoteStale: true });
-		const remoteNewer: Change = { folders: [{ format: 6, id: 'f', name: 'Remote newest', parentId: null, order: 0, sort: 'date-desc', updated: tick(), trashed: null, deleted: null }], bookmarks: [] };
+		const remoteNewer: Change = { folders: [{ format: 7, id: 'f', name: 'Remote newest', parentId: null, order: 0, sort: 'date-desc', icon: null, updated: tick(), trashed: null, deleted: null }], bookmarks: [] };
 		const m = merge(local, remoteNewer);
 		expect(m.toLocal.folders.map((f) => f.name)).toEqual(['Remote newest']);
 		expect(m.remoteStale).toBe(false);
@@ -374,7 +374,7 @@ describe('a cloud file in an older format', () => {
 		await a.sync(remote.store);
 		expect(remote.state.writes).toBe(1);
 		expect(remote.state.copies[0]).not.toContain('secret');
-		expect(JSON.parse(remote.state.copies[0]!).format).toBe(6);
+		expect(JSON.parse(remote.state.copies[0]!).format).toBe(FORMAT);
 		// Once current, an unchanged file isn't written again.
 		await a.sync(remote.store);
 		expect(remote.state.writes).toBe(1);
