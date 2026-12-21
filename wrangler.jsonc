@@ -17,6 +17,7 @@
 		// No run_worker_first: a pattern list turns off that page-visit check, so missing files would get the app.
 		"not_found_handling": "single-page-application"
 	},
+	"routes": [{ "pattern": "bookmarks.jaycackowski.com", "custom_domain": true }],
 	// Branch previews live at <branch>-bookmark-manager.jaycackowski.workers.dev, which Cloudflare marks noindex.
 	// Google sign-in works only at the addresses the Google client allows, so previews run without cloud sync.
 	"workers_dev": true,
