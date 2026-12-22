@@ -1,17 +1,18 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
-	import { findTag, liveTags, recentTags, tagBookmarks, tagsOf, untagBookmarks } from '#lib/core/library.ts';
-	import { cleanTagName, tagKey } from '#lib/core/tags.ts';
+	import { findTag, tagBookmarks, tagChoices, tagsOf, untagBookmarks } from '#lib/core/library.ts';
+	import { cleanTagName } from '#lib/core/tags.ts';
 	import type { BookmarkRecord } from '#lib/core/types.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 
 	/**
 	 * A bookmark's tags: each as a chip with a remove button, and a box that adds one (the WAI-ARIA combobox with a
-	 * list). Clicking into the empty box lists the most recently used tags; typing lists every tag whose name holds the
-	 * text, plus one to create it when no tag has that name. Up and Down move through them, Enter or a comma adds the one marked or what
-	 * was typed (making the tag when it's new), Escape closes the list, and Backspace in the empty box removes the last
-	 * tag. Each change saves at once.
+	 * list). Clicking into the empty box lists the recent tags and, when there are many, all of them by name; typing lists
+	 * every tag whose name holds the text, plus one to create it when no tag has that name. Up and Down move
+	 * through them, Enter or a comma adds the one marked or what was typed (making the tag when it's new), Escape closes
+	 * the list, and Backspace in the empty box removes the last tag. Each change saves at once.
 	 */
 	interface Props {
 		/** The box's id. Its label must have the id `${id}-label`. */
@@ -24,8 +25,6 @@
 	let { id, bookmark, onsaved }: Props = $props();
 
 	const lib = getLibrary();
-	/** How many recently used tags the empty box lists. */
-	const RECENT = 8;
 
 	let query = $state('');
 	let open = $state(false);
@@ -35,20 +34,19 @@
 	/** Said to screen readers after a tag is added or removed. */
 	let announcement = $state('');
 	let input: HTMLInputElement | undefined = $state();
+	let list: HTMLElement | undefined = $state();
 
 	const tags = $derived(tagsOf(lib.library, bookmark));
-	type Option = { kind: 'tag'; name: string } | { kind: 'new'; name: string };
-	const options = $derived.by((): Option[] => {
-		const key = tagKey(query);
-		const has = new Set(tags.map((t) => t.id));
-		const found: Option[] = (key ? liveTags(lib.library).filter((t) => tagKey(t.name).includes(key)) : recentTags(lib.library))
-			.filter((t) => !has.has(t.id))
-			.slice(0, key ? undefined : RECENT)
-			.map((t) => ({ kind: 'tag', name: t.name }));
+	const groups = $derived(tagChoices(lib.library, bookmark, query));
+	/** The name to offer as a new tag, or '' when nothing is typed or a tag has that name. */
+	const newName = $derived.by(() => {
 		const clean = cleanTagName(query);
-		if (clean && !findTag(lib.library, clean)) found.push({ kind: 'new', name: clean });
-		return found;
+		return clean && !findTag(lib.library, clean) ? clean : '';
 	});
+	/** Every option's name in the order shown, across the groups; `active` counts through these. */
+	const options = $derived([...groups.flatMap((g) => g.tags.map((t) => t.name)), ...(newName ? [newName] : [])]);
+	/** Where each group's first option is in `options`. */
+	const starts = $derived(groups.map((_, g) => groups.slice(0, g).reduce((n, group) => n + group.tags.length, 0)));
 	const listShown = $derived(open && options.length > 0);
 
 	async function add(name: string) {
@@ -78,22 +76,29 @@
 		}
 	}
 
+	/** Marks an option and scrolls it into view. */
+	async function mark(i: number) {
+		active = i;
+		await tick();
+		if (i >= 0) document.getElementById(`${id}-option-${i}`)?.scrollIntoView({ block: 'nearest' });
+	}
+
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
 			if (!listShown) {
 				open = true;
-				active = e.key === 'ArrowDown' ? 0 : options.length - 1;
+				void mark(e.key === 'ArrowDown' ? 0 : options.length - 1);
 				return;
 			}
 			const step = e.key === 'ArrowDown' ? 1 : -1;
-			active = (active + step + options.length + 1) % (options.length + 1);
-			if (active === options.length) active = -1;
+			const next = (active + step + options.length + 1) % (options.length + 1);
+			void mark(next === options.length ? -1 : next);
 		} else if (e.key === 'Enter' || e.key === ',') {
 			const chosen = listShown && active >= 0 ? options[active] : undefined;
 			if (!chosen && !cleanTagName(query)) return;
 			e.preventDefault();
-			void add(chosen?.name ?? query);
+			void add(chosen ?? query);
 		} else if (e.key === 'Escape') {
 			if (!listShown) return;
 			// Only the list closes: the edit pane or drawer around this stays open.
@@ -107,6 +112,14 @@
 		}
 	}
 </script>
+
+{#snippet option(name: string, i: number, isNew = false)}
+	<!-- Chosen with Enter in the box, which keeps focus. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+	<div id="{id}-option-{i}" role="option" class={['option', i === active && 'active']} aria-selected={i === active} onclick={() => void add(name)}>
+		{#if isNew}<Plus />Create tag “{name}”{:else}{name}{/if}
+	</div>
+{/snippet}
 
 <div class="tags-field">
 	{#if tags.length}
@@ -134,7 +147,7 @@
 			bind:value={query}
 			role="combobox"
 			autocomplete="off"
-			placeholder="Add a tag…"
+			placeholder="Find or create a tag…"
 			aria-autocomplete="list"
 			aria-expanded={listShown}
 			aria-controls="{id}-list"
@@ -145,6 +158,7 @@
 				open = true;
 				active = -1;
 				error = '';
+				list?.scrollTo(0, 0);
 			}}
 			onfocus={() => (open = true)}
 			onclick={() => (open = true)}
@@ -154,23 +168,28 @@
 			}}
 			{onkeydown}
 		/>
-		<!-- Kept in the page while closed, so aria-controls always names something. -->
-		<ul id="{id}-list" class="list" role="listbox" aria-label={query ? 'Tags' : 'Recent tags'} hidden={!listShown}>
-			{#each options as option, i (option.kind + option.name)}
-				<!-- Chosen with Enter in the box; the box keeps focus, so a click mustn't take it. -->
-				<!-- svelte-ignore a11y_click_events_have_key_events -->
-				<li
-					id="{id}-option-{i}"
-					role="option"
-					class={['option', i === active && 'active']}
-					aria-selected={i === active}
-					onpointerdown={(e) => e.preventDefault()}
-					onclick={() => void add(option.name)}
-				>
-					{#if option.kind === 'new'}<Plus />Create tag “{option.name}”{:else}{option.name}{/if}
-				</li>
+		<!-- Kept in the page while closed, so aria-controls always names something. Pressing on it (its scrollbar and
+		     headings too) leaves focus in the box, since losing it closes the list. -->
+		<div
+			id="{id}-list"
+			bind:this={list}
+			class="list"
+			role="listbox"
+			tabindex="-1"
+			aria-label="Tags"
+			hidden={!listShown}
+			onmousedown={(e) => e.preventDefault()}
+		>
+			{#each groups as group, g (group.heading)}
+				<div role={group.heading ? 'group' : 'presentation'} aria-labelledby={group.heading ? `${id}-group-${g}` : undefined}>
+					{#if group.heading}<div id="{id}-group-{g}" class="heading" role="presentation">{group.heading}</div>{/if}
+					{#each group.tags as t, i (t.id)}
+						{@render option(t.name, starts[g]! + i)}
+					{/each}
+				</div>
 			{/each}
-		</ul>
+			{#if newName}{@render option(newName, options.length - 1, true)}{/if}
+		</div>
 	</div>
 	{#if error}
 		<p id="{id}-error" class="error message" role="alert">{error}</p>
@@ -225,11 +244,10 @@
 		inset-inline: 0;
 		top: calc(100% + var(--space-1));
 		z-index: 2;
-		/* Eight options exactly (the recent tags) with the padding and border; more scroll. */
-		max-height: calc(8 * var(--target) + 2 * var(--space-1) + 2px);
+		/* Nine and a half rows (headings are a row too), with the top padding and border: a longer list ends in a cut-off
+		   row, which shows that it scrolls. */
+		max-height: calc(9.5 * var(--target) + var(--space-1) + 1px);
 		overflow-y: auto;
-		list-style: none;
-		margin: 0;
 		padding: var(--space-1);
 		/* The shadow doesn't show on a dark page, so dark gets an edge instead. */
 		border: 1px solid light-dark(transparent, var(--line));
@@ -239,6 +257,26 @@
 	}
 	.list[hidden] {
 		display: none;
+	}
+	.heading {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: var(--target);
+		padding: 0 var(--space-3);
+		font-size: var(--step--1);
+		color: var(--text-2);
+	}
+	/* A faint line from the heading to the list's edge. */
+	.heading::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: var(--line);
+	}
+	/* Moving up to a group's first tag brings its heading back too. */
+	.heading + .option {
+		scroll-margin-top: calc(var(--target) + var(--space-1));
 	}
 	.option {
 		display: flex;

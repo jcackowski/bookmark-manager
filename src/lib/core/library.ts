@@ -767,6 +767,37 @@ export function recentTags(lib: Library): TagRecord[] {
 	return liveTags(lib).sort((x, y) => (last.get(y.id) ?? '').localeCompare(last.get(x.id) ?? '') || (counts.get(y.id) ?? 0) - (counts.get(x.id) ?? 0));
 }
 
+/** The most tags listed without sorting them into recent and all. */
+const SHORT_TAG_LIST = 8;
+/** How many recent tags come before all of them in a longer list. */
+const RECENT_TAGS = 5;
+
+/** Tags to offer for a bookmark, under a heading or none. */
+export interface TagGroup {
+	heading: 'Recent tags' | 'All tags' | null;
+	tags: TagRecord[];
+}
+
+/**
+ * The tags a bookmark doesn't have yet, to choose from. With nothing typed: the recent ones, then, when there are too
+ * many for a short list, every one by name (the recent ones too, so the list by name has no gaps). With text: every
+ * tag whose name contains it.
+ */
+export function tagChoices(lib: Library, b: BookmarkRecord, query: string): TagGroup[] {
+	const free = (tags: TagRecord[]) => tags.filter((t) => !b.tags[t.id]?.on);
+	const key = tagKey(query);
+	const all = free(liveTags(lib));
+	const groups: TagGroup[] = key
+		? [{ heading: null, tags: all.filter((t) => tagKey(t.name).includes(key)) }]
+		: all.length <= SHORT_TAG_LIST
+			? [{ heading: 'Recent tags', tags: free(recentTags(lib)) }]
+			: [
+					{ heading: 'Recent tags', tags: free(recentTags(lib)).slice(0, RECENT_TAGS) },
+					{ heading: 'All tags', tags: all }
+				];
+	return groups.filter((g) => g.tags.length > 0);
+}
+
 /** How many bookmarks outside Trash have each tag, by tag id. */
 export function tagCounts(lib: Library): Map<string, number> {
 	const out = new Map<string, number>();

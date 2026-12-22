@@ -55,6 +55,7 @@ import {
 	renameTag,
 	tagBookmarks,
 	recentTags,
+	tagChoices,
 	tagCounts,
 	tagsOf,
 	untagBookmarks,
@@ -631,6 +632,26 @@ describe('tags', () => {
 		const tagged = withEdits(base(), (l) => tagBookmarks(l, ['a', 'b'], 'Most', T1), (l) => tagBookmarks(l, ['a'], 'Beta', T1), (l) => tagBookmarks(l, ['a'], 'Alpha', T1), (l) => tagBookmarks(l, ['b'], 'Newest', T2), (l) => tagBookmarks(l, ['b'], 'Gone', T3));
 		const lib = withEdits(tagged, (l) => untagBookmarks(l, ['b'], findTag(l, 'Gone')!.id, T3));
 		expect(recentTags(lib).map((t) => t.name)).toEqual(['Newest', 'Most', 'Alpha', 'Beta', 'Gone']);
+	});
+
+	it('offers a short list of tags as recent ones only, without those the bookmark has', () => {
+		const lib = withEdits(base(), (l) => tagBookmarks(l, ['a'], 'Beta', T1), (l) => tagBookmarks(l, ['a'], 'Alpha', T2), (l) => tagBookmarks(l, ['b'], 'Mine', T2));
+		const shown = tagChoices(lib, lib.bookmarks.get('b')!, '').map((g) => [g.heading, g.tags.map((t) => t.name)]);
+		expect(shown).toEqual([['Recent tags', ['Alpha', 'Beta']]]);
+		expect(tagChoices(base(), base().bookmarks.get('b')!, '')).toEqual([]);
+	});
+
+	it('offers five recent tags and then every tag by name once there are more than eight', () => {
+		const tagged = (count: number) =>
+			withEdits(base(), ...Array.from({ length: count }, (_, i) => (l: Library) => tagBookmarks(l, ['a'], `Tag ${i + 1}`, `2026-12-18T12:00:0${i}.000Z`)));
+		const shown = (lib: Library, query = '') => tagChoices(lib, lib.bookmarks.get('b')!, query).map((g) => [g.heading, g.tags.map((t) => t.name)]);
+		expect(shown(tagged(8)).map(([heading]) => heading)).toEqual(['Recent tags']);
+		expect(shown(tagged(9))).toEqual([
+			['Recent tags', ['Tag 9', 'Tag 8', 'Tag 7', 'Tag 6', 'Tag 5']],
+			['All tags', ['Tag 1', 'Tag 2', 'Tag 3', 'Tag 4', 'Tag 5', 'Tag 6', 'Tag 7', 'Tag 8', 'Tag 9']]
+		]);
+		expect(shown(tagged(9), 'G 3')).toEqual([[null, ['Tag 3']]]);
+		expect(shown(tagged(9), 'nothing')).toEqual([]);
 	});
 
 	it('lists a tag\'s bookmarks across folders, leaving out Trash', () => {
