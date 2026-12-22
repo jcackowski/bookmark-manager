@@ -174,7 +174,7 @@
 				value={fields.folderId}
 				onchange={(folderId) => {
 					fields.folderId = folderId;
-					void save(['folderId']);
+					return save(['folderId']);
 				}}
 			/>
 		</div>

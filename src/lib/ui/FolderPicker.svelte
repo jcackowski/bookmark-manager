@@ -7,7 +7,8 @@
 
 	/**
 	 * A field showing the chosen folder; it opens the folder chooser, where clicking a folder chooses it. Focus comes
-	 * back to the field when the chooser closes.
+	 * back to the field when the chooser closes, and once the new folder is saved the field is tinted for a moment: the
+	 * chooser covered it while it changed.
 	 */
 	interface Props {
 		/** The field's id. Its label must have the id `${id}-label`: the field is named by the label and the folder. */
@@ -15,15 +16,39 @@
 		library: Library;
 		/** The chosen folder's id. */
 		value: string;
-		onchange: (id: string) => void;
+		/** Saves the folder chosen; true once it's saved. */
+		onchange: (id: string) => Promise<boolean>;
 	}
 
 	let { id, library, value, onchange }: Props = $props();
 
+	/** The saved tint: how long it lasts, and the share of that before it starts to fade. */
+	const TINT_MS = 1400;
+	const TINT_HOLD = 0.57;
+
 	let open = $state(false);
 	let field: HTMLButtonElement | undefined = $state();
 
+	/** The folder chosen in the open chooser, and its save. */
+	let chosen: { id: string; saved: Promise<boolean> } | null = null;
+
 	const label = $derived(folderPath(library, value));
+
+	async function closed() {
+		const choice = chosen;
+		chosen = null;
+		open = false;
+		field?.focus();
+		// Another bookmark may have taken this one's place while it saved.
+		if (choice && (await choice.saved) && choice.id === value) tint();
+	}
+
+	/** A script animation, so it still fades with reduced motion: nothing moves, and global.css would cut it short. */
+	function tint() {
+		const saved = { backgroundColor: 'color-mix(in srgb, var(--ok) 18%, var(--surface))', borderColor: 'var(--ok)' };
+		// With no last keyframe, it fades to the field's own colors.
+		field?.animate([{ ...saved, offset: 0 }, { ...saved, offset: TINT_HOLD, easing: 'ease' }], TINT_MS);
+	}
 </script>
 
 <button
@@ -46,12 +71,9 @@
 		kind="bookmark"
 		{value}
 		onchoose={(into) => {
-			if (into && into !== value) onchange(into);
+			if (into && into !== value) chosen = { id: into, saved: onchange(into) };
 		}}
-		onclose={() => {
-			open = false;
-			field?.focus();
-		}}
+		onclose={closed}
 	/>
 {/if}
 
