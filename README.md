@@ -16,7 +16,7 @@ There's no account to create. Your bookmarks live in your browser and your own G
 
 </div>
 
-I built this for anyone who likes tidy folders but would rather not hand their bookmarks to another service. It's free, with no paid tier, because there's no server storing your bookmarks to pay for.
+I built this for anyone who likes tidy folders but would rather not sign up for another bookmarking service. It's free, with no paid tier, because there's no server storing your bookmarks to pay for.
 
 ## Quickstart
 
@@ -67,8 +67,18 @@ flowchart LR
 
 ## Privacy
 
-- **No server holds your bookmarks.** They're in the browser on each device and, if you sync, in your own Drive.
+- **I don't hold your bookmarks.** They're in the browser on each device and, if you sync, in your own Drive.
 - **Drive access is limited** to files the app creates itself, not the rest of your Drive.
 - **One small serverless function** signs the web app in to Google. It keeps the sign-in in a cookie that page scripts can't read, and never sees your bookmarks.
 - **Page preview images are optional.** The extension reads the pages you save only if you allow it, and your browser asks first.
 - **No ads and no tracking.**
+
+## Planned
+
+- The extension in the Chrome Web Store
+- Sync through GitHub instead of Google Drive ([#3](https://github.com/jcackowski/bookmark-manager/issues/3))
+- Sync through your own server, such as Nextcloud ([#15](https://github.com/jcackowski/bookmark-manager/issues/15)) or Gitea ([#3](https://github.com/jcackowski/bookmark-manager/issues/3))
+- An extension for Firefox ([#5](https://github.com/jcackowski/bookmark-manager/issues/5))
+- Saving from the share sheet on iPhone ([#2](https://github.com/jcackowski/bookmark-manager/issues/2))
+
+No dates: I build this in my spare time. If one matters to you, say so on its issue.
