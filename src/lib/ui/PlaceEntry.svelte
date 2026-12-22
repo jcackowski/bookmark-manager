@@ -7,7 +7,7 @@
 
 	/**
 	 * A fixed place above the folder tree (Unsorted, Trash), or a tag below it (`tagId`): an icon, its name and how many
-	 * things it holds, marked with aria-current while it's open. With `onmenu` it has a menu like a folder's (right-click, long press, Shift+F10
+	 * things it holds (nothing when empty), marked with aria-current while it's open. With `onmenu` it has a menu like a folder's (right-click, long press, Shift+F10
 	 * or the menu key, and "…" on hover), and with `dropId` it takes dropped bookmarks as that folder.
 	 */
 	let {
@@ -52,7 +52,9 @@
 >
 	<Icon class="icon" />
 	<span class="name" title={name}>{name}</span>
-	<span class="count"><span class="visually-hidden">, </span>{count}<span class="visually-hidden"> {count === 1 ? noun[0] : noun[1]}</span></span>
+	{#if count}
+		<span class="count"><span class="visually-hidden">, </span>{count}<span class="visually-hidden"> {count === 1 ? noun[0] : noun[1]}</span></span>
+	{/if}
 	{#if onmenu}
 		<!-- A pointer route to the menu; keyboard users open it with Shift+F10 or the menu key on the entry. -->
 		<Tip text="More actions (Shift+F10)"

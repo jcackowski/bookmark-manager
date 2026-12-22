@@ -276,7 +276,7 @@
 								<span class="name" title={row.name}>{row.name}</span>
 								{#if row.id === chosen}
 									<Check class="check" />
-								{:else if row.count !== null}
+								{:else if row.count}
 									<span class="count"><span class="visually-hidden">, </span>{row.count}<span class="visually-hidden"> {row.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>
 								{/if}
 								{#if menuable}

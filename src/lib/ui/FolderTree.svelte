@@ -232,7 +232,9 @@
 				<FolderMark icon={row.folder.icon} />
 			{/if}
 			<span class="name" title={row.folder.name}>{row.folder.name}</span>
-			<span class="count"><span class="visually-hidden">, </span>{row.count}<span class="visually-hidden"> {row.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>
+			{#if row.count}
+				<span class="count"><span class="visually-hidden">, </span>{row.count}<span class="visually-hidden"> {row.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>
+			{/if}
 			<!-- A pointer route to the menu; keyboard users open it with Shift+F10 or the menu key on the folder. -->
 			<Tip text="More actions (Shift+F10)"><span
 				class="more"
