@@ -1,45 +1,93 @@
+<div align="center">
+
+<img src="static/icon.svg" width="72" alt="">
+
 # Bookmark Manager
 
-A free, private bookmark manager that works on your desktop and your phone, with no account to create and no service to pay for.
+**Folders, tags and notes for the pages you save, on your desktop and your phone.**<br>
+There's no account to create. Your bookmarks live in your browser and your own Google Drive.
 
-Save pages into folders, give them your own titles and notes, and find them again from any device. Your bookmarks live in your browser and in your own Google Drive, never on someone else's server.
+[Open the app](https://bookmarks.jaycackowski.com) · [Quickstart](#quickstart) · [What you can do](#what-you-can-do) · [Privacy](#privacy)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-dark.png">
+  <img src=".github/readme/desktop-light.png" width="900" alt="The app on a desktop: folders and tags on the left, the bookmarks in the Design folder in the middle, and one bookmark's folder, tags and notes open on the right.">
+</picture>
+
+</div>
+
+I built this for anyone who likes tidy folders but would rather not hand their bookmarks to another service. It's free, with no paid tier, because there's no server storing your bookmarks to pay for.
 
 ## Quickstart
-1. Open **https://bookmarks.jaycackowski.com** in Chrome, Edge, Samsung Internet or Opera.
-2. Install it:
-   - **On a phone:** choose **Add to home screen** or **Install** from the browser menu.
-   - **On a desktop:** use the install icon in the address bar.
-3. Click **Add** to save your first page, or import your browser's bookmarks from **Settings → Import**.
-4. To use it on more than one device, open **Settings → Sync** and connect Google Drive on each one.
-5. On Android, share any page and pick **Bookmarks** in the share sheet to save it to Unsorted.
 
-The desktop browser extension, with its side panel and right-click saving, isn't in the Chrome or Edge web stores yet.
+1. **Open** https://bookmarks.jaycackowski.com in Chrome, Edge, Samsung Internet or Opera.
+2. **Install it.** On a phone, choose **Add to home screen** or **Install** from the browser menu. On a desktop, use the install icon in the address bar.
+3. **Add bookmarks.** Click **Add** to save your first page, or bring in your browser's bookmarks from **Settings → Import**.
+4. **Sync, if you want to.** On each device, open **Settings → Sync** and connect Google Drive.
 
 ## What you can do
-- **Organize in folders.** Nest them as deep as you like, and drag bookmarks and folders around. Everything that isn't filed yet waits in **Unsorted**.
-- **Give folders their own icons.** Pick one of 23 folder colors, or a picture from about 2,600 emoji, icons, flags and logos.
-- **Make bookmarks your own.** Set your own title and add notes. The page's own title is kept underneath.
-- **Find things fast.** Search looks through titles, addresses and notes in every folder. **All bookmarks** shows everything in one list, newest first or sorted by name.
-- **Save in one step.**
-  - **On a desktop:** use the browser extension's side panel, right-click "Save page to Bookmarks", or press Alt+Shift+S. The side panel opens on what you saved, ready to file. On a page that can't be saved, such as a new tab, Alt+Shift+S opens the manager.
-  - **On Android:** share a page from any app and pick **Bookmarks** in the share sheet.
-- **Change your mind.** Deleted items go to Trash for 30 days before they're gone for good.
-- **Sync between devices.** Connect Google Drive and each device keeps its own copy, merging changes one bookmark at a time. The newest edit wins, and a deleted bookmark doesn't come back.
-- **Keep your data.** Export everything as a readable `bookmarks.json`, or as a bookmarks file any browser can import. Import from Chrome, Edge or Firefox bookmark files.
-- **Use it offline.** Everything except sync works without a connection.
 
-## How it works
-- **Desktop (Chrome and Edge):** a browser extension with a side panel for quick saves and a full manager in a tab.
-- **Phones:** the same app as a website you install to your home screen (a PWA).
-  - **On Android,** install it from Chrome, Samsung Internet, Edge or Opera to get it in the share sheet. Firefox doesn't support that yet, but it can stay your default browser.
-- **Sync:** both use one file, `bookmarks.json`, in a "Bookmark Manager" folder in your Google Drive. You can see it there, and delete it if you ever stop using the app.
+| Feature | What it does |
+|---|---|
+| **Folders and tags** | Nest folders as deep as you like and drag things around. Add tags to find one bookmark from several angles. Anything not filed yet waits in **Unsorted**. |
+| **Your own touches** | Set your own titles and add notes. Give folders one of 23 colors, or a picture from about 2,600 emoji, icons, flags and logos. |
+| **Search** | Search titles, addresses, notes and tags in every folder at once. |
+| **Trash and backups** | Deleted items stay in Trash for 30 days. With sync on, daily backups go to your Drive too. |
+| **Offline use** | Everything except sync works without a connection. |
+| **Export** | Export everything as a readable `bookmarks.json`, or as a file any browser can import. |
+
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/phone-list-dark.png"><img src=".github/readme/phone-list-light.png" width="32%" alt="All bookmarks on a phone, newest first, each with its site, date, folder and tags."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/phone-folders-dark.png"><img src=".github/readme/phone-folders-light.png" width="32%" alt="The folder drawer on a phone, with a picture on each folder and the tags below."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/phone-icons-dark.png"><img src=".github/readme/phone-icons-light.png" width="32%" alt="Choosing a color or picture for a folder on a phone."></picture>
+
+</div>
+
+## Saving a page
+
+| Where you are | How to save |
+|---|---|
+| **Desktop, with the extension** (Chrome, Edge) | Use the side panel, right-click and pick **Save page to Bookmarks**, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> |
+| **Android, with the app installed** | Share a page from any app and pick **Bookmarks**. It lands in Unsorted. |
+| **Anywhere else** | Open the app and click **Add** |
+
+On Android, install from Chrome, Samsung Internet, Edge or Opera to get the share option. Firefox doesn't support it yet, but it can stay your default browser.
+
+## How sync works
+
+```mermaid
+flowchart LR
+    A["Desktop<br>browser extension"] <--> D[("bookmarks.json<br>in your Google Drive")]
+    B["Phone<br>installed web app"] <--> D
+```
+
+- **Each device keeps its own full copy** and merges changes one bookmark at a time. The newest edit wins, and a deleted bookmark doesn't come back.
+- **You can see the file.** It's in a "Bookmark Manager" folder in your Drive. Delete it if you ever stop using the app.
 
 ## Privacy
-- There's no server holding your bookmarks. They're stored in the browser on each device and in your own Drive.
-- The app only asks Google for access to files it creates itself, not the rest of your Drive.
-- The web app uses one small serverless function, only to sign in to Google. It keeps the sign-in in a cookie that page scripts can't read, and never sees your bookmarks.
-- The extension can show page preview images. It reads the pages you save only if you allow it, and your browser asks first.
-- There are no ads and no tracking.
+
+- **No server holds your bookmarks.** They're in the browser on each device and, if you sync, in your own Drive.
+- **Drive access is limited** to files the app creates itself, not the rest of your Drive.
+- **One small serverless function** signs the web app in to Google. It keeps the sign-in in a cookie that page scripts can't read, and never sees your bookmarks.
+- **Page preview images are optional.** The extension reads the pages you save only if you allow it, and your browser asks first.
+- **No ads and no tracking.**
+
+## What it doesn't do yet
+
+- The extension isn't in the Chrome or Edge web stores.
+- There's no Firefox extension.
+- You can't save from the share sheet on an iPhone.
+- It saves links, not copies of pages, so search doesn't look inside them.
 
 ## Credits
-Folder pictures come from [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) and [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) by Microsoft (MIT), [Flat Color Icons](https://github.com/icons8/flat-Color-icons) by Icons8 (MIT), [Circle Flags](https://github.com/HatScripts/circle-flags) by HatScripts (MIT) and [Skill Icons](https://github.com/tandpfun/skill-icons) by tandpfun (MIT). Logos belong to their owners.
+
+Folder pictures come from these sets. Logos belong to their owners.
+
+| Set | By | License |
+|---|---|---|
+| [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) | Microsoft | MIT |
+| [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) | Microsoft | MIT |
+| [Flat Color Icons](https://github.com/icons8/flat-Color-icons) | Icons8 | MIT |
+| [Circle Flags](https://github.com/HatScripts/circle-flags) | HatScripts | MIT |
+| [Skill Icons](https://github.com/tandpfun/skill-icons) | tandpfun | MIT |
