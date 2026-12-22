@@ -122,15 +122,17 @@
 </Tip>
 
 <style>
+	/* From the pane border rightwards, so it stays clear of the scrollbar of the pane on its left. */
 	.handle {
 		position: absolute;
 		top: 0;
 		bottom: 0;
 		width: 12px;
-		margin-left: -6px;
+		margin-left: -1px;
 		cursor: col-resize;
 		touch-action: none;
-		z-index: 1;
+		/* Over the list's sticky toolbar. */
+		z-index: 3;
 		outline-offset: -2px;
 	}
 	/* A 2px line over the pane border while the handle is hovered, focused or dragged. */
@@ -139,7 +141,7 @@
 		position: absolute;
 		top: 0;
 		bottom: 0;
-		left: 5px;
+		left: 0;
 		width: 2px;
 		background: transparent;
 		transition: background-color 150ms ease;
@@ -151,6 +153,7 @@
 	.dragging::after {
 		background: var(--focus);
 	}
+	/* Touch: wider, and centred on the border. */
 	@media (pointer: coarse) {
 		.handle {
 			width: 24px;
