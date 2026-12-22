@@ -478,9 +478,28 @@
 		document.querySelector<HTMLElement>('#folders-pane [aria-current="page"], #folders-pane [role="tree"] [tabindex="0"]')?.focus();
 	}
 
+	/**
+	 * Ignores the rest of a double-click whose first click closed the drawer: the second lands on what was under it, and
+	 * could open a bookmark. A second is longer than a double-click takes, and single clicks still work meanwhile.
+	 */
+	function ignoreSecondClick() {
+		const ignore = (e: MouseEvent) => {
+			if (e.detail < 2) return;
+			e.stopPropagation();
+			e.preventDefault();
+		};
+		window.addEventListener('mousedown', ignore, { capture: true });
+		window.addEventListener('click', ignore, { capture: true });
+		setTimeout(() => {
+			window.removeEventListener('mousedown', ignore, { capture: true });
+			window.removeEventListener('click', ignore, { capture: true });
+		}, 1000);
+	}
+
 	/** Closes the drawer, with focus on the list's heading (after choosing a folder) or back on the folders button. */
 	async function closeDrawer(focus: 'list' | 'button') {
 		hideDrawer();
+		ignoreSecondClick();
 		await tick();
 		document.getElementById(focus === 'list' ? 'list-heading' : 'folders-button')?.focus();
 	}

@@ -17,7 +17,8 @@
 	/**
 	 * The folders as a tree (the WAI-ARIA tree pattern): one tab stop, arrow keys to move, Right and Left to open and
 	 * close, Home and End. Moving selects the folder (`onselect`); Enter or a click also opens it (`onactivate`), which
-	 * the one-pane layout uses to show the folder's bookmarks. Each folder's menu (`onmenu`) opens from right-click,
+	 * the one-pane layout uses to show the folder's bookmarks. A double-click opens or closes the folders inside, as the
+	 * arrow does. Each folder's menu (`onmenu`) opens from right-click,
 	 * Shift+F10 or the menu key, a long press, or the "…" shown on hover (always shown on touch).
 	 *
 	 * Folders are chosen for batch actions in `selection` (marked with aria-checked, since aria-selected is the open
@@ -183,8 +184,14 @@
 		if (target) focusRow(target);
 	}
 
-	function toggle(e: MouseEvent, id: string) {
-		e.stopPropagation();
+	/** Opens or closes a folder. The arrow, the box and "…" act on each click, so a double-click on them does no more. */
+	function onRowDoubleClick(e: MouseEvent, row: Row) {
+		if (!row.hasChildren || (selection.mode && selection.kind === 'folder')) return;
+		if (e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element).closest('.twisty, .box, .more')) return;
+		toggle(row.folder.id);
+	}
+
+	function toggle(id: string) {
 		if (expanded.has(id)) expanded.delete(id);
 		else expanded.add(id);
 	}
@@ -208,13 +215,24 @@
 			style:--depth={row.depth - 1}
 			onkeydown={(e) => onkeydown(e, row, i)}
 			onclick={(e) => onRowClick(e, row.folder.id)}
-			onmousedown={(e) => e.shiftKey && e.preventDefault()}
+			ondblclick={(e) => onRowDoubleClick(e, row)}
+			onmousedown={(e) => {
+				// A Shift+click or a double-click would select the row's text.
+				if (e.shiftKey || e.detail > 1) e.preventDefault();
+			}}
 			{@attach menuTrigger((at, keyboard, el) => onmenu(row.folder.id, at, el, keyboard))}
 			{@attach drag.source(() => payload(row.folder))}
 		>
 			{#if row.hasChildren}
 				<!-- Clicking the arrow opens or closes the folder; keyboard users use Right and Left. -->
-				<span class="twisty" aria-hidden="true" onclick={(e) => toggle(e, row.folder.id)}><ChevronRight /></span>
+				<span
+					class="twisty"
+					aria-hidden="true"
+					onclick={(e) => {
+						e.stopPropagation();
+						toggle(row.folder.id);
+					}}><ChevronRight /></span
+				>
 			{:else}
 				<span class="twisty" aria-hidden="true"></span>
 			{/if}
