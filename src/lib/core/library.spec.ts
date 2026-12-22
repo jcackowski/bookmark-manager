@@ -163,7 +163,7 @@ describe('bookmarks', () => {
 		expect(base().bookmarks.get('b')?.url).toBe('https://b.test');
 		expect(normalizeUrl('localhost:5210/x')).toBe('https://localhost:5210/x');
 		expect(() => normalizeUrl(' ')).toThrow(/needs an address/);
-		expect(() => normalizeUrl('ftp://x.test')).toThrow(/only http and https/);
+		expect(() => normalizeUrl('ftp://x.test')).toThrow(/Only http and https/);
 	});
 
 	it('starts a new bookmark as an empty draft in its folder, which adds once it has an address', () => {
@@ -229,7 +229,7 @@ describe('savePage', () => {
 	});
 
 	it('refuses pages that are not on the web', () => {
-		expect(() => savePage(base(), { url: 'chrome://extensions/', title: 'Extensions' }, UNSORTED_ID, T2, 'z')).toThrow(/only http and https/);
+		expect(() => savePage(base(), { url: 'chrome://extensions/', title: 'Extensions' }, UNSORTED_ID, T2, 'z')).toThrow(/Only http and https/);
 	});
 });
 

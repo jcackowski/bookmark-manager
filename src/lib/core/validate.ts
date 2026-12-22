@@ -94,9 +94,9 @@ export function checkUrl(value: string): string {
 	try {
 		u = new URL(value);
 	} catch {
-		throw new Error(`"${value}" is not a web address`);
+		throw new Error(`"${value}" is not a web address.`);
 	}
-	if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('only http and https addresses can be saved');
+	if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Only http and https addresses can be saved.');
 	return value;
 }
 

@@ -128,7 +128,7 @@
 			const message = (err as Error).message;
 			// Under the address while this bookmark is open; otherwise (closed, or another one opened) where it's seen.
 			if (isUrl && target === seen.id) urlError = message;
-			else toasts.show(isUrl ? `The address wasn't saved: ${message}` : message);
+			else toasts.show(isUrl ? `The address wasn't saved. ${message}` : message);
 			return false;
 		}
 	}
@@ -226,7 +226,7 @@
 				aria-invalid={urlError ? 'true' : undefined}
 				aria-describedby={urlError ? `${id}-url-error` : undefined}
 			/>
-			<!-- A line kept for it, so the fields below don't move when it shows. -->
+			<!-- Always in the page, so the alert is read out when it fills; it takes no room while empty. -->
 			<p id="{id}-url-error" class="url-error error" role="alert">{urlError}</p>
 		</div>
 		<div class="field">
@@ -292,9 +292,11 @@
 		transition-duration: 150ms;
 	}
 	.url-error {
-		min-height: 1lh;
 		margin: var(--space-1) 0 0;
 		font-size: var(--step--1);
+	}
+	.url-error:empty {
+		margin: 0;
 	}
 	.actions {
 		display: flex;

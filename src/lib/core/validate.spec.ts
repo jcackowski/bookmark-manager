@@ -47,7 +47,7 @@ describe('checkBookmark', () => {
 	});
 
 	it('refuses addresses that are not http or https, and bad tags', () => {
-		expect(() => checkBookmark({ ...bookmark, url: 'javascript:alert(1)' })).toThrow(/only http and https/);
+		expect(() => checkBookmark({ ...bookmark, url: 'javascript:alert(1)' })).toThrow(/Only http and https/);
 		expect(() => checkBookmark({ ...bookmark, url: 'not a url' })).toThrow(/not a web address/);
 		expect(() => checkBookmark({ ...bookmark, tags: { 'Not OK': { on: true, at: T } } })).toThrow(/not a valid id/);
 		expect(() => checkBookmark({ ...bookmark, tags: { t1: { on: 'yes', at: T } } })).toThrow(/tags.t1.on/);
@@ -80,7 +80,7 @@ describe('checkTag', () => {
 
 	it('takes an empty or web preview image and a finite order', () => {
 		expect(checkBookmark({ ...bookmark, image: 'https://a.test/og.png' }).image).toBe('https://a.test/og.png');
-		expect(() => checkBookmark({ ...bookmark, image: 'data:image/png;base64,AA' })).toThrow(/only http and https/);
+		expect(() => checkBookmark({ ...bookmark, image: 'data:image/png;base64,AA' })).toThrow(/Only http and https/);
 		expect(() => checkBookmark({ ...bookmark, order: Infinity })).toThrow(/order/);
 		expect(() => checkBookmark({ ...bookmark, order: undefined })).toThrow(/order/);
 	});
