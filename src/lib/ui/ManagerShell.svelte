@@ -856,13 +856,33 @@
 		(buttons[Math.min(index, buttons.length - 1)] ?? document.getElementById('list-heading'))?.focus();
 	}
 
-	/** After a move from the dialog: open the folders around where things went, and say where. */
+	/** What to focus once the Move to… dialog has closed (the browser first puts focus back on what opened it). */
+	let afterMove: (() => void) | null = null;
+
+	/**
+	 * After a move from the Move to… dialog: open the folder things went into (moved to the top level, folders stay where
+	 * the view is), show them in the tree, say where they went, and once the dialog has closed, focus the first of them.
+	 */
 	function moved(what: SelectionKind, ids: string[], into: string | null) {
-		if (what === 'folder') ids.forEach(reveal);
-		else if (into) reveal(into);
 		if (selection.kind === what) selection.clear();
-		if (ids.length > 1) {
-			toasts.show(`Moved ${ids.length} ${what === 'folder' ? 'folders' : 'bookmarks'} to ${into ? folderPath(lib.library, into) : 'the top level'}.`);
+		const where = into ? folderPath(lib.library, into) : 'the top level';
+		const b = what === 'bookmark' ? lib.library.bookmarks.get(ids[0]!) : undefined;
+		const one = what === 'folder' ? liveFolder(lib.library, ids[0]!)?.name : b && shownTitle(b);
+		toasts.show(ids.length > 1 || !one ? `Moved ${ids.length} ${what === 'folder' ? 'folders' : 'bookmarks'} to ${where}.` : `Moved "${one}" to ${where}.`);
+		if (into) {
+			chooseFolder(into);
+			reveal(into);
+		}
+		if (what === 'folder') {
+			if (into) expanded.add(into);
+			ids.forEach(reveal);
+			afterMove = () => document.querySelector<HTMLElement>(`[role="tree"] [role="treeitem"][data-id="${ids[0]}"]`)?.focus();
+		} else {
+			const moving = new Set(ids);
+			afterMove = () => {
+				const row = [...document.querySelectorAll<HTMLElement>('li[data-drop-kind="bookmark"]')].find((li) => moving.has(li.dataset.dropId ?? ''));
+				row?.querySelector<HTMLElement>('[data-bookmark]')?.focus();
+			};
 		}
 	}
 </script>
@@ -1348,7 +1368,12 @@
 		kind={moving.what}
 		ids={moving.ids}
 		ondone={(into) => moved(moving.what, moving.ids, into)}
-		onclose={() => (dialog = null)}
+		onclose={async () => {
+			dialog = null;
+			await tick();
+			afterMove?.();
+			afterMove = null;
+		}}
 	/>
 {/if}
 
