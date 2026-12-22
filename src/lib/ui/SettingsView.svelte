@@ -2,11 +2,12 @@
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import BackupsPanel from '#lib/ui/BackupsPanel.svelte';
 	import SyncPanel from '#lib/ui/SyncPanel.svelte';
+	import ThemeSwitch from '#lib/ui/ThemeSwitch.svelte';
 	import TransferPanel from '#lib/ui/TransferPanel.svelte';
 	import type { SyncState } from '#lib/ui/sync.svelte.ts';
 
 	/**
-	 * Settings, in the main pane under its toolbar: Import and export, Sync with its daily backups where this build has it, and Page images where
+	 * Settings, in the main pane under its toolbar: Appearance (the theme), Import and export, Sync with its daily backups where this build has it, and Page images where
 	 * this build can read other sites' pages (`imagesAllowed` is null where it can't).
 	 */
 	let {
@@ -25,6 +26,10 @@
 </script>
 
 <div class="settings">
+	<section aria-labelledby="{id}-appearance">
+		<h3 id="{id}-appearance">Appearance</h3>
+		<ThemeSwitch labelledby="{id}-appearance" />
+	</section>
 	<section aria-labelledby="{id}-transfer">
 		<h3 id="{id}-transfer">Import and export</h3>
 		<TransferPanel onshow={onshowfolder} />

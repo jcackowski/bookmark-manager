@@ -6,6 +6,13 @@
 :root {
 	color-scheme: light dark;
 }
+/* A theme chosen in Settings, which theme-init.js puts on the page. */
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
 
 body {
 	margin: 0;

@@ -83,6 +83,14 @@
 	--icon: 1.25rem;
 }
 
+/* A theme chosen in Settings (static/theme-init.js puts it on the page); without one, the system decides. */
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
 @media (pointer: fine) {
 	:root {
 		--step--1: 0.8125rem;

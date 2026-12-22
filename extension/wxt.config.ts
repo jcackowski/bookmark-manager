@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'wxt';
 import pkg from '../package.json' with { type: 'json' };
 
@@ -13,6 +14,13 @@ export default defineConfig({
 			compilerOptions: {
 				runes: ({ filename }: { filename?: string }) => (filename?.split(/[/\\]/).includes('node_modules') ? undefined : true)
 			}
+		}
+	},
+	hooks: {
+		// The script that puts the chosen theme on the page before it paints: the web app's own file, copied as it is,
+		// since a bundled script would run after the first paint.
+		'build:publicAssets': (_, files) => {
+			files.push({ absoluteSrc: fileURLToPath(new URL('../static/theme-init.js', import.meta.url)), relativeDest: 'theme-init.js' });
 		}
 	},
 	// Explicit imports only, so shared code reads the same in both builds.
