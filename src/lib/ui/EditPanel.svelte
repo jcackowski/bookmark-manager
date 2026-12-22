@@ -8,7 +8,7 @@
 	import type { BookmarkRecord } from '#lib/core/types.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 	import FolderPicker from '#lib/ui/FolderPicker.svelte';
-	import TagField from '#lib/ui/TagField.svelte';
+	import TagPicker from '#lib/ui/TagPicker.svelte';
 	import TitleField from '#lib/ui/TitleField.svelte';
 	import Tip from '#lib/ui/Tip.svelte';
 	import { getToast } from '#lib/ui/toast.svelte.ts';
@@ -199,8 +199,7 @@
 		</div>
 		<div class="field">
 			<label for="{id}-tags" id="{id}-tags-label">Tags</label>
-			<!-- Another bookmark starts with an empty box. -->
-			{#key bookmark.id}<TagField id="{id}-tags" {bookmark} onsaved={showSaved} />{/key}
+			<TagPicker id="{id}-tags" {bookmark} onsaved={showSaved} />
 		</div>
 		<div class="actions">
 			<button type="button" class="danger" onclick={ontrash}><Trash2 />Move to Trash</button>

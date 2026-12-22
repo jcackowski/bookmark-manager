@@ -55,7 +55,8 @@ import {
 	renameTag,
 	tagBookmarks,
 	recentTags,
-	tagChoices,
+	tagChooserGroups,
+	tagsMatching,
 	tagCounts,
 	tagsOf,
 	untagBookmarks,
@@ -634,24 +635,31 @@ describe('tags', () => {
 		expect(recentTags(lib).map((t) => t.name)).toEqual(['Newest', 'Most', 'Alpha', 'Beta', 'Gone']);
 	});
 
-	it('offers a short list of tags as recent ones only, without those the bookmark has', () => {
+	it('groups the tag chooser\'s tags: the bookmark\'s own first, then the rest by last use', () => {
 		const lib = withEdits(base(), (l) => tagBookmarks(l, ['a'], 'Beta', T1), (l) => tagBookmarks(l, ['a'], 'Alpha', T2), (l) => tagBookmarks(l, ['b'], 'Mine', T2));
-		const shown = tagChoices(lib, lib.bookmarks.get('b')!, '').map((g) => [g.heading, g.tags.map((t) => t.name)]);
-		expect(shown).toEqual([['Recent tags', ['Alpha', 'Beta']]]);
-		expect(tagChoices(base(), base().bookmarks.get('b')!, '')).toEqual([]);
+		const shown = tagChooserGroups(lib, lib.bookmarks.get('b')!).map((g) => [g.heading, g.tags.map((t) => t.name)]);
+		expect(shown).toEqual([
+			['On this bookmark', ['Mine']],
+			['Recent tags', ['Alpha', 'Beta']]
+		]);
+		expect(tagChooserGroups(base(), base().bookmarks.get('b')!)).toEqual([]);
 	});
 
-	it('offers five recent tags and then every tag by name once there are more than eight', () => {
+	it('lists five recent tags and then the rest by name once there are more than eight, none twice', () => {
 		const tagged = (count: number) =>
 			withEdits(base(), ...Array.from({ length: count }, (_, i) => (l: Library) => tagBookmarks(l, ['a'], `Tag ${i + 1}`, `2026-12-18T12:00:0${i}.000Z`)));
-		const shown = (lib: Library, query = '') => tagChoices(lib, lib.bookmarks.get('b')!, query).map((g) => [g.heading, g.tags.map((t) => t.name)]);
+		const shown = (lib: Library) => tagChooserGroups(lib, lib.bookmarks.get('b')!).map((g) => [g.heading, g.tags.map((t) => t.name)]);
 		expect(shown(tagged(8)).map(([heading]) => heading)).toEqual(['Recent tags']);
 		expect(shown(tagged(9))).toEqual([
 			['Recent tags', ['Tag 9', 'Tag 8', 'Tag 7', 'Tag 6', 'Tag 5']],
-			['All tags', ['Tag 1', 'Tag 2', 'Tag 3', 'Tag 4', 'Tag 5', 'Tag 6', 'Tag 7', 'Tag 8', 'Tag 9']]
+			['All tags', ['Tag 1', 'Tag 2', 'Tag 3', 'Tag 4']]
 		]);
-		expect(shown(tagged(9), 'G 3')).toEqual([[null, ['Tag 3']]]);
-		expect(shown(tagged(9), 'nothing')).toEqual([]);
+	});
+
+	it('finds tags whose name contains the text, ignoring case', () => {
+		const lib = withEdits(base(), (l) => tagBookmarks(l, ['a'], 'Tag 3', T1), (l) => tagBookmarks(l, ['a'], 'Other', T1), (l) => tagBookmarks(l, ['a'], 'tag 30', T1));
+		expect(tagsMatching(lib, 'G 3').map((t) => t.name)).toEqual(['Tag 3', 'tag 30']);
+		expect(tagsMatching(lib, 'nothing')).toEqual([]);
 	});
 
 	it('lists a tag\'s bookmarks across folders, leaving out Trash', () => {
