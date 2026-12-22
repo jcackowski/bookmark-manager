@@ -16,6 +16,7 @@ import {
 	trashBookmarks,
 	trashFolders,
 	addBookmark,
+	draftBookmark,
 	allBookmarks,
 	addFolder,
 	applyChange,
@@ -163,6 +164,13 @@ describe('bookmarks', () => {
 		expect(normalizeUrl('localhost:5210/x')).toBe('https://localhost:5210/x');
 		expect(() => normalizeUrl(' ')).toThrow(/needs an address/);
 		expect(() => normalizeUrl('ftp://x.test')).toThrow(/only http and https/);
+	});
+
+	it('starts a new bookmark as an empty draft in its folder, which adds once it has an address', () => {
+		const draft = draftBookmark('work');
+		expect(draft).toMatchObject({ id: '', url: '', title: '', notes: '', folderId: 'work', tags: {} });
+		const added = addBookmark(base(), { ...draft, url: 'c.test', title: 'Mine' }, T2, 'c').bookmarks[0];
+		expect(added).toMatchObject({ id: 'c', url: 'https://c.test', title: 'Mine', folderId: 'work', created: T2 });
 	});
 
 	it('lists a folder newest first', () => {

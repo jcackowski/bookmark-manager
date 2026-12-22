@@ -47,6 +47,7 @@
 		allBookmarks,
 		bookmarksTagged,
 		deleteTag,
+		draftBookmark,
 		liveTag,
 		sameUrlKey,
 		savePage,
@@ -78,7 +79,6 @@
 		type Place,
 		type TagHandlers
 	} from '#lib/ui/actions.ts';
-	import AddBookmarkDialog from '#lib/ui/AddBookmarkDialog.svelte';
 	import BookmarkList from '#lib/ui/BookmarkList.svelte';
 	import { DeviceSortState, LIST_SORTS } from '#lib/ui/device-sort.svelte.ts';
 	import { BackStack, setBackStack } from '#lib/ui/back-stack.ts';
@@ -144,7 +144,6 @@
 
 	type Pane = 'list' | 'edit';
 	type DialogState =
-		| { kind: 'add' }
 		| { kind: 'new-folder'; parentId: string | null }
 		| { kind: 'rename-folder'; id: string }
 		| { kind: 'folder-icon'; id: string }
@@ -171,6 +170,8 @@
 	const tagSort = new DeviceSortState('tag-sort');
 	const trashSort = new DeviceSortState('trash-sort');
 	let editing = $state<string | null>(null);
+	/** While a new bookmark is being filled in, in the edit pane: the folder it starts in. */
+	let adding = $state<string | null>(null);
 	let query = $state('');
 	let pane = $state<Pane>('list');
 	let editPanel: EditPanel | undefined = $state();
@@ -228,6 +229,8 @@
 		const b = editing ? lib.library.bookmarks.get(editing) : undefined;
 		return b && !b.deleted && !bookmarkInTrash(lib.library, b) ? b : undefined;
 	});
+	/** What the edit pane shows: the bookmark being edited, or the new one being added. */
+	const inPane = $derived(edited ?? (adding === null ? undefined : draftBookmark(adding)));
 	/** Which folder or bookmark has its menu open, from the trigger's place in the tree or list. */
 	const menuFolder = $derived.by(() => {
 		const t = menu.current?.trigger;
@@ -250,8 +253,8 @@
 	const treeInPane = $derived(!narrow);
 	const drawerShown = $derived(narrow && drawerOpen);
 	/** In a narrow window the list stays under the edit panel, which slides over it, so it keeps its place. */
-	const showList = $derived(columns === 3 || (columns === 2 && !edited) || narrow);
-	const showEdit = $derived(!!edited && (!narrow || pane === 'edit'));
+	const showList = $derived(columns === 3 || (columns === 2 && !inPane) || narrow);
+	const showEdit = $derived(!!inPane && (!narrow || pane === 'edit'));
 	/** The sidebar's width, fitted to this window. */
 	const treeWidth = $derived(fitWidth(sidebar.width, SIDEBAR.min, sidebarMax(width)));
 	/** With the list beside it, the edit pane has a width of its own, which the person can change. */
@@ -435,18 +438,42 @@
 	async function edit(id: string) {
 		editTop = Math.max(0, tabsEl?.getBoundingClientRect().bottom ?? 0);
 		editing = id;
+		adding = null;
 		pane = 'edit';
 		await tick();
 		// The title, which is a button: no field takes focus, so the on-screen keyboard doesn't come up.
 		document.getElementById('edit-panel')?.querySelector<HTMLElement>('[data-title-button]')?.focus();
 	}
 
+	/** Opens the edit pane on a new bookmark, in the folder in view (Unsorted from All bookmarks or a tag). */
+	async function add() {
+		editTop = Math.max(0, tabsEl?.getBoundingClientRect().bottom ?? 0);
+		editing = null;
+		adding = inAll || inTag ? UNSORTED_ID : folderId;
+		pane = 'edit';
+		await tick();
+		// The address, since a new bookmark needs one before anything else saves.
+		document.getElementById('edit-panel')?.querySelector<HTMLElement>('input[type="url"]')?.focus();
+	}
+
+	/** A new bookmark was added from the edit pane: edit it from now on, and show where it was saved. */
+	function created(id: string) {
+		const b = lib.library.bookmarks.get(id);
+		// All bookmarks already shows it; from a folder or tag, go where it was saved.
+		if (b && !inAll) chooseFolder(b.folderId);
+		// Closed, or another bookmark opened, while it was being added.
+		if (adding === null) return;
+		adding = null;
+		editing = id;
+	}
+
 	async function closeEdit() {
 		const id = editing;
 		editing = null;
+		adding = null;
 		pane = 'list';
 		await tick();
-		document.querySelector<HTMLElement>(`[data-bookmark="${id}"]`)?.focus();
+		document.querySelector<HTMLElement>(id ? `[data-bookmark="${id}"]` : 'button.add')?.focus();
 	}
 
 	/** A swipe left on the open drawer or its scrim pushes it shut, following the finger. */
@@ -996,10 +1023,10 @@
 									{#if !platform.beside}
 										{#if narrow}
 											<Tip text="Add bookmark"
-												><button type="button" class="primary icon-button add" aria-label="Add bookmark" onclick={() => (dialog = { kind: 'add' })}><Plus /></button></Tip
+												><button type="button" class="primary icon-button add" aria-label="Add bookmark" onclick={() => void add()}><Plus /></button></Tip
 											>
 										{:else}
-											<button type="button" class="primary add" aria-label="Add bookmark" onclick={() => (dialog = { kind: 'add' })}><Plus />Add</button>
+											<button type="button" class="primary add" aria-label="Add bookmark" onclick={() => void add()}><Plus />Add</button>
 										{/if}
 									{/if}
 								</div>
@@ -1091,15 +1118,15 @@
 				</section>
 			{/if}
 
-			{#if showEdit && edited}
+			{#if showEdit && inPane}
 				{#if narrow}
 					<SlideLayer top={editTop} lockScroll={!platform.beside || tab === 'library'} onclose={closeEdit}>
 						{#snippet children(close)}
-							{@render editPaneView(edited, close)}
+							{@render editPaneView(inPane, close)}
 						{/snippet}
 					</SlideLayer>
 				{:else}
-					{@render editPaneView(edited, closeEdit)}
+					{@render editPaneView(inPane, closeEdit)}
 				{/if}
 			{/if}
 		</div>
@@ -1108,7 +1135,7 @@
 
 {#snippet editPaneView(bookmark: BookmarkRecord, close: () => void)}
 	<div class="pane edit-pane" id="edit-panel">
-		<EditPanel bind:this={editPanel} {bookmark} onclose={close} ontrash={() => trashBookmarkAndTell(bookmark.id)} />
+		<EditPanel bind:this={editPanel} {bookmark} onclose={close} ontrash={() => trashBookmarkAndTell(bookmark.id)} oncreated={created} />
 	</div>
 {/snippet}
 
@@ -1262,17 +1289,7 @@
 	</div>
 {/if}
 
-{#if dialog?.kind === 'add'}
-	<AddBookmarkDialog
-		folderId={inAll || inTag ? UNSORTED_ID : folderId}
-		ondone={(id) => {
-			// All bookmarks already shows it, at the top when newest first; from a folder or tag, go where it was saved.
-			const b = lib.library.bookmarks.get(id);
-			if (b && !inAll) chooseFolder(b.folderId);
-		}}
-		onclose={() => (dialog = null)}
-	/>
-{:else if dialog?.kind === 'new-folder' || dialog?.kind === 'rename-folder'}
+{#if dialog?.kind === 'new-folder' || dialog?.kind === 'rename-folder'}
 	<FolderDialog
 		folderId={dialog.kind === 'rename-folder' ? dialog.id : undefined}
 		parentId={dialog.kind === 'new-folder' ? dialog.parentId : null}

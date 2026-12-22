@@ -15,9 +15,11 @@
 		url: string;
 		/** A new title of your own; '' goes back to the page's. */
 		onchange: (title: string) => void;
+		/** Shown, faded, while there's no title and no address yet. */
+		placeholder?: string;
 	}
 
-	let { title, pageTitle, url, onchange }: Props = $props();
+	let { title, pageTitle, url, onchange, placeholder = '' }: Props = $props();
 
 	let editing = $state(false);
 	let draft = $state('');
@@ -38,7 +40,7 @@
 
 	function start() {
 		byKeyboard = !!button?.matches(':focus-visible');
-		draft = shown;
+		draft = own || original;
 		editing = true;
 	}
 
@@ -95,11 +97,11 @@
 			}}
 		></textarea>
 	{:else}
-		<button type="button" class="title" data-title-button aria-label="Edit title: {shown}" bind:this={button} onclick={start}>
-			<span class="text">{shown}</span><Pencil />
+		<button type="button" class="title" data-title-button aria-label="Edit title: {shown || placeholder}" bind:this={button} onclick={start}>
+			<span class={['text', !shown && 'placeholder']}>{shown || placeholder}</span><Pencil />
 		</button>
 	{/if}
-	{#if own}
+	{#if own && original}
 		<p class="original">{pageTitle.trim() ? "Page's title" : 'Address'}: {original}</p>
 		<button type="button" class="use-original" onclick={useOriginal}>{pageTitle.trim() ? "Use the page's title" : 'Use the address'}</button>
 	{/if}
@@ -109,6 +111,9 @@
 	.title-field {
 		flex: 1;
 		min-width: 0;
+	}
+	.placeholder {
+		color: var(--text-2);
 	}
 	/* Reads as the pane's heading; the pencil says it can be changed. It reaches into the padding so the text lines up
 	   with the fields. */

@@ -558,6 +558,14 @@ export function normalizeUrl(raw: string): string {
 	return checkUrl(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t}`);
 }
 
+/**
+ * A bookmark not added yet, for the edit pane to fill in before `addBookmark`: empty, in this folder, with the id ''.
+ * It's never saved, so it isn't checked.
+ */
+export function draftBookmark(folderId: string): BookmarkRecord {
+	return { format: FORMAT, id: '', url: '', pageTitle: '', title: '', notes: '', folderId, tags: {}, order: 0, image: '', icon: '', created: '', updated: '', trashed: null, deleted: null };
+}
+
 export function addBookmark(lib: Library, input: BookmarkInput, now: string, id: string): Change {
 	if (!liveFolder(lib, input.folderId)) throw new Error('That folder no longer exists.');
 	const b = checkBookmark({
