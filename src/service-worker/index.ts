@@ -18,9 +18,11 @@ const url = (path: string) => new URL(path.replace(/^\//, ''), self.registration
 const SHELL = url('');
 // static/_headers is the host's header rules: it's in the build but never served, so it can't be precached.
 const served = (f: { path: string }) => !f.path.endsWith('/_headers') && f.path !== '_headers';
+// The about and privacy pages are read online, outside the app, so their files aren't kept.
+const isInfoPage = (href: string) => href === url('about.html') || href === url('privacy.html') || href.startsWith(url('pages/'));
 const picturesRoot = url(`${ICONS_ROOT}/`);
 const isPicture = (href: string) => href.startsWith(picturesRoot);
-const PRECACHE = new Set([...immutable, ...assets].filter((f) => served(f) && !isPicture(url(f.path))).map((f) => url(f.path)).concat(SHELL));
+const PRECACHE = new Set([...immutable, ...assets].filter((f) => served(f) && !isPicture(url(f.path)) && !isInfoPage(url(f.path))).map((f) => url(f.path)).concat(SHELL));
 
 const usable = (href: string, response: Response) => isBuiltFile(href, SHELL, response);
 
