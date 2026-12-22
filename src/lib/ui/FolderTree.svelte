@@ -247,7 +247,7 @@
 					}}>{#if selection.has('folder', row.folder.id)}<SquareCheck class="icon" />{:else}<Square class="icon" />{/if}</span
 				>
 			{:else}
-				<FolderMark icon={row.folder.icon} />
+				<FolderMark icon={row.folder.icon} open={row.folder.id === selected} />
 			{/if}
 			<span class="name" title={row.folder.name}>{row.folder.name}</span>
 			{#if row.count}
