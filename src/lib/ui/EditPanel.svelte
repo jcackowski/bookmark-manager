@@ -14,7 +14,7 @@
 	import { getToast } from '#lib/ui/toast.svelte.ts';
 
 	/**
-	 * Edits one bookmark: your own title (at the top, edited in place), its folder, its tags, your notes and its address.
+	 * Edits one bookmark: your own title (at the top, edited in place), its address, its folder, your notes and its tags.
 	 * There's no Save: the notes save a moment after you stop typing, the title and the address when you leave them (so
 	 * a half-typed address isn't refused), the folder and tags when they're chosen, and anything left when the panel
 	 * closes. `ontrash` moves the bookmark to Trash.
@@ -167,27 +167,6 @@
 		<!-- Its own row under the header, so a long title has the pane's whole width. -->
 		<div class="field">{@render title()}</div>
 		<div class="field">
-			<label for="{id}-folder" id="{id}-folder-label">Folder</label>
-			<FolderPicker
-				id="{id}-folder"
-				library={lib.library}
-				value={fields.folderId}
-				onchange={(folderId) => {
-					fields.folderId = folderId;
-					return save(['folderId']);
-				}}
-			/>
-		</div>
-		<div class="field">
-			<label for="{id}-tags" id="{id}-tags-label">Tags</label>
-			<!-- Another bookmark starts with an empty box. -->
-			{#key bookmark.id}<TagField id="{id}-tags" {bookmark} onsaved={showSaved} />{/key}
-		</div>
-		<div class="field">
-			<label for="{id}-notes">Notes</label>
-			<textarea id="{id}-notes" bind:value={fields.notes} oninput={typed}></textarea>
-		</div>
-		<div class="field">
 			<label for="{id}-url">Address</label>
 			<input
 				id="{id}-url"
@@ -201,6 +180,27 @@
 			/>
 			<!-- A line kept for it, so the fields below don't move when it shows. -->
 			<p id="{id}-url-error" class="url-error error" role="alert">{urlError}</p>
+		</div>
+		<div class="field">
+			<label for="{id}-folder" id="{id}-folder-label">Folder</label>
+			<FolderPicker
+				id="{id}-folder"
+				library={lib.library}
+				value={fields.folderId}
+				onchange={(folderId) => {
+					fields.folderId = folderId;
+					return save(['folderId']);
+				}}
+			/>
+		</div>
+		<div class="field">
+			<label for="{id}-notes">Notes</label>
+			<textarea id="{id}-notes" bind:value={fields.notes} oninput={typed}></textarea>
+		</div>
+		<div class="field">
+			<label for="{id}-tags" id="{id}-tags-label">Tags</label>
+			<!-- Another bookmark starts with an empty box. -->
+			{#key bookmark.id}<TagField id="{id}-tags" {bookmark} onsaved={showSaved} />{/key}
 		</div>
 		<div class="actions">
 			<button type="button" class="danger" onclick={ontrash}><Trash2 />Move to Trash</button>
