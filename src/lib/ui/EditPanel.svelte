@@ -124,10 +124,15 @@
 		timer = setTimeout(() => void save(['notes']), PAUSE);
 	}
 
-	/** Saves everything first; with an address that can't be saved, stays open on it. */
+	/** Saves everything now, before the panel or the page goes. False, with focus on it, when the address can't be saved. */
+	export async function finish(): Promise<boolean> {
+		if (await save(FIELDS)) return true;
+		if (urlError) document.getElementById(`${id}-url`)?.focus();
+		return false;
+	}
+
 	async function close() {
-		if (await save(FIELDS)) onclose?.();
-		else if (urlError) document.getElementById(`${id}-url`)?.focus();
+		if (await finish()) onclose?.();
 	}
 </script>
 

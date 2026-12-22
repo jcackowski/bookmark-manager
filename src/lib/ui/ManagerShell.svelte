@@ -173,6 +173,7 @@
 	let editing = $state<string | null>(null);
 	let query = $state('');
 	let pane = $state<Pane>('list');
+	let editPanel: EditPanel | undefined = $state();
 	let drawerOpen = $state(false);
 	let drawerEl: HTMLDivElement | undefined = $state();
 	let tabsEl: HTMLDivElement | undefined = $state();
@@ -299,6 +300,17 @@
 		root.style.scrollPaddingTop = `${toolbarHeight}px`;
 		return () => (root.style.scrollPaddingTop = '');
 	});
+
+	// Offers a newer version of the app once one is out. It never reloads by itself.
+	$effect(() => {
+		if (platform.update?.ready) toasts.stay('Bookmarks was updated.', { label: 'Refresh', run: () => void refresh() });
+	});
+
+	/** Reloads into the new version once the open bookmark's edits are saved; with an address that can't be, stays on it. */
+	async function refresh() {
+		if (editPanel && !(await editPanel.finish())) return;
+		platform.update?.reload();
+	}
 
 	// Read pages for missing images and titles whenever the library changes (an import, a save, another device's
 	// edits). The finder skips pages it has read lately, so most runs find nothing to do.
@@ -812,7 +824,7 @@
 <svelte:window onkeydown={onWindowKey} onpopstate={() => back.popped()} />
 
 <!-- While the drawer is open, the rest of the app is inert: focus and screen readers stay in the drawer. -->
-<div class={['app', columns >= 2 && 'side-by-side']} bind:clientWidth={width} inert={drawerShown}>
+<div class={['app', columns >= 2 && 'side-by-side', toasts.staying && 'toasting']} bind:clientWidth={width} inert={drawerShown}>
 	<h1 class="visually-hidden">Bookmarks</h1>
 
 	{#if lib.phase === 'failed'}
@@ -1077,7 +1089,7 @@
 
 {#snippet editPaneView(bookmark: BookmarkRecord, close: () => void)}
 	<div class="pane edit-pane" id="edit-panel">
-		<EditPanel {bookmark} onclose={close} ontrash={() => trashBookmarkAndTell(bookmark.id)} />
+		<EditPanel bind:this={editPanel} {bookmark} onclose={close} ontrash={() => trashBookmarkAndTell(bookmark.id)} />
 	</div>
 {/snippet}
 
@@ -1186,6 +1198,7 @@
 		/>
 	</div>
 	<TagList library={lib.library} current={shown === 'tag' ? chosenTag : null} menuFor={menuTag} onselect={openTag} onmenu={tagMenu} />
+	{#if toasts.staying}<div class="toast-room"></div>{/if}
 	{#if selection.active('folder')}
 		<div class="float">
 			<SelectionBar
@@ -1625,6 +1638,16 @@
 	}
 	.edit-pane {
 		background: var(--surface);
+	}
+	/* While a toast stays up, each pane has room after its last row to scroll it clear: the toast's height (a button
+	   and its padding), with the gap below it and one above. */
+	.toast-room {
+		flex: none;
+		height: calc(var(--target) + 2 * var(--space-1) + 2 * var(--space-4));
+	}
+	.toasting .list-pane,
+	.toasting .edit-pane {
+		padding-bottom: calc(var(--target) + 2 * var(--space-1) + 2 * var(--space-4));
 	}
 	.message,
 	.notice {

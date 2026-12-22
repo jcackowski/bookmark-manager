@@ -101,6 +101,13 @@ export interface Platform {
 	readonly pages?: PageReader;
 	/** Cloud sync; absent where this build has none set up. */
 	readonly sync?: SyncConnector;
+	/** Newer versions of the app; absent where the browser updates it by itself (the extension). */
+	readonly update?: {
+		/** Whether a newer version is out than the one running; reactive. */
+		readonly ready: boolean;
+		/** Reloads the page to get it. */
+		reload(): void;
+	};
 	/**
 	 * A page shared to the app as it opened (the web app's /add), taken once: undefined when nothing was shared,
 	 * null when what was shared held no web address. Absent where pages can't be shared to the app.
