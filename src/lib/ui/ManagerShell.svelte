@@ -1126,7 +1126,7 @@
 							expanded.add(id);
 						}} />
 					{:else}
-						<BookmarkList bind:this={list} library={lib.library} {bookmarks} view={listView} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} ontag={openTag} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
+						<BookmarkList bind:this={list} library={lib.library} {bookmarks} view={listView} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} ontag={openTag} onmenu={bookmarkMenu} onreorder={reorderBookmark} ontrash={trashBookmarkAndTell}>
 							{#snippet empty()}
 								{#if searching}
 									No bookmarks match "{query.trim()}". Search looks at titles, addresses, notes and tags in every folder.
@@ -1555,7 +1555,9 @@
 	.pane-actions .sorted {
 		color: var(--accent);
 	}
+	/* The toolbar lays out by the pane's width, as the list's rows do by the list's. */
 	.list-pane {
+		container: list-pane / inline-size;
 		background: var(--surface);
 	}
 	/* The main pane's toolbar stays at the top as its list scrolls: the pane scrolls side by side, the window when
@@ -1629,9 +1631,9 @@
 		gap: var(--space-2);
 		margin-left: auto;
 	}
-	/* Narrow (phones, the side panel): the search takes the first row's room, and the sides come in to match the
-	   list's rows. */
-	@media (max-width: 679px) {
+	/* A narrow pane (phones, the side panel, a squeezed list): the search takes the first row's room, and the sides
+	   come in to match the list's rows. */
+	@container list-pane (max-width: 679px) {
 		.toolbar-row {
 			padding-inline: var(--space-3);
 		}

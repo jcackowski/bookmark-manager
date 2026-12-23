@@ -2,6 +2,8 @@
 	import Tip from '#lib/ui/Tip.svelte';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
+	import SquarePen from '@lucide/svelte/icons/square-pen';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { folderPath, homeOf, tagsOf, type Library } from '#lib/core/library.ts';
@@ -18,6 +20,10 @@
 	 * and a click elsewhere on the row opens it in the edit panel. Each row's menu (`onmenu`) opens from its "…" button
 	 * (shown on hover or focus with a mouse, always on touch), right-click, Shift+F10 or the menu key, or a long press. `showFolder` adds each bookmark's folder, for
 	 * search results from every folder.
+	 *
+	 * The list is a size container (`bookmarks`), so its layout follows its own width rather than the window's. From
+	 * 560px wide, a mouse hovering a row also shows Edit (`onedit`) and Move to Trash (`ontrash`) before "…": pointer
+	 * shortcuts out of the tab order, since both are in the row's menu.
 	 *
 	 * Bookmarks are chosen for batch actions in `selection`: with each row's checkbox (shown on hover or focus with a
 	 * mouse, and on every row once anything is chosen), Ctrl or Cmd+click, Shift+click for a range, Ctrl+A for all,
@@ -45,6 +51,7 @@
 		ontag,
 		onmenu,
 		onreorder,
+		ontrash,
 		empty
 	}: {
 		library: Library;
@@ -62,6 +69,8 @@
 		ontag: (id: string) => void;
 		/** Moves a bookmark up (-1) or down (1) one place. */
 		onreorder: (id: string, delta: -1 | 1) => void;
+		/** Moves a bookmark to Trash, from the row's quick button. */
+		ontrash: (id: string) => void;
 		/** Opens a bookmark's menu; focus goes back to `trigger` (the row's "…" button) when it closes. */
 		onmenu: (id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
 		empty: Snippet;
@@ -238,6 +247,15 @@
 						</ul>
 					{/if}
 				</div>
+				<!-- Pointer shortcuts for two of the menu's items, out of the tab order: the menu is the keyboard route. -->
+				<div class="quick">
+					<button type="button" class="quick-edit" tabindex="-1" aria-label="Edit {title}" onclick={() => onedit(b.id)}><SquarePen />Edit</button>
+					<Tip text="Move to Trash"
+						><button type="button" class="quick-trash" tabindex="-1" aria-label="Move {title} to Trash" onclick={() => ontrash(b.id)}
+							><Trash2 /></button
+						></Tip
+					>
+				</div>
 				<Tip text="More actions"><button
 					type="button"
 					class="icon-button more"
@@ -256,7 +274,9 @@
 {/if}
 
 <style>
+	/* The rows lay out by the list's own width, so they suit any pane they're in. */
 	.list {
+		container: bookmarks / inline-size;
 		list-style: none;
 		margin: 0;
 		padding: 0;
@@ -269,8 +289,8 @@
 		border-bottom: 1px solid var(--line);
 		cursor: pointer;
 	}
-	/* Narrow windows bring the sides in, as the toolbar does, so the rows line up with the search box. */
-	@media (max-width: 679px) {
+	/* A narrow list brings the sides in, as the toolbar does, so the rows line up with the search box. */
+	@container bookmarks (max-width: 679px) {
 		li {
 			padding-inline: var(--space-3);
 		}
@@ -456,6 +476,53 @@
 		li.menu-open .more {
 			opacity: 1;
 		}
+	}
+	/* Edit and Move to Trash: only in a wide list, with a mouse, shown as "…" is, and not while choosing. */
+	.quick {
+		display: none;
+		flex: none;
+		align-items: center;
+		gap: var(--space-1);
+		margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) 0 0;
+	}
+	@container bookmarks (min-width: 560px) {
+		@media (hover: hover) and (pointer: fine) {
+			.quick {
+				display: flex;
+				opacity: 0;
+			}
+			li:hover .quick,
+			li:focus-within .quick,
+			li.menu-open .quick {
+				opacity: 1;
+			}
+			.picking .quick {
+				display: none;
+			}
+		}
+	}
+	/* Bordered buttons on --surface, so they stand out from the hovered row's --surface-2; the icons inside carry no
+	   frame of their own. Move to Trash is a square holding its icon. A hovered button keeps --surface (the default
+	   hover would match the row) and darkens its edge and text instead. */
+	.quick button {
+		background: var(--surface);
+		color: var(--text-2);
+	}
+	.quick-edit {
+		gap: var(--space-1);
+		padding-inline: var(--space-2);
+	}
+	.quick-trash {
+		width: var(--target);
+		padding: 0;
+	}
+	.quick button:hover {
+		border-color: var(--text-2);
+		background: var(--surface);
+		color: var(--text);
+	}
+	.quick .quick-trash:hover {
+		color: var(--danger);
 	}
 	/* On touch, a long press opens the menu: no text selection or link callout. */
 	@media (pointer: coarse) {

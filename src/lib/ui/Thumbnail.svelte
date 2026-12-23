@@ -64,13 +64,13 @@
 		background: var(--icon-plate);
 		object-fit: contain;
 	}
-	@media (max-width: 479px) {
+	@container bookmarks (max-width: 479px) {
 		.thumb {
 			width: 2.75rem;
 			height: 2.5rem;
 		}
 	}
-	@media (max-width: 359px) {
+	@container bookmarks (max-width: 359px) {
 		.thumb {
 			width: 2.25rem;
 			height: 2rem;
