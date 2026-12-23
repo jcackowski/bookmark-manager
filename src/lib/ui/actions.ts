@@ -3,6 +3,7 @@ import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 import Copy from '@lucide/svelte/icons/copy';
 import Flame from '@lucide/svelte/icons/flame';
+import Merge from '@lucide/svelte/icons/merge';
 import ExternalLink from '@lucide/svelte/icons/external-link';
 import FolderInput from '@lucide/svelte/icons/folder-input';
 import FolderPlus from '@lucide/svelte/icons/folder-plus';
@@ -15,7 +16,7 @@ import Trash2 from '@lucide/svelte/icons/trash-2';
 import X from '@lucide/svelte/icons/x';
 import { FOLDER_SORTS, SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type Sort, type TagRecord } from '#lib/core/types.ts';
 import type { MenuEntry } from '#lib/ui/menu.svelte.ts';
-import { LIST_SORTS } from '#lib/ui/device-sort.svelte.ts';
+import { LIST_SORTS, TAG_SORT_LABELS, TAG_SORTS, type TagSort } from '#lib/ui/device-sort.svelte.ts';
 import { fitWidth, type WidthLimits } from '#lib/ui/pane-width.svelte.ts';
 
 /**
@@ -123,11 +124,6 @@ export function bookmarkActions(b: BookmarkRecord, place: Place | null, h: Bookm
 	];
 }
 
-/** How the sidebar lists tags: by name, or the most used first. Kept per device. */
-export const TAG_SORTS = ['name', 'count'] as const;
-export type TagSort = (typeof TAG_SORTS)[number];
-export const TAG_SORT_LABELS: Record<TagSort, string> = { name: 'Name, A to Z', count: 'Most bookmarks' };
-
 /** The tag sorts as radio items, the current one ticked. */
 export function tagSortItems(current: TagSort, set: (sort: TagSort) => void): MenuEntry[] {
 	return TAG_SORTS.map((s) => ({ label: TAG_SORT_LABELS[s], checked: current === s, run: () => set(s) }));
@@ -135,12 +131,18 @@ export function tagSortItems(current: TagSort, set: (sort: TagSort) => void): Me
 
 export interface TagHandlers {
 	rename(id: string): void;
+	merge(id: string): void;
 	remove(id: string): void;
 }
 
-/** A tag's menu. Deleting asks first. */
-export function tagActions(t: TagRecord, h: TagHandlers): MenuEntry[] {
-	return [{ label: 'Rename…', icon: Pencil, run: () => h.rename(t.id) }, 'separator', { label: 'Delete tag…', icon: Trash2, danger: true, run: () => h.remove(t.id) }];
+/** A tag's menu. Merge into… only when there's another tag to merge into; merging and deleting ask first. */
+export function tagActions(t: TagRecord, tagCount: number, h: TagHandlers): MenuEntry[] {
+	return [
+		{ label: 'Rename…', icon: Pencil, run: () => h.rename(t.id) },
+		...(tagCount > 1 ? [{ label: 'Merge into…', icon: Merge, run: () => h.merge(t.id) }] : []),
+		'separator',
+		{ label: 'Delete tag…', icon: Trash2, danger: true, run: () => h.remove(t.id) }
+	];
 }
 
 /**

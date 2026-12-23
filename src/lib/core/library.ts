@@ -885,3 +885,39 @@ export function deleteTag(lib: Library, id: string, now: string): Change {
 	if (!t) return NO_CHANGE;
 	return { folders: [], bookmarks: [], tags: [erased({ ...t, updated: now, deleted: now })] };
 }
+
+/** Makes a tag that's on no bookmark yet. Refuses a name another tag has. */
+export function createTag(lib: Library, name: string, now: string): Change {
+	const found = findTag(lib, name);
+	if (found) throw new Error(`There's already a tag called “${found.name}”.`);
+	return ensureTag(lib, name, now).change;
+}
+
+/** Live tags on no bookmark outside Trash, by name. */
+export function unusedTags(lib: Library): TagRecord[] {
+	const counts = tagCounts(lib);
+	return liveTags(lib).filter((t) => !counts.get(t.id));
+}
+
+/** Deletes several tags for good, as `deleteTag` does each; ones already gone are left alone. */
+export function deleteTags(lib: Library, ids: readonly string[], now: string): Change {
+	return { folders: [], bookmarks: [], tags: ids.flatMap((id) => deleteTag(lib, id, now).tags ?? []) };
+}
+
+/**
+ * Merges the tag `fromId` into `intoId`: every bookmark with the first, in Trash too, gets the second (once) and loses
+ * the first, then the first is deleted. One change, so it syncs as one edit.
+ */
+export function mergeTags(lib: Library, fromId: string, intoId: string, now: string): Change {
+	if (fromId === intoId) throw new Error("A tag can't be merged into itself.");
+	const from = liveTag(lib, fromId);
+	const into = liveTag(lib, intoId);
+	if (!from || !into) throw new Error('One of the tags no longer exists. Nothing was changed.');
+	const bookmarks: BookmarkRecord[] = [];
+	for (const b of lib.bookmarks.values()) {
+		if (b.deleted || !b.tags[fromId]?.on) continue;
+		const tags = { ...b.tags, [fromId]: { on: false, at: now }, ...(b.tags[intoId]?.on ? {} : { [intoId]: { on: true, at: now } }) };
+		bookmarks.push(checkBookmark({ ...b, tags, updated: now }));
+	}
+	return { folders: [], bookmarks, tags: deleteTag(lib, fromId, now).tags };
+}

@@ -50,8 +50,12 @@ import {
 	findByUrl,
 	savePage,
 	bookmarksTagged,
+	createTag,
 	deleteTag,
+	deleteTags,
 	findTag,
+	mergeTags,
+	unusedTags,
 	liveTags,
 	renameTag,
 	tagBookmarks,
@@ -706,5 +710,71 @@ describe('tags', () => {
 		expect(newId).not.toBe(id);
 		expect(names(remade, 'a')).toEqual([]);
 		expect(names(remade, 'b')).toEqual(['Recipes']);
+	});
+
+	it('creates a tag on no bookmarks, refusing an empty, invalid or taken name', () => {
+		const lib = withEdits(base(), (l) => tagBookmarks(l, ['a'], 'Recipes', T2));
+		const change = createTag(lib, '  Travel  plans ', T3);
+		expect(change.bookmarks).toEqual([]);
+		const made = applyChange(lib, change);
+		expect(findTag(made, 'travel plans')).toMatchObject({ name: 'Travel plans', updated: T3 });
+		expect(tagCounts(made).get(findTag(made, 'Travel plans')!.id)).toBeUndefined();
+		expect(() => createTag(lib, '   ', T3)).toThrow(/needs a name/);
+		expect(() => createTag(lib, 'a,b', T3)).toThrow(/comma/);
+		expect(() => createTag(lib, 'recipes', T3)).toThrow(/already a tag called “Recipes”/);
+	});
+
+	it('lists unused tags (on no bookmark outside Trash) and deletes several at once', () => {
+		const lib = withEdits(
+			base(),
+			(l) => tagBookmarks(l, ['a'], 'Used', T2),
+			(l) => tagBookmarks(l, ['b'], 'Only in Trash', T2),
+			(l) => createTag(l, 'Empty', T2),
+			(l) => trashBookmark(l, 'b', T2)
+		);
+		expect(unusedTags(lib).map((t) => t.name)).toEqual(['Empty', 'Only in Trash']);
+		const change = deleteTags(lib, unusedTags(lib).map((t) => t.id), T3);
+		expect(change.bookmarks).toEqual([]);
+		expect(liveTags(applyChange(lib, change)).map((t) => t.name)).toEqual(['Used']);
+		expect(deleteTags(lib, ['nope'], T3).tags ?? []).toEqual([]);
+	});
+
+	describe('merging', () => {
+		/** a: Old; b: Old and New; c (in Trash): Old; d: neither. */
+		const setup = () =>
+			withEdits(
+				base(),
+				(l) => addBookmark(l, { url: 'https://c.test/', folderId: 'home' }, T1, 'c'),
+				(l) => addBookmark(l, { url: 'https://d.test/', folderId: 'home' }, T1, 'd'),
+				(l) => tagBookmarks(l, ['a', 'b', 'c'], 'Old', T2),
+				(l) => tagBookmarks(l, ['b', 'd'], 'New', T2),
+				(l) => untagBookmarks(l, ['d'], findTag(l, 'New')!.id, T2),
+				(l) => trashBookmark(l, 'c', T2)
+			);
+
+		it('puts the chosen tag on every bookmark that had the other, once, Trash included, then deletes the other', () => {
+			const lib = setup();
+			const from = findTag(lib, 'Old')!.id;
+			const into = findTag(lib, 'New')!.id;
+			const change = mergeTags(lib, from, into, T3);
+			expect(change.bookmarks.map((b) => b.id).sort()).toEqual(['a', 'b', 'c']);
+			expect(change.tags).toHaveLength(1);
+			const merged = applyChange(lib, change);
+			for (const id of ['a', 'b', 'c']) expect(names(merged, id)).toEqual(['New']);
+			expect(names(merged, 'd')).toEqual([]);
+			expect(merged.bookmarks.get('a')!.tags[from]).toEqual({ on: false, at: T3 });
+			expect(liveTags(merged).map((t) => t.name)).toEqual(['New']);
+			expect(tagCounts(merged).get(into)).toBe(2);
+		});
+
+		it('refuses merging a tag into itself, and a tag that no longer exists', () => {
+			const lib = setup();
+			const from = findTag(lib, 'Old')!.id;
+			const into = findTag(lib, 'New')!.id;
+			expect(() => mergeTags(lib, from, from, T3)).toThrow(/into itself/);
+			const gone = applyChange(lib, deleteTag(lib, into, T3));
+			expect(() => mergeTags(gone, from, into, T3)).toThrow(/no longer exists/);
+			expect(() => mergeTags(lib, 'nope', into, T3)).toThrow(/no longer exists/);
+		});
 	});
 });

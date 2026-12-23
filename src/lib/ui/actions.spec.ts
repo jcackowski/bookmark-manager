@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FORMAT, UNSORTED_ID, type FolderRecord } from '#lib/core/types.ts';
+import { FORMAT, UNSORTED_ID, type FolderRecord, type TagRecord } from '#lib/core/types.ts';
 import { batchActions, folderActions, pickerFolderActions, tagActions, tagSortItems, trashPlaceActions, widthActions, type FolderHandlers } from '#lib/ui/actions.ts';
 import { SIDEBAR, sidebarMax } from '#lib/ui/pane-width.svelte.ts';
 import type { MenuEntry, MenuItem } from '#lib/ui/menu.svelte.ts';
@@ -90,13 +90,21 @@ describe('trashPlaceActions', () => {
 });
 
 describe('tagActions', () => {
-	it('renames, or deletes after asking', () => {
-		const h = { rename: vi.fn(), remove: vi.fn() };
-		const entries = tagActions({ format: FORMAT, id: 't-1', name: 'Recipes', updated: '2026-12-01T00:00:00.000Z', deleted: null }, h);
-		expect(labels(entries)).toEqual(['Rename…', '—', 'Delete tag…']);
+	const tag: TagRecord = { format: FORMAT, id: 't-1', name: 'Recipes', updated: '2026-12-01T00:00:00.000Z', deleted: null };
+
+	it('renames, merges into another tag, or deletes after asking', () => {
+		const h = { rename: vi.fn(), merge: vi.fn(), remove: vi.fn() };
+		const entries = tagActions(tag, 2, h);
+		expect(labels(entries)).toEqual(['Rename…', 'Merge into…', '—', 'Delete tag…']);
+		item(entries, 'Merge into…').run!();
+		expect(h.merge).toHaveBeenCalledWith('t-1');
 		item(entries, 'Delete tag…').run!();
 		expect(h.remove).toHaveBeenCalledWith('t-1');
 		expect(item(entries, 'Delete tag…').danger).toBe(true);
+	});
+
+	it('leaves out Merge into… when it is the only tag', () => {
+		expect(labels(tagActions(tag, 1, { rename: vi.fn(), merge: vi.fn(), remove: vi.fn() }))).toEqual(['Rename…', '—', 'Delete tag…']);
 	});
 });
 

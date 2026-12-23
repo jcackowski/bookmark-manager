@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
-import { addBookmark, addFolder, applyChange, findTag, liveTags, renameTag, tagBookmarks, tagsOf, untagBookmarks, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, setSort, trashFolder, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
+import { addBookmark, addFolder, applyChange, findTag, liveTags, mergeTags, renameTag, tagBookmarks, tagsOf, untagBookmarks, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, setSort, trashFolder, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
 import { loadLibrary, saveChange } from '#lib/core/store.ts';
 import { isLargeRemoval, keepRemoved, LargeRemoval, merge, newer, snapshot, syncOnce, type RemoteStore, type SyncOptions } from '#lib/core/sync.ts';
 import { FORMAT, UNSORTED_ID } from '#lib/core/types.ts';
@@ -276,6 +276,27 @@ describe('syncing tags', () => {
 		await b.sync(store);
 		await a.sync(store);
 		expect(tagNames(await a.lib(), 'one')).toEqual(['Cooking']);
+	});
+
+	it('keeps a tag merge on one device and an unrelated edit to the same bookmark on the other', async () => {
+		const { store, a, b } = await pair();
+		await a.edit((l) => tagBookmarks(l, ['one'], 'Recipes', tick()));
+		await a.edit((l) => tagBookmarks(l, ['one'], 'Cooking', tick()));
+		await a.edit((l) => untagBookmarks(l, ['one'], findTag(l, 'Cooking')!.id, tick()));
+		await a.sync(store);
+		await b.sync(store);
+		const from = findTag(await a.lib(), 'Recipes')!.id;
+		const into = findTag(await a.lib(), 'Cooking')!.id;
+		await a.edit((l) => mergeTags(l, from, into, tick()));
+		await b.edit((l) => editBookmark(l, 'one', { title: 'Edited on B' }, tick()));
+		await a.sync(store);
+		await b.sync(store);
+		await a.sync(store);
+		for (const lib of [await a.lib(), await b.lib()]) {
+			expect(tagNames(lib, 'one')).toEqual(['Cooking']);
+			expect(liveTags(lib).map((t) => t.name)).toEqual(['Cooking']);
+			expect(lib.bookmarks.get('one')!.title).toBe('Edited on B');
+		}
 	});
 
 	it('writes the file back when it lacks a tag that only a merge brings', async () => {

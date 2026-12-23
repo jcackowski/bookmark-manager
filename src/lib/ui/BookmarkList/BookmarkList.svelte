@@ -241,7 +241,7 @@
 					{#if rowTags.length}
 						<ul class="tags" aria-label="Tags">
 							{#each rowTags as t (t.id)}
-								<!-- A pointer shortcut, out of the tab order: keyboard users open a tag from the sidebar. -->
+								<!-- A pointer shortcut, out of the tab order: keyboard users open a tag from the Tags page. -->
 								<li><button type="button" tabindex="-1" onclick={() => ontag(t.id)}>{t.name}</button></li>
 							{/each}
 						</ul>

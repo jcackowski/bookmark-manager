@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '@fontsource-variable/atkinson-hyperlegible-next';
 	import '@fontsource-variable/aleo';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import MenuIcon from '@lucide/svelte/icons/menu';
@@ -13,6 +14,7 @@
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import ImageIcon from '@lucide/svelte/icons/image';
+	import TagIcon from '@lucide/svelte/icons/tag';
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/global.css';
 	import { onMount, tick } from 'svelte';
@@ -47,8 +49,12 @@
 		allBookmarks,
 		bookmarksTagged,
 		deleteTag,
+		deleteTags,
 		draftBookmark,
 		liveTag,
+		liveTags,
+		tagsMatching,
+		unusedTags,
 		sameUrlKey,
 		savePage,
 		trashBookmark,
@@ -60,7 +66,7 @@
 		type Library
 	} from '#lib/core/library.ts';
 	import { search } from '#lib/core/search.ts';
-	import { shownTitle, UNSORTED_ID, type BookmarkRecord, type FolderSort, type Sort } from '#lib/core/types.ts';
+	import { shownTitle, UNSORTED_ID, type BookmarkRecord, type FolderSort, type Sort, type TagRecord } from '#lib/core/types.ts';
 	import { getPlatform, type BrowserSave } from '#lib/platform.ts';
 	import {
 		batchActions,
@@ -70,6 +76,7 @@
 		SORT_LABELS,
 		sortItems,
 		tagActions,
+		tagSortItems,
 		trashActions,
 		trashPlaceActions,
 		widthActions,
@@ -80,7 +87,7 @@
 		type TagHandlers
 	} from '#lib/ui/actions.ts';
 	import BookmarkList from '#lib/ui/BookmarkList/index.ts';
-	import { DeviceSortState, LIST_SORTS } from '#lib/ui/device-sort.svelte.ts';
+	import { DeviceSortState, LIST_SORTS, TAG_SORT_LABELS, TagSortState } from '#lib/ui/device-sort.svelte.ts';
 	import { BackStack, setBackStack } from '#lib/ui/back-stack.ts';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import { DragState, dropZone, type DragPayload, type DropTarget } from '#lib/ui/drag.svelte.ts';
@@ -94,6 +101,7 @@
 	import { LibraryState, setLibrary } from '#lib/ui/library.svelte.ts';
 	import Menu from '#lib/ui/Menu.svelte';
 	import { MenuState, setMenu } from '#lib/ui/menu.svelte.ts';
+	import MergeTagDialog from '#lib/ui/MergeTagDialog.svelte';
 	import MoveDialog from '#lib/ui/MoveDialog.svelte';
 	import type { Anchor } from '#lib/ui/place.ts';
 	import QuickSave from '#lib/ui/QuickSave.svelte';
@@ -112,7 +120,7 @@
 	import { swipe } from '#lib/ui/swipe.ts';
 	import SyncDot from '#lib/ui/SyncDot.svelte';
 	import TagDialog from '#lib/ui/TagDialog.svelte';
-	import TagList from '#lib/ui/TagList.svelte';
+	import TagsPage from '#lib/ui/TagsPage.svelte';
 	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
@@ -148,8 +156,10 @@
 		| { kind: 'rename-folder'; id: string }
 		| { kind: 'folder-icon'; id: string }
 		| { kind: 'move'; what: SelectionKind; ids: string[] }
-		| { kind: 'rename-tag'; id: string }
-		| { kind: 'delete-tag'; id: string; name: string; count: number }
+		| { kind: 'new-tag' }
+		| { kind: 'rename-tag' | 'merge-tag'; id: string; name: string; next: string | null }
+		| { kind: 'delete-tag'; id: string; name: string; count: number; next: string | null }
+		| { kind: 'delete-unused'; count: number }
 		| { kind: 'delete'; title: string; message: string; label: string; change: (l: Library, now: string) => Change; index: number }
 		| null;
 
@@ -159,16 +169,18 @@
 	/** Whether the sidebar's folders are folded away, on this device. */
 	const foldersFolded = new DeviceFlag('folders-folded');
 	/**
-	 * What the main pane shows: All bookmarks, the chosen folder, the chosen tag, Trash or Settings. A search shows its
-	 * results over any of them. It opens on All bookmarks.
+	 * What the main pane shows: All bookmarks, the chosen folder, the Tags page, the chosen tag, Trash or Settings. A
+	 * search shows its results over any of them but the Tags page, where the box finds tags. It opens on All bookmarks.
 	 */
-	let view = $state<'all' | 'folder' | 'tag' | 'trash' | 'settings'>('all');
+	let view = $state<'all' | 'folder' | 'tags' | 'tag' | 'trash' | 'settings'>('all');
 	/** The side panel's tab: Save, for the page in view, or Library, for browsing. It opens on Save. */
 	let tab = $state<'save' | 'library'>('save');
 	/** How All bookmarks, a tag's bookmarks and Trash are sorted on this device. */
 	const allSort = new DeviceSortState('all-bookmarks-sort');
 	const tagSort = new DeviceSortState('tag-sort');
 	const trashSort = new DeviceSortState('trash-sort');
+	/** How the Tags page lists tags on this device. */
+	const tagListSort = new TagSortState('tag-list-sort');
 	let editing = $state<string | null>(null);
 	/** While a new bookmark is being filled in, in the edit pane: the folder it starts in. */
 	let adding = $state<string | null>(null);
@@ -194,7 +206,8 @@
 	const columns = $derived(width >= 1000 ? 3 : width >= 680 ? 2 : 1);
 	/** The chosen folder, or Unsorted once it is deleted (here or in another page). */
 	const folderId = $derived(liveFolder(lib.library, chosenFolder) ? chosenFolder : UNSORTED_ID);
-	const searching = $derived(query.trim() !== '');
+	/** Searching bookmarks: on the Tags page the box finds tags instead. */
+	const searching = $derived(query.trim() !== '' && view !== 'tags');
 	/** The view in effect: a folder or tag that's gone (deleted here or on another device) leaves All bookmarks showing. */
 	const shown = $derived((view === 'folder' && !liveFolder(lib.library, chosenFolder)) || (view === 'tag' && !liveTag(lib.library, chosenTag)) ? 'all' : view);
 	const inAll = $derived(shown === 'all' && !searching);
@@ -202,9 +215,10 @@
 	const inTag = $derived(shown === 'tag' && !searching);
 	const inTrash = $derived(shown === 'trash' && !searching);
 	const inSettings = $derived(shown === 'settings' && !searching);
+	const inTags = $derived(shown === 'tags');
 	/** The main pane's heading: a folder's path, or only its name in a narrow window, where there's room for little. */
 	const heading = $derived(
-		searching ? 'Search results' : inAll ? 'All bookmarks' : inTag ? (liveTag(lib.library, chosenTag)?.name ?? '') : inTrash ? 'Trash' : inSettings ? 'Settings' : columns === 1 ? (liveFolder(lib.library, folderId)?.name ?? '') : folderPath(lib.library, folderId)
+		searching ? 'Search results' : inAll ? 'All bookmarks' : inTags ? 'Tags' : inTag ? (liveTag(lib.library, chosenTag)?.name ?? '') : inTrash ? 'Trash' : inSettings ? 'Settings' : columns === 1 ? (liveFolder(lib.library, folderId)?.name ?? '') : folderPath(lib.library, folderId)
 	);
 	const unsortedCount = $derived(bookmarksIn(lib.library, UNSORTED_ID).length);
 	const trashCount = $derived.by(() => {
@@ -212,6 +226,9 @@
 		return t.folders.length + t.bookmarks.length;
 	});
 	const allCount = $derived(allBookmarks(lib.library, 'manual').length);
+	const tagTotal = $derived(liveTags(lib.library).length);
+	/** How many tags the Tags page lists: those the box finds, or all. */
+	const tagsFound = $derived(inTags && query.trim() ? tagsMatching(lib.library, query).length : tagTotal);
 	const bookmarks = $derived(
 		searching
 			? search(lib.library, query)
@@ -404,8 +421,8 @@
 		query = '';
 	}
 
-	/** Opens a place from the sidebar's top (All bookmarks, Unsorted, Trash, Settings); in a narrow window the drawer closes. */
-	function openPlace(place: 'all' | 'unsorted' | 'trash' | 'settings') {
+	/** Opens a place from the sidebar's top (All bookmarks, Unsorted, Tags, Trash, Settings); in a narrow window the drawer closes. */
+	function openPlace(place: 'all' | 'unsorted' | 'tags' | 'trash' | 'settings') {
 		if (place === 'unsorted') chooseFolder(UNSORTED_ID);
 		else {
 			if (selection.kind === 'bookmark') selection.clear();
@@ -428,6 +445,16 @@
 			pane = 'list';
 			closeDrawer('list');
 		}
+	}
+
+	/** From a tag's bookmarks back to the Tags page, with focus on the tag's row. */
+	async function backToTags() {
+		const from = chosenTag;
+		if (selection.kind === 'bookmark') selection.clear();
+		view = 'tags';
+		query = '';
+		await tick();
+		(document.querySelector<HTMLElement>(`[data-tag-row="${from}"]`) ?? document.getElementById('list-heading'))?.focus();
 	}
 
 	/** Opens Settings at its Sync section: here, or in the manager when this is the side panel. */
@@ -662,17 +689,54 @@
 		} else menu.open({ label: `Actions for ${shownTitle(b)}`, items: bookmarkActions(b, bookmarkPlace(id), bookmarkHandlers), at, trigger, keyboard });
 	}
 
+	/** The tag listed after this one on the Tags page (else before), to focus once it's gone; null when it's the only one. */
+	function tagNeighbour(id: string): string | null {
+		const ids = [...document.querySelectorAll<HTMLElement>('[data-tag-row]')].map((el) => el.dataset.tagRow!);
+		const at = ids.indexOf(id);
+		return at < 0 ? null : (ids[at + 1] ?? ids[at - 1] ?? null);
+	}
+
 	const tagHandlers: TagHandlers = {
-		rename: (id) => (dialog = { kind: 'rename-tag', id }),
+		rename: (id) => (dialog = { kind: 'rename-tag', id, name: liveTag(lib.library, id)?.name ?? '', next: tagNeighbour(id) }),
+		merge: (id) => (dialog = { kind: 'merge-tag', id, name: liveTag(lib.library, id)?.name ?? '', next: tagNeighbour(id) }),
 		remove: (id) => {
 			const t = liveTag(lib.library, id);
-			if (t) dialog = { kind: 'delete-tag', id, name: t.name, count: bookmarksTagged(lib.library, id, 'manual').length };
+			if (t) dialog = { kind: 'delete-tag', id, name: t.name, count: bookmarksTagged(lib.library, id, 'manual').length, next: tagNeighbour(id) };
 		}
 	};
 
 	function tagMenu(id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) {
 		const t = liveTag(lib.library, id);
-		if (t) menu.open({ label: `Actions for ${t.name}`, items: tagActions(t, tagHandlers), at, trigger, keyboard });
+		if (t) menu.open({ label: `Actions for ${t.name}`, items: tagActions(t, tagTotal, tagHandlers), at, trigger, keyboard });
+	}
+
+	/** If focus went with a tag that left the Tags page, puts it on the row of `next` (its neighbour), else the heading. */
+	async function refocusTags(next: string | null) {
+		await tick();
+		if (document.activeElement && document.activeElement !== document.body) return;
+		const row = next ? document.querySelector<HTMLElement>(`[data-tag-row="${CSS.escape(next)}"]`) : null;
+		(row ?? document.getElementById('list-heading'))?.focus();
+	}
+
+	function tagMerged(fromName: string, into: TagRecord) {
+		toasts.show(`Merged “${fromName}” into “${into.name}”.`);
+	}
+
+	/** A tag dialog opened from a row's menu closed: if a merge took the row away, focus what took its place. */
+	function closeTagDialog(next: string | null) {
+		dialog = null;
+		refocusTags(next);
+	}
+
+	/** Deletes the tags that are unused now, whatever the search box shows. */
+	async function deleteUnused() {
+		let gone = 0;
+		await lib.apply((l, now) => {
+			const change = deleteTags(l, unusedTags(l).map((t) => t.id), now);
+			gone = change.tags?.length ?? 0;
+			return change;
+		});
+		toasts.show(`Deleted ${gone} unused ${gone === 1 ? 'tag' : 'tags'}.`);
 	}
 
 	function setFolderSort(s: Sort) {
@@ -680,8 +744,16 @@
 		void attempt((l, now) => setSort(l, id, s, now));
 	}
 
+	/** The list's Sort button: tags on the Tags page, bookmarks anywhere else. */
+	const sortLabel = $derived(inTags ? TAG_SORT_LABELS[tagListSort.sort] : SORT_LABELS[sort]);
+	const sortMenuLabel = $derived(inTags ? 'Sort tags' : 'Sort bookmarks');
+
 	function sortMenu(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		const trigger = e.currentTarget;
+		if (inTags) {
+			menu.open({ label: 'Sort tags', items: tagSortItems(tagListSort.sort, (s) => tagListSort.set(s)), at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
+			return;
+		}
 		const items = inAll
 			? sortItems(sort, (s) => allSort.set(s), LIST_SORTS)
 			: inTag
@@ -1031,14 +1103,14 @@
 									{@render foldersButton()}
 								{/if}
 								<div class="search" role="search">
-									<label for="search" class="visually-hidden">Search bookmarks</label>
+									<label for="search" class="visually-hidden">{inTags ? 'Find a tag' : 'Search bookmarks'}</label>
 									<Search class="search-icon" />
 									<input
 										id="search"
 										type="search"
 										bind:this={searchInput}
 										bind:value={query}
-										placeholder="Search  ( / )"
+										placeholder={inTags ? 'Find a tag  ( / )' : 'Search  ( / )'}
 										autocomplete="off"
 										aria-keyshortcuts="/"
 										oninput={() => {
@@ -1049,8 +1121,16 @@
 									/>
 								</div>
 								<div class="end">
-									<!-- Beside a page (the side panel), the Save tab saves it; adding by address is in the manager. -->
-									{#if !platform.beside}
+									<!-- On the Tags page it makes a tag. Beside a page (the side panel), the Save tab saves it; adding by address is in the manager. -->
+									{#if inTags}
+										{#if narrow}
+											<Tip text="New tag"
+												><button type="button" class="primary icon-button add" aria-label="New tag" onclick={() => (dialog = { kind: 'new-tag' })}><Plus /></button></Tip
+											>
+										{:else}
+											<button type="button" class="primary add" onclick={() => (dialog = { kind: 'new-tag' })}><Plus />New tag</button>
+										{/if}
+									{:else if !platform.beside}
 										{#if narrow}
 											<Tip text="Add bookmark"
 												><button type="button" class="primary icon-button add" aria-label="Add bookmark" onclick={() => void add()}><Plus /></button></Tip
@@ -1066,11 +1146,19 @@
 							{#if inSettings && narrow}
 								{@render foldersButton()}
 							{/if}
+							{#if inTag}
+								<button type="button" class="back-to-tags" onclick={backToTags}><ArrowLeft />Tags</button>
+							{/if}
 							<div class="title">
 								<h2 id="list-heading" class="list-heading" tabindex="-1" title={heading}>{heading}</h2>
 								<!-- Narrow windows leave the heading the room: the count is still announced, but not shown. -->
 								{#if inTrash}
 									<p class={['count', narrow && 'visually-hidden']} role="status">{trashCount} {trashCount === 1 ? 'item' : 'items'}</p>
+								{:else if inTags}
+									<p class={['count', narrow && 'visually-hidden']} role="status">
+										{tagsFound}
+										{tagsFound === 1 ? 'tag' : 'tags'}{query.trim() ? ` ${tagsFound === 1 ? 'matches' : 'match'} "${query.trim()}"` : ''}
+									</p>
 								{:else if !inSettings}
 									<p class={['count', narrow && 'visually-hidden']} role="status">
 										{bookmarks.length}
@@ -1079,7 +1167,7 @@
 								{/if}
 							</div>
 							<!-- While bookmarks are chosen, their actions take the sort's place. -->
-							{#if !inTrash && !inSettings && selection.active('bookmark')}
+							{#if !inTrash && !inSettings && !inTags && selection.active('bookmark')}
 								<div class="sort-at batch-at">
 									<SelectionBar
 										kind="bookmark"
@@ -1090,16 +1178,16 @@
 										ondone={() => selection.clear()}
 									/>
 								</div>
-							{:else if !inTrash && !inSettings && !searching && bookmarks.length > 1}
+							{:else if inTags ? tagTotal > 1 : !inTrash && !inSettings && !searching && bookmarks.length > 1}
 								<div class="sort-at">
 									{#if narrow}
-										<Tip text="Sort: {SORT_LABELS[sort]}"
+										<Tip text="Sort: {sortLabel}"
 											><button
 												type="button"
 												class="icon-button sort-icon"
 												aria-haspopup="menu"
-												aria-expanded={menu.current?.label === 'Sort bookmarks'}
-												aria-label="Sort: {SORT_LABELS[sort]}"
+												aria-expanded={menu.current?.label === sortMenuLabel}
+												aria-label="Sort: {sortLabel}"
 												onclick={sortMenu}><ArrowUpDown /></button
 											></Tip
 										>
@@ -1108,16 +1196,26 @@
 											type="button"
 											class="sort-button"
 											aria-haspopup="menu"
-											aria-expanded={menu.current?.label === 'Sort bookmarks'}
-											aria-label="Sort: {SORT_LABELS[sort]}"
-											onclick={sortMenu}><ArrowUpDown />{SORT_LABELS[sort]}<ChevronDown /></button
+											aria-expanded={menu.current?.label === sortMenuLabel}
+											aria-label="Sort: {sortLabel}"
+											onclick={sortMenu}><ArrowUpDown />{sortLabel}<ChevronDown /></button
 										>
 									{/if}
 								</div>
 							{/if}
 						</div>
 					</div>
-					{#if inTrash}
+					{#if inTags}
+						<TagsPage
+							library={lib.library}
+							{query}
+							sort={tagListSort.sort}
+							menuFor={menuTag}
+							onselect={openTag}
+							onmenu={tagMenu}
+							ondeleteunused={() => (dialog = { kind: 'delete-unused', count: unusedTags(lib.library).length })}
+						/>
+					{:else if inTrash}
 						<TrashList library={lib.library} sort={trashSort.sort} menuFor={menuTrash} onmenu={trashMenu} />
 					{:else if inSettings}
 						<SettingsView {sync} {imagesAllowed} onallowimages={allowImages} onshowfolder={(id) => {
@@ -1225,6 +1323,7 @@
 			onclick={() => openPlace('unsorted')}
 			onmenu={(at, trigger, keyboard) => folderMenu(UNSORTED_ID, at, trigger, keyboard)}
 		/>
+		<PlaceEntry icon={TagIcon} name="Tags" count={tagTotal} noun={['tag', 'tags']} current={inTags || shown === 'tag'} onclick={() => openPlace('tags')} />
 		<PlaceEntry
 			icon={Trash2}
 			name="Trash"
@@ -1273,7 +1372,6 @@
 			onmenu={folderMenu}
 		/>
 	</div>
-	<TagList library={lib.library} current={shown === 'tag' ? chosenTag : null} menuFor={menuTag} onselect={openTag} onmenu={tagMenu} />
 	{#if toasts.staying}<div class="toast-room"></div>{/if}
 	{#if selection.active('folder')}
 		<div class="float">
@@ -1350,8 +1448,26 @@
 			refocusTrash(index);
 		}}
 	/>
+{:else if dialog?.kind === 'new-tag'}
+	<TagDialog oncreated={(id) => toasts.show(`Made the tag “${liveTag(lib.library, id)?.name ?? ''}”.`)} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'rename-tag'}
-	<TagDialog tagId={dialog.id} onclose={() => (dialog = null)} />
+	{@const renaming = dialog}
+	<TagDialog tagId={renaming.id} onmerged={(into) => tagMerged(renaming.name, into)} onclose={() => closeTagDialog(renaming.next)} />
+{:else if dialog?.kind === 'merge-tag'}
+	{@const merging = dialog}
+	<MergeTagDialog tagId={merging.id} onmerged={(into) => tagMerged(merging.name, into)} onclose={() => closeTagDialog(merging.next)} />
+{:else if dialog?.kind === 'delete-unused'}
+	<ConfirmDialog
+		title="Delete unused tags?"
+		message={`${dialog.count} ${dialog.count === 1 ? 'tag is' : 'tags are'} on no bookmarks outside Trash and will be deleted. No bookmarks are deleted.`}
+		confirmLabel="Delete unused"
+		danger
+		onconfirm={deleteUnused}
+		onclose={() => {
+			dialog = null;
+			refocusTags(null);
+		}}
+	/>
 {:else if dialog?.kind === 'delete-tag'}
 	{@const del = dialog}
 	<ConfirmDialog
@@ -1365,11 +1481,11 @@
 			await lib.apply((l, now) => deleteTag(l, del.id, now));
 			toasts.show(`Deleted the tag “${del.name}”.`);
 		}}
-		onclose={async () => {
+		onclose={() => {
+			// Read before clearing: `del` follows `dialog`. After a delete the row that opened this is gone.
+			const next = del.next;
 			dialog = null;
-			// The tag's entry, which opened this, is gone: focus the Tags heading instead.
-			await tick();
-			if (!document.activeElement || document.activeElement === document.body) document.getElementById('tags-heading')?.focus();
+			refocusTags(next);
 		}}
 	/>
 {:else if dialog?.kind === 'move'}
@@ -1645,6 +1761,19 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
+		padding-inline: var(--space-2);
+		border-color: transparent;
+		background: transparent;
+		color: var(--text-2);
+		font-size: var(--step--1);
+	}
+	/* "← Tags" before a tag's heading: quiet like Sort, its arrow flush with the toolbar's edge. */
+	.back-to-tags {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-left: calc(-1 * var(--space-2));
 		padding-inline: var(--space-2);
 		border-color: transparent;
 		background: transparent;

@@ -35,3 +35,32 @@ export class DeviceSortState {
 		}
 	}
 }
+
+/** How the Tags page lists tags: by name, or the most used first. */
+export const TAG_SORTS = ['name', 'count'] as const;
+export type TagSort = (typeof TAG_SORTS)[number];
+export const TAG_SORT_LABELS: Record<TagSort, string> = { name: 'Name, A to Z', count: 'Most bookmarks' };
+
+/** The Tags page's sort, kept per device. */
+export class TagSortState {
+	sort: TagSort = $state('name');
+	#key: string;
+
+	constructor(key: string) {
+		this.#key = key;
+		try {
+			this.sort = TAG_SORTS.find((s) => s === localStorage.getItem(key)) ?? 'name';
+		} catch {
+			// Storage can be off (a private window): the default it is.
+		}
+	}
+
+	set(sort: TagSort): void {
+		this.sort = sort;
+		try {
+			localStorage.setItem(this.#key, sort);
+		} catch {
+			// The choice just lasts for this visit.
+		}
+	}
+}
