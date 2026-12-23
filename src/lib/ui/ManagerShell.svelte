@@ -224,6 +224,9 @@
 	/** The list's sort, and whether it's a folder in manual order (so bookmarks can be reordered in it). */
 	const sort = $derived<Sort>(inAll ? allSort.sort : inTag ? tagSort.sort : (liveFolder(lib.library, folderId)?.sort ?? 'date-desc'));
 	const manual = $derived(inFolder && sort === 'manual');
+	/** What the list shows: when it changes, the list starts again from its first rows. */
+	const listView = $derived(searching ? `search:${query}` : `${shown}:${inFolder ? folderId : inTag ? chosenTag : ''}:${sort}`);
+	let list: BookmarkList | undefined = $state();
 	/** The bookmark in the edit panel, until it is deleted or moved to Trash. */
 	const edited = $derived.by(() => {
 		const b = editing ? lib.library.bookmarks.get(editing) : undefined;
@@ -365,9 +368,9 @@
 		if (b && inView && sameUrlKey(inView.url) === sameUrlKey(b.url)) {
 			tab = 'save';
 			await tick();
-			// The bookmark's title (focusing it doesn't bring up the on-screen keyboard), or the unsaved page's first field.
+			// The bookmark's title, ready to be changed (the side panel has no on-screen keyboard), or the unsaved page's first field.
 			const panel = document.getElementById('save-panel');
-			(panel?.querySelector<HTMLElement>('[data-title-button]') ?? panel?.querySelector<HTMLElement>('input'))?.focus();
+			(panel?.querySelector<HTMLElement>('[data-title-input]') ?? panel?.querySelector<HTMLElement>('input'))?.focus();
 			return;
 		}
 		tab = 'library';
@@ -436,13 +439,16 @@
 	}
 
 	async function edit(id: string) {
+		// Opened from the keyboard (the trigger shows a focus ring), the heading shows one too; after a click or tap, not.
+		const keyboard = !!document.activeElement?.matches(':focus-visible');
 		editTop = Math.max(0, tabsEl?.getBoundingClientRect().bottom ?? 0);
 		editing = id;
 		adding = null;
 		pane = 'edit';
+		list?.show([id]);
 		await tick();
-		// The title, which is a button: no field takes focus, so the on-screen keyboard doesn't come up.
-		document.getElementById('edit-panel')?.querySelector<HTMLElement>('[data-title-button]')?.focus();
+		// The pane's heading: no field takes focus, so the on-screen keyboard doesn't come up.
+		document.getElementById('edit-panel')?.querySelector<HTMLElement>('[data-pane-focus]')?.focus(keyboard ? undefined : { focusVisible: false });
 	}
 
 	/** Opens the edit pane on a new bookmark, in the folder in view (Unsorted from All bookmarks or a tag). */
@@ -472,6 +478,7 @@
 		editing = null;
 		adding = null;
 		pane = 'list';
+		if (id) list?.show([id]);
 		await tick();
 		document.querySelector<HTMLElement>(id ? `[data-bookmark="${id}"]` : 'button.add')?.focus();
 	}
@@ -741,6 +748,7 @@
 		const folder = folderId;
 		if (!(await attempt((l, now) => placeBookmarks(l, [id], folder, to, now)))) return;
 		announcement = `Moved to ${to + 1} of ${bookmarks.length}.`;
+		list?.show([id]);
 		keepFocus(was, `[data-bookmark="${id}"]`);
 	}
 
@@ -857,7 +865,7 @@
 	}
 
 	/** What to focus once the Move to… dialog has closed (the browser first puts focus back on what opened it). */
-	let afterMove: (() => void) | null = null;
+	let afterMove: (() => void | Promise<void>) | null = null;
 
 	/**
 	 * After a move from the Move to… dialog: open the folder things went into (moved to the top level, folders stay where
@@ -879,7 +887,9 @@
 			afterMove = () => document.querySelector<HTMLElement>(`[role="tree"] [role="treeitem"][data-id="${ids[0]}"]`)?.focus();
 		} else {
 			const moving = new Set(ids);
-			afterMove = () => {
+			afterMove = async () => {
+				list?.show(ids);
+				await tick();
 				const row = [...document.querySelectorAll<HTMLElement>('li[data-drop-kind="bookmark"]')].find((li) => moving.has(li.dataset.dropId ?? ''));
 				row?.querySelector<HTMLElement>('[data-bookmark]')?.focus();
 			};
@@ -1116,7 +1126,7 @@
 							expanded.add(id);
 						}} />
 					{:else}
-						<BookmarkList library={lib.library} {bookmarks} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} ontag={openTag} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
+						<BookmarkList bind:this={list} library={lib.library} {bookmarks} view={listView} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} ontag={openTag} onmenu={bookmarkMenu} onreorder={reorderBookmark}>
 							{#snippet empty()}
 								{#if searching}
 									No bookmarks match "{query.trim()}". Search looks at titles, addresses, notes and tags in every folder.
@@ -1483,8 +1493,10 @@
 	.pane:last-child {
 		border-right: none;
 	}
+	/* The scrollbar's room is kept while the folders fit, so folding or opening them doesn't shift the rows sideways. */
 	.tree-pane {
 		padding: var(--space-3) var(--space-2);
+		scrollbar-gutter: stable;
 	}
 	/* The gear sits at the end, with the drawer's close button, when there is one, at the start. */
 	.side-top :global(.settings-button) {
@@ -1744,6 +1756,7 @@
 		width: min(20rem, 85vw);
 		overflow-y: auto;
 		overscroll-behavior: contain;
+		scrollbar-gutter: stable;
 		padding: var(--space-3) var(--space-2);
 		background: var(--bg);
 		box-shadow: var(--shadow-float);

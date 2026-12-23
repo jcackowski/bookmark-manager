@@ -79,13 +79,17 @@
 {/if}
 
 <style>
-	/* The field looks like the text inputs around it, holding the tags as labels like those on a bookmark row. */
+	/* The field looks like the text inputs around it, holding the tags as labels like those on a bookmark row. The
+	   labels sit as far from its sides as from its top and bottom, so `--pad` is the room above a row of them. */
 	.field {
+		--pad: calc((var(--target) - 2px - var(--space-6)) / 2);
 		flex-wrap: wrap;
 		justify-content: flex-start;
 		gap: var(--space-1);
 		width: 100%;
-		padding: var(--space-1) var(--space-3);
+		/* Not global.css's .field, which spaces whole fields: the field around this one does that. */
+		margin: 0;
+		padding: var(--pad);
 		text-align: start;
 		font-weight: 400;
 	}
@@ -95,7 +99,9 @@
 	.field:disabled:hover {
 		background: var(--surface);
 	}
+	/* Plain text lines up with the text in the inputs around it. */
 	.empty {
+		padding-inline: calc(var(--space-3) - var(--pad));
 		color: var(--text-2);
 	}
 	.tag {

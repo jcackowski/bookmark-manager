@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import X from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
 	import { getBackStack } from '#lib/ui/back-stack.ts';
@@ -16,7 +17,9 @@
 	 * wider, and in narrow windows fills the window, sliding in from the right and back out unless opened from the
 	 * keyboard; there a swipe right moves it with the finger and closes it, and Back closes it. A large dialog scrolls
 	 * as a whole under a header that stays put: the title and `top`, such as a filter box. `closeButton` puts a close
-	 * × beside the title, and `icon` a decorative picture before it. Inside a large dialog, `--dialog-top` is the header's
+	 * × beside the title, and `icon` a decorative picture before it; with `back`, a large dialog filling a narrow window
+	 * has a ← Back at the start of its title row in place of ×, since it slid in like a screen of its own. A large dialog
+	 * that doesn't fill the window also closes on a click outside it. Inside a large dialog, `--dialog-top` is the header's
 	 * height, for anything that sticks under it. Opened by touch, no text box takes focus (so the on-screen keyboard stays down): the element
 	 * marked `data-touch-focus` does, else the title, and closing gives focus back without a focus ring.
 	 */
@@ -24,6 +27,8 @@
 		title: string;
 		large?: boolean;
 		closeButton?: boolean;
+		/** Where the dialog fills a narrow window, ← Back at the start in place of ×; needs `large` and `closeButton`. */
+		back?: boolean;
 		/** A decorative picture before the title; needs `closeButton`. */
 		icon?: Snippet;
 		/** Shown under the title, in the header that stays put while a large dialog scrolls. */
@@ -32,7 +37,7 @@
 		children: Snippet<[() => void]>;
 	}
 
-	let { title, large = false, closeButton = false, icon, top, onclose, children }: Props = $props();
+	let { title, large = false, closeButton = false, back: backButton = false, icon, top, onclose, children }: Props = $props();
 
 	const id = $props.id();
 	let dialog: HTMLDialogElement | undefined = $state();
@@ -51,6 +56,17 @@
 	/** Opened by a tap, not the keyboard or a mouse; and what had focus then. */
 	let touchOpened = false;
 	let opener: HTMLElement | null = null;
+
+	/** A press began outside the dialog, on its backdrop; a click outside closes a large dialog only when it did. */
+	let pressedOutside = false;
+
+	/** Whether a pointer event is on the backdrop: the dialog's own box doesn't cover it. */
+	function outside(e: MouseEvent) {
+		const d = e.currentTarget as HTMLDialogElement;
+		if (e.target !== d) return false;
+		const r = d.getBoundingClientRect();
+		return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+	}
 
 	/** Whether this dialog fills a narrow window: large, below 680px. */
 	function fillsWindow() {
@@ -123,6 +139,12 @@
 	style:translate={pulled === null ? undefined : `${pulled}px 0`}
 	style:--backdrop-opacity={pulled === null || !dialog ? undefined : 1 - pulled / dialog.offsetWidth}
 	aria-labelledby="{id}-title"
+	onpointerdown={(e) => (pressedOutside = large && !fillsWindow() && outside(e))}
+	onclick={(e) => {
+		// A press that began inside (selecting text, say) and let go outside doesn't close it.
+		if (pressedOutside && outside(e)) close();
+		pressedOutside = false;
+	}}
 	oncancel={(e) => {
 		// Escape slides a sliding dialog out rather than closing it at once.
 		if (!slides(e.currentTarget)) return;
@@ -142,9 +164,12 @@
 	<div class="top" bind:offsetHeight={headerHeight}>
 		{#if closeButton}
 			<div class="head">
+				{#if backButton}
+					<Tip text="Back"><button type="button" class="icon-button back" aria-label="Back" onclick={close}><ArrowLeft /></button></Tip>
+				{/if}
 				{@render icon?.()}
 				<h2 id="{id}-title" tabindex="-1">{title}</h2>
-				<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
+				<Tip text="Close"><button type="button" class={['icon-button', 'close', backButton && 'has-back']} aria-label="Close" onclick={close}><X /></button></Tip>
 			</div>
 		{:else}
 			<h2 id="{id}-title" tabindex="-1">{title}</h2>
@@ -233,6 +258,23 @@
 	}
 	.head button {
 		margin-block: calc(-1 * var(--space-2));
+	}
+	.head .close {
 		margin-right: calc(-1 * var(--space-2));
+	}
+	.head .back {
+		margin-left: calc(-1 * var(--space-2));
+	}
+	/* Back only where a large dialog fills the window; there it takes ×'s place. */
+	.back {
+		display: none;
+	}
+	@media (max-width: 679px) {
+		dialog.large .back {
+			display: inline-flex;
+		}
+		dialog.large .close.has-back {
+			display: none;
+		}
 	}
 </style>

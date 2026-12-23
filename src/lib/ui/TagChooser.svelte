@@ -114,7 +114,7 @@
 	}
 </script>
 
-<Dialog title="Tags" large closeButton {onclose}>
+<Dialog title="Tags" large closeButton back {onclose}>
 	{#snippet top()}
 		<!-- In the dialog's header, which stays put while the tags scroll; the error shows under it, in view. -->
 		<!-- svelte-ignore a11y_autofocus -->

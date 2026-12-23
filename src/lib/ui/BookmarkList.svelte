@@ -3,6 +3,7 @@
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import type { Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 	import { folderPath, homeOf, tagsOf, type Library } from '#lib/core/library.ts';
 	import { shortDate } from '#lib/core/time.ts';
 	import { clippedUrl, shownHost, shownTitle, type BookmarkRecord } from '#lib/core/types.ts';
@@ -27,10 +28,14 @@
 	 * Rows drag (`drag`) to reorder or onto a folder: with a mouse from anywhere but the row's controls, on touch from
 	 * the grip that takes the "…" button's place in select mode. A chosen row drags every chosen row. Alt+Up and
 	 * Alt+Down on a row move it by one (`onreorder`): the way to reorder without dragging.
+	 *
+	 * A long list shows its first rows and adds more as it's scrolled toward the end, starting again when `view`
+	 * changes (another folder, tag, search or sort). `show` makes sure given rows are shown, before focus goes to one.
 	 */
 	let {
 		library,
 		bookmarks,
+		view,
 		selected,
 		showFolder = false,
 		menuFor,
@@ -44,6 +49,8 @@
 	}: {
 		library: Library;
 		bookmarks: BookmarkRecord[];
+		/** Names what the list shows; a change shows only the first rows again. */
+		view: string;
 		selected: string | null;
 		showFolder?: boolean;
 		/** The bookmark whose menu is open, if any. */
@@ -60,9 +67,41 @@
 		empty: Snippet;
 	} = $props();
 
+	/** How many rows are added at a time, and how far from the last one shown the next ones are added. */
+	const BATCH = 100;
+	const AHEAD = 20;
+	let limit = $derived.by(() => {
+		void view;
+		return BATCH;
+	});
+	/** Bookmarks asked for by `show`, kept shown until the view changes. */
+	let wanted = $derived.by((): string[] => {
+		void view;
+		return [];
+	});
+
 	const menuButton = (row: HTMLElement) => row.querySelector<HTMLElement>('[data-menu-button]')!;
 	const picking = $derived(selection.active('bookmark'));
 	const order = $derived(bookmarks.map((b) => b.id));
+	const count = $derived(Math.max(limit, ...wanted.map((id) => order.indexOf(id) + 1)));
+	const shown = $derived(count >= bookmarks.length ? bookmarks : bookmarks.slice(0, count));
+	/** Whether the next rows are added when row `i` comes into view: one a little before the end, for a steady scroll,
+	   and the last, for a jump to the end that skips over the first. */
+	const triggers = (i: number) => shown.length < bookmarks.length && (i === Math.max(0, shown.length - AHEAD) || i === shown.length - 1);
+
+	/** Shows these bookmarks' rows (and those before them); await `tick()` before looking for them. */
+	export function show(ids: string[]) {
+		wanted = [...wanted, ...ids];
+	}
+
+	/** Adds the next rows once this row comes into view, within a pane that scrolls or the window. */
+	const more: Attachment<HTMLElement> = (row) => {
+		const observer = new IntersectionObserver((entries) => {
+			if (entries.some((e) => e.isIntersecting)) limit = count + BATCH;
+		});
+		observer.observe(row);
+		return () => observer.disconnect();
+	};
 	/** The bookmark being edited, when it's in this list: a Ctrl- or Shift-click on a row builds on it. */
 	const current = $derived(selected && order.includes(selected) ? selected : null);
 
@@ -144,7 +183,7 @@
 		onpointermove={onPointerMove}
 		onpointerleave={() => (hovered = null)}
 	>
-		{#each bookmarks as b (b.id)}
+		{#each shown as b, i (b.id)}
 			{@const title = shownTitle(b)}
 			{@const rowTags = tagsOf(library, b)}
 			<!-- The row's click is a shortcut to Edit; the keyboard route is Edit in the row's menu. -->
@@ -165,6 +204,7 @@
 				onmousedown={(e) => e.shiftKey && e.preventDefault()}
 				{@attach menuTrigger((at, keyboard, row) => onmenu(b.id, at, menuButton(row), keyboard))}
 				{@attach drag.source(() => payload(b))}
+				{@attach triggers(i) ? more : undefined}
 			>
 				<!-- The checkbox lies in the thumbnail's corner, so showing it moves nothing; its label is the thumbnail's size. -->
 				<div class="lead">

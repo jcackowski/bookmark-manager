@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Check from '@lucide/svelte/icons/check';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -14,7 +15,7 @@
 	import { getToast } from '#lib/ui/toast.svelte.ts';
 
 	/**
-	 * Edits one bookmark: your own title (at the top, edited in place), its address, its folder, your notes and its tags.
+	 * Edits one bookmark: your own title, its folder, its tags, your notes and its address (first when adding).
 	 * There's no Save: the notes save a moment after you stop typing, the title and the address when you leave them (so
 	 * a half-typed address isn't refused), the folder and tags when they're chosen, and anything left when the panel
 	 * closes. `ontrash` moves the bookmark to Trash.
@@ -182,52 +183,61 @@
 	}
 </script>
 
-{#snippet title()}
-	<TitleField
-		title={fields.title}
-		pageTitle={bookmark.pageTitle}
-		url={bookmark.url}
-		placeholder="New bookmark"
-		onchange={(t) => {
-			fields.title = t;
-			void save(['title']);
-		}}
-	/>
+{#snippet address()}
+	<div class="field">
+		<label for="{id}-url">Address</label>
+		<input
+			id="{id}-url"
+			bind:value={fields.url}
+			onchange={() => void save(['url'])}
+			type="url"
+			inputmode="url"
+			autocomplete="off"
+			placeholder={isDraft ? 'https://' : undefined}
+			aria-invalid={urlError ? 'true' : undefined}
+			aria-describedby={urlError ? `${id}-url-error` : undefined}
+		/>
+		<!-- Always in the page, so the alert is read out when it fills; it takes no room while empty. -->
+		<p id="{id}-url-error" class="url-error error" role="alert">{urlError}</p>
+	</div>
 {/snippet}
 
 <section class="panel" aria-labelledby="{id}-heading">
+	<!-- Back at the start where the pane fills a narrow window (it slid in like a screen of its own), else × at the end. -->
 	<div class="head">
-		{#if heading}
-			<div class="heading-at">{@render heading(`${id}-heading`)}</div>
-		{:else}
-			<!-- The title under this row stands in for the heading on screen; the panel keeps its name for screen readers. -->
-			<svelte:element this={`h${headingLevel}`} id="{id}-heading" class="visually-hidden">{isDraft ? 'Add bookmark' : 'Edit bookmark'}</svelte:element>
+		{#if onclose}
+			<Tip text="Back"><button type="button" class="icon-button back" aria-label="Back" onclick={close}><ArrowLeft /></button></Tip>
 		{/if}
+		<div class="heading-at">
+			{#if heading}
+				{@render heading(`${id}-heading`)}
+			{:else}
+				<!-- Takes focus as the pane opens (no field does, so the on-screen keyboard stays down). -->
+				<svelte:element this={`h${headingLevel}`} id="{id}-heading" class="heading" tabindex="-1" data-pane-focus>{isDraft ? 'Add bookmark' : 'Edit bookmark'}</svelte:element>
+			{/if}
+		</div>
 		<!-- In the header, which is always the close button's height, so it comes and goes without moving anything. -->
 		<span class={['saved', saved && 'shown']} aria-hidden="true"><Check />Saved</span>
 		<span class="visually-hidden" role="status">{saved ? 'Saved' : ''}</span>
 		{#if onclose}
-			<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
+			<Tip text="Close"><button type="button" class="icon-button close" aria-label="Close" onclick={close}><X /></button></Tip>
 		{/if}
 	</div>
 	<form onsubmit={(e) => e.preventDefault()} novalidate>
-		<!-- Its own row under the header, so a long title has the pane's whole width. -->
-		<div class="field">{@render title()}</div>
+		<!-- Filing first, as saving a page is mostly choosing where it goes; a new bookmark needs its address first. -->
+		{#if isDraft}{@render address()}{/if}
 		<div class="field">
-			<label for="{id}-url">Address</label>
-			<input
-				id="{id}-url"
-				bind:value={fields.url}
-				onchange={() => void save(['url'])}
-				type="url"
-				inputmode="url"
-				autocomplete="off"
-				placeholder={isDraft ? 'https://' : undefined}
-				aria-invalid={urlError ? 'true' : undefined}
-				aria-describedby={urlError ? `${id}-url-error` : undefined}
+			<label for="{id}-title">Title</label>
+			<TitleField
+				id="{id}-title"
+				title={fields.title}
+				pageTitle={bookmark.pageTitle}
+				url={bookmark.url}
+				onchange={(t) => {
+					fields.title = t;
+					void save(['title']);
+				}}
 			/>
-			<!-- Always in the page, so the alert is read out when it fills; it takes no room while empty. -->
-			<p id="{id}-url-error" class="url-error error" role="alert">{urlError}</p>
 		</div>
 		<div class="field">
 			<label for="{id}-folder" id="{id}-folder-label">Folder</label>
@@ -242,13 +252,14 @@
 			/>
 		</div>
 		<div class="field">
-			<label for="{id}-notes">Notes</label>
-			<textarea id="{id}-notes" bind:value={fields.notes} oninput={typed}></textarea>
-		</div>
-		<div class="field">
 			<label for="{id}-tags" id="{id}-tags-label">Tags</label>
 			<TagPicker id="{id}-tags" {bookmark} disabledText={isDraft ? 'Add an address first' : undefined} onsaved={showSaved} />
 		</div>
+		<div class="field">
+			<label for="{id}-notes">Notes</label>
+			<textarea id="{id}-notes" bind:value={fields.notes} oninput={typed}></textarea>
+		</div>
+		{#if !isDraft}{@render address()}{/if}
 		{#if !isDraft}
 			<div class="actions">
 				<button type="button" class="danger" onclick={ontrash}><Trash2 />Move to Trash</button>
@@ -264,18 +275,40 @@
 	.panel {
 		padding: var(--space-4);
 	}
-	/* "Saved" at the start (where the side panel's status sits, before it) and × at the end. */
+	/* The heading, then "Saved" and × at the end. The buttons reach into the padding so their icons line up with the
+	   fields' edges. */
 	.head {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-2);
 		min-height: var(--target);
-		margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) var(--space-1) 0;
+		margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) var(--space-3) 0;
 	}
 	.heading-at {
 		flex: 1;
 		min-width: 0;
+	}
+	.heading {
+		margin: 0;
+		font-family: var(--font-read);
+		font-size: var(--step-2);
+		font-weight: 600;
+	}
+	.back {
+		display: none;
+		margin-left: calc(-1 * var(--space-2));
+	}
+	/* A narrow window: the pane fills it, with Back at the start in place of ×. */
+	@media (max-width: 679px) {
+		.back {
+			display: inline-flex;
+		}
+		.close {
+			display: none;
+		}
+		.head {
+			margin-right: 0;
+		}
 	}
 	.saved {
 		display: inline-flex;

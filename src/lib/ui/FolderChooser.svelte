@@ -220,7 +220,7 @@
 	}
 </script>
 
-<Dialog {title} large closeButton {onclose}>
+<Dialog {title} large closeButton back {onclose}>
 	{#snippet top()}
 		<!-- In the dialog's header, which stays put while the folders scroll; the error shows under it, in view. -->
 		<!-- svelte-ignore a11y_autofocus -->
