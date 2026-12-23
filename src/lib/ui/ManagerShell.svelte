@@ -19,7 +19,7 @@
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/global.css';
 	import { onMount, tick } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import {
 		bookmarkInTrash,
 		bookmarksIn,
@@ -186,6 +186,8 @@
 	const tagListSort = new TagSortState('tag-list-sort');
 	/** How bookmarks are listed on this device, in every list of them. */
 	const display = new DisplayState('bookmark-display');
+	/** The shapes of the preview images loaded this visit, by address, as BookmarkList learns them. */
+	const imageShapes = new SvelteMap<string, number>();
 	let editing = $state<string | null>(null);
 	/** While a new bookmark is being filled in, in the edit pane: the folder it starts in. */
 	let adding = $state<string | null>(null);
@@ -485,6 +487,7 @@
 		pane = 'edit';
 		list?.show([id]);
 		await tick();
+		if (editBeside) list?.keepInView(id);
 		// The pane's heading: no field takes focus, so the on-screen keyboard doesn't come up.
 		document.getElementById('edit-panel')?.querySelector<HTMLElement>('[data-pane-focus]')?.focus(keyboard ? undefined : { focusVisible: false });
 	}
@@ -513,12 +516,14 @@
 
 	async function closeEdit() {
 		const id = editing;
+		const beside = editBeside;
 		editing = null;
 		adding = null;
 		pane = 'list';
 		if (id) list?.show([id]);
 		await tick();
 		document.querySelector<HTMLElement>(id ? `[data-bookmark="${id}"]` : 'button.add')?.focus();
+		if (id && beside) list?.keepInView(id);
 	}
 
 	/** A swipe left on the open drawer or its scrim pushes it shut, following the finger. */
@@ -818,7 +823,7 @@
 	}
 
 	function bookmarkPlace(id: string): Place | null {
-		return manual ? { index: bookmarks.findIndex((b) => b.id === id), count: bookmarks.length, across: display.current.layout === 'grid' } : null;
+		return manual ? { index: bookmarks.findIndex((b) => b.id === id), count: bookmarks.length, across: display.current.layout === 'grid' || display.current.layout === 'masonry' } : null;
 	}
 
 	function folderPlace(id: string): Place {
@@ -1262,7 +1267,7 @@
 							expanded.add(id);
 						}} />
 					{:else}
-						<BookmarkList bind:this={list} library={lib.library} {bookmarks} view={listView} display={display.current} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} ontag={openTag} onmenu={bookmarkMenu} onreorder={reorderBookmark} ontrash={trashBookmarkAndTell}>
+						<BookmarkList bind:this={list} library={lib.library} {bookmarks} view={listView} display={display.current} {imageShapes} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} ontag={openTag} onmenu={bookmarkMenu} onreorder={reorderBookmark} ontrash={trashBookmarkAndTell}>
 							{#snippet empty()}
 								{#if searching}
 									No bookmarks match "{query.trim()}". Search looks at titles, addresses, notes and tags in every folder.

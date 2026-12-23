@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Tip from '#lib/ui/Tip.svelte';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
@@ -14,6 +15,7 @@
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
 	import type { SelectionState } from '#lib/ui/selection.svelte.ts';
+	import { placeCards, type Placement } from './masonry.ts';
 	import Thumbnail from './Thumbnail.svelte';
 
 	/**
@@ -26,6 +28,8 @@
 	 * if they're on. Compact has a line for each: the site's icon, title, site and date.
 	 * Grid has a card for each, all of one height, with the preview image on top, in as many columns as fit (up to
 	 * `display.columns`); they read across, in the list's order.
+	 * Masonry has cards as tall as what's in them, with the whole image and title: each goes in the column that ends
+	 * highest. A bookmark with no image to show is a short card there, its site's icon beside its title.
 	 *
 	 * The list is a size container (`bookmarks`), so its layout follows its own width rather than the window's. From
 	 * 560px wide, a mouse hovering a row in List also shows Edit (`onedit`) and Move to Trash (`ontrash`) before "…": pointer
@@ -49,6 +53,7 @@
 		bookmarks,
 		view,
 		display,
+		imageShapes,
 		selected,
 		showFolder = false,
 		menuFor,
@@ -66,6 +71,8 @@
 		/** Names what the list shows; a change shows only the first rows again. */
 		view: string;
 		display: Display;
+		/** Each preview image's width over its height, by address, once it has loaded; 0 when it wouldn't. */
+		imageShapes: Map<string, number>;
 		selected: string | null;
 		showFolder?: boolean;
 		/** The bookmark whose menu is open, if any. */
@@ -102,10 +109,50 @@
 	const grid = $derived(display.layout === 'grid');
 	let width = $state(0);
 	const columns = $derived(columnsFor(width, display.columns));
+
+	const masonry = $derived(display.layout === 'masonry');
+	/** Each card's height in Masonry, and how many columns there were when it was measured. */
+	const heights = new Map<string, { height: number; columns: number }>();
+	/** Counts the measurements, so the cards are placed again after each. */
+	let measured = $state(0);
+	let measurements = 0;
+
+	/** How far down the list has been in view, with this view and number of columns. */
+	let seen = { of: '', depth: 0 };
+
+	function sized(card: HTMLElement, height: number) {
+		const of = `${columns} ${view}`;
+		seen = { of, depth: Math.max(seen.of === of ? seen.depth : 0, innerHeight - card.parentElement!.getBoundingClientRect().top) };
+		heights.set(card.dataset.dropId!, { height, columns });
+		measured = ++measurements;
+	}
+	const resized = new ResizeObserver((entries) => {
+		for (const e of entries) sized(e.target as HTMLElement, e.borderBoxSize[0]!.blockSize);
+	});
+	/** Keeps a card's height known. It's measured at once, so a card just added is in place before anything scrolls to it. */
+	const measure: Attachment<HTMLElement> = (card) => {
+		const id = card.dataset.dropId!;
+		untrack(() => sized(card, card.getBoundingClientRect().height));
+		resized.observe(card);
+		return () => {
+			resized.unobserve(card);
+			heights.delete(id);
+		};
+	};
 	const picking = $derived(selection.active('bookmark'));
 	const order = $derived(bookmarks.map((b) => b.id));
 	const count = $derived(Math.max(limit, ...wanted.map((id) => order.indexOf(id) + 1)));
 	const shown = $derived(count >= bookmarks.length ? bookmarks : bookmarks.slice(0, count));
+	/** The last placement made from heights that were all measured with these columns: what later ones keep to. */
+	let settled: Placement | null = null;
+	const placed = $derived.by(() => {
+		void measured;
+		if (!masonry) return null;
+		const known = shown.map((b) => heights.get(b.id));
+		const p = placeCards(shown.map((b, i) => ({ id: b.id, height: known[i]?.height ?? 0 })), columns, settled, seen.depth);
+		if (known.every((k) => k?.columns === columns)) settled = p;
+		return p;
+	});
 	/** Whether the next rows are added when row `i` comes into view: one a little before the end, for a steady scroll,
 	   and the last, for a jump to the end that skips over the first. */
 	const triggers = (i: number) => shown.length < bookmarks.length && (i === Math.max(0, shown.length - AHEAD) || i === shown.length - 1);
@@ -113,6 +160,14 @@
 	/** Shows these bookmarks' rows (and those before them); await `tick()` before looking for them. */
 	export function show(ids: string[]) {
 		wanted = [...wanted, ...ids];
+	}
+
+	/** Keeps a bookmark in view as the edit panel opens or closes beside the list, which can change how many columns fit. */
+	export function keepInView(id: string) {
+		// The new width is laid out in the first frame, so the card is in its new place by the second.
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => document.querySelector(`li[data-drop-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }))
+		);
 	}
 
 	/** Adds the next rows once this row comes into view, within a pane that scrolls or the window. */
@@ -199,8 +254,9 @@
 {:else}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<ul
-		class={['list', display.layout, picking && 'picking', { 'with-folder': showFolder, 'with-notes': display.notes, 'with-tags': display.tags }]}
+		class={['list', display.layout, (grid || masonry) && 'cards', picking && 'picking', { 'with-folder': showFolder, 'with-notes': display.notes, 'with-tags': display.tags }]}
 		style:--columns={columns}
+		style:--height={placed ? `${placed.height}px` : undefined}
 		bind:clientWidth={width}
 		onkeydown={onListKey}
 		onpointermove={onPointerMove}
@@ -212,11 +268,14 @@
 			{@const notes = display.notes && !compact ? b.notes.trim() : ''}
 			<!-- The row's click is a shortcut to Edit; the keyboard route is Edit in the row's menu. -->
 			{@const picked = selection.has('bookmark', b.id)}
+			<!-- Shown by its site's icon alone, a line of text tall: always in Compact, and in Masonry without an image. -->
+			{@const byIcon = compact || (masonry && (!b.image || imageShapes.get(b.image) === 0))}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<li
 				class={{
 					selected: b.id === selected,
 					picked,
+					'by-icon': byIcon,
 					'will-choose': preview?.choose && preview.ids.has(b.id),
 					'will-let-go': preview && !preview.choose && preview.ids.has(b.id),
 					'menu-open': b.id === menuFor,
@@ -224,17 +283,27 @@
 				}}
 				data-drop-kind="bookmark"
 				data-drop-id={b.id}
+				style:--column={placed?.column[i]}
+				style:--top={placed ? `${placed.top[i]}px` : undefined}
 				data-drop-axis={grid && columns > 1 ? 'x' : undefined}
 				onclick={(e) => onRowClick(e, b.id)}
 				onmousedown={(e) => e.shiftKey && e.preventDefault()}
 				{@attach menuTrigger((at, keyboard, row) => onmenu(b.id, at, menuButton(row), keyboard))}
 				{@attach drag.source(() => payload(b))}
+				{@attach masonry ? measure : undefined}
 				{@attach triggers(i) ? more : undefined}
 			>
-				<!-- The checkbox lies over the thumbnail (in its corner, or in Compact in the icon's place), so showing it moves
+				<!-- The checkbox lies over the thumbnail (in its corner, or in the icon's place where there's only that), so showing it moves
 				     nothing. -->
 				<div class="lead">
-					<span class="thumb-at"><Thumbnail url={b.url} image={compact ? '' : b.image} icon={b.icon} shape={compact ? 'line' : grid ? 'card' : 'row'} fit={display.images} /></span>
+					<span class="thumb-at"><Thumbnail
+							url={b.url}
+							image={byIcon ? '' : b.image}
+							icon={b.icon}
+							shape={byIcon ? 'line' : grid ? 'card' : masonry ? 'natural' : 'row'}
+							ratio={imageShapes.get(b.image)}
+							onshape={(ratio) => imageShapes.set(b.image, ratio)}
+						/></span>
 					<label class="pick">
 						<input
 							type="checkbox"
@@ -612,45 +681,62 @@
 		margin-block: 0;
 	}
 	/* The checkbox takes the icon's place, as in the folder tree; its label reaches past the icon to a full target. */
-	.compact .pick {
+	.by-icon .pick {
 		inset: calc((var(--space-6) - var(--target)) / 2);
 		margin: 0;
 		place-items: center;
 	}
-	.compact .pick input {
+	.by-icon .pick input {
 		box-shadow: none;
 		translate: none;
 	}
-	.compact .lead {
+	.by-icon .lead {
 		outline-offset: 0;
 	}
-	.compact .picked .lead {
+	.by-icon.picked .lead {
 		outline: none;
 	}
-	.compact.picking .thumb-at {
+	.picking .by-icon .thumb-at {
 		visibility: hidden;
 	}
 	@media (hover: hover) and (pointer: fine) {
-		.compact > li:hover .thumb-at,
-		.compact > li:focus-within .thumb-at {
+		.by-icon:hover .thumb-at,
+		.by-icon:focus-within .thumb-at {
 			visibility: hidden;
 		}
 	}
 
-	/* Grid: a card for each bookmark. Cards meet, with the space between them inside each one, so a drag is always over
-	   a card and the drop line falls midway between two images. The padding lines the images up with the toolbar. */
+	/* Grid and Masonry: a card for each bookmark. Cards meet, with the space between them inside each one, so a drag is
+	   always over a card and the drop line falls midway between two images. The padding lines the images up with the
+	   toolbar. */
+	.cards {
+		--side: var(--space-2);
+		padding: var(--space-2) var(--side);
+	}
+	@container list-pane (max-width: 679px) {
+		.cards {
+			--side: var(--space-1);
+		}
+	}
 	.grid {
 		display: grid;
 		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
 		grid-auto-rows: 1fr;
-		padding: var(--space-2);
 	}
-	@container list-pane (max-width: 679px) {
-		.grid {
-			padding-inline: var(--space-1);
-		}
+	/* Each card is put where `placeCards` says, so they stay in the list's order for the keyboard and screen readers. */
+	.masonry {
+		position: relative;
+		flex: none;
+		height: calc(var(--height) + 2 * var(--space-2));
 	}
-	.grid > li {
+	.masonry > li {
+		--card: calc((100% - 2 * var(--side)) / var(--columns));
+		position: absolute;
+		left: calc(var(--side) + var(--column) * var(--card));
+		top: calc(var(--space-2) + var(--top));
+		width: var(--card);
+	}
+	.cards > li {
 		display: grid;
 		grid-template: auto 1fr / minmax(0, 1fr);
 		gap: var(--space-2);
@@ -658,14 +744,16 @@
 		border-bottom: none;
 		border-radius: var(--radius);
 	}
-	.grid .thumb-at {
+	.cards .thumb-at {
 		width: 100%;
 	}
 	/* Room for everything a card can show, whether or not this bookmark has it: every card is the same height, and
 	   adding more of them never changes it. Two lines of title, one or two of site, date and folder, two of notes, one
 	   row of tags. */
-	.grid .text {
+	.cards .text {
 		grid-area: 2 / 1;
+	}
+	.grid .text {
 		--room: calc(2.7 * var(--step-1) + 1.5 * var(--step--1));
 		--folder-room: 0rem;
 		--notes-room: 0rem;
@@ -687,14 +775,21 @@
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 		overflow: hidden;
+	}
+	/* Only as wide as its words, so the space after them opens the edit panel, and clear of "…". */
+	.cards .title {
+		width: fit-content;
 		margin-right: var(--target);
 	}
+	.masonry .title {
+		display: block;
+	}
 	/* The site gives way to the date, and the folder has a line of its own, which has no say in their widths. */
-	.grid .meta {
+	.cards .meta {
 		display: grid;
 		grid-template-columns: minmax(0, max-content) 1fr;
 	}
-	.grid .folder {
+	.cards .folder {
 		grid-column: 1 / -1;
 		contain: inline-size;
 		overflow: hidden;
@@ -707,22 +802,32 @@
 		overflow: hidden;
 	}
 	/* In the image's corner, a target in size: the rest of the image opens the edit panel, as the card does. */
-	.grid .pick {
+	.cards > li:not(.by-icon) .pick {
 		inset: 0 auto auto 0;
 		place-items: center;
 		width: var(--target);
 		height: var(--target);
 		margin: 0;
 	}
-	.grid .pick input {
+	.cards .pick input {
 		translate: none;
 	}
 	/* Beside the title only, so the lines under it have the card's whole width. */
-	.grid .more,
-	.grid .grip {
+	.cards .more,
+	.cards .grip {
 		grid-area: 2 / 1;
 		place-self: start end;
 		margin-right: calc(-1 * var(--space-1));
+	}
+	/* Masonry without an image: the icon beside the title. */
+	.masonry > .by-icon {
+		grid-template: auto / auto minmax(0, 1fr);
+	}
+	.masonry .by-icon .thumb-at {
+		width: auto;
+	}
+	.masonry .by-icon :is(.text, .more, .grip) {
+		grid-area: 1 / 2;
 	}
 	.empty {
 		padding: var(--space-6) var(--space-4);

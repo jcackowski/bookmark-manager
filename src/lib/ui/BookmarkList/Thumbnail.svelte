@@ -1,20 +1,29 @@
 <script lang="ts">
-	import type { ImageFit } from '#lib/ui/display.svelte.ts';
+	import { tileRatio } from './masonry.ts';
 
 	/**
 	 * A bookmark's preview image; else its site's icon, small in the middle of the tile; else the first letter of its
 	 * site. Each falls back to the next when it's missing or won't load (some sites refuse other sites' pages).
 	 * `shape` is the tile's: at the start of a row, a line of text tall (for the icon or letter alone), or across the top
-	 * of a card, where its height is set before the image loads. `fit` shows the whole image instead of cropping it to
-	 * fill the tile. Decorative: the row's title says what it is.
+	 * of a card, cropped to a height set before the image loads (`card`) or whole, in the image's own shape (`natural`).
+	 * That shape is `ratio`, width over height, once it's known: `onshape` reports it as the image loads, or 0 when it
+	 * won't. Decorative: the row's title says what it is.
 	 */
 	let {
 		url,
 		image,
 		icon,
 		shape = 'row',
-		fit = 'fill'
-	}: { url: string; image: string; icon: string; shape?: 'row' | 'line' | 'card'; fit?: ImageFit } = $props();
+		ratio,
+		onshape
+	}: {
+		url: string;
+		image: string;
+		icon: string;
+		shape?: 'row' | 'line' | 'card' | 'natural';
+		ratio?: number;
+		onshape?: (ratio: number) => void;
+	} = $props();
 
 	/** The addresses that failed to load, so a new address gets a fresh try. */
 	let failedImage = $state('');
@@ -32,9 +41,25 @@
 	});
 </script>
 
-<span class={['thumb', shape]} aria-hidden="true">
+<span class={['thumb', shape]} style:aspect-ratio={shape === 'natural' ? tileRatio(ratio) : undefined} aria-hidden="true">
 	{#if showImage}
-		<img class={fit} src={image} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (failedImage = image)} />
+		<img
+			class={{ whole: shape === 'natural' && ratio && ratio !== tileRatio(ratio) }}
+			src={image}
+			alt=""
+			loading="lazy"
+			decoding="async"
+			referrerpolicy="no-referrer"
+			draggable="false"
+			onload={(e) => {
+				const { naturalWidth: w, naturalHeight: h } = e.currentTarget as HTMLImageElement;
+				if (w && h) onshape?.(w / h);
+			}}
+			onerror={() => {
+				failedImage = image;
+				onshape?.(0);
+			}}
+		/>
 	{:else if showIcon}
 		<img class="icon" src={icon} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (failedIcon = icon)} />
 	{:else}
@@ -63,7 +88,8 @@
 		height: 100%;
 		object-fit: cover;
 	}
-	img.fit {
+	/* Too tall for its tile, which stops at twice its width: shown whole inside it. */
+	img.whole {
 		object-fit: contain;
 	}
 	/* Icons are small and often low-resolution, so they keep their shape at about half the tile, never stretched, on a
@@ -98,14 +124,17 @@
 		width: 100%;
 		height: 100%;
 	}
-	.thumb.card {
+	.thumb.card,
+	.thumb.natural {
 		position: relative;
 		width: 100%;
 		height: auto;
+	}
+	.thumb.card {
 		aspect-ratio: 16 / 9;
 		font-size: var(--space-6);
 	}
-	.card img:not(.icon) {
+	:is(.card, .natural) img:not(.icon) {
 		position: absolute;
 		inset: 0;
 	}

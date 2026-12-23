@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { CARD_MIN, columnsFor, DISPLAY_DEFAULT, displayFrom } from '#lib/ui/display.svelte.ts';
 
 describe('displayFrom', () => {
-	it('is a list with tags, no notes and cropped images when nothing is kept', () => {
-		expect(displayFrom(null)).toEqual({ layout: 'list', notes: false, tags: true, columns: 3, images: 'fill' });
+	it('is a list with tags and no notes when nothing is kept', () => {
+		expect(displayFrom(null)).toEqual({ layout: 'list', notes: false, tags: true, columns: 3 });
 	});
 
 	it('reads kept choices back', () => {
-		const kept = { layout: 'grid', notes: true, tags: false, columns: 5, images: 'fit' };
+		const kept = { layout: 'masonry', notes: true, tags: false, columns: 5 };
 		expect(displayFrom(JSON.stringify(kept))).toEqual(kept);
 	});
 
 	it('takes the default for each choice that is missing or not offered, and keeps the others', () => {
 		expect(displayFrom('{"notes":true}')).toEqual({ ...DISPLAY_DEFAULT, notes: true });
-		expect(displayFrom('{"layout":"masonry","notes":"yes","tags":false,"other":1}')).toEqual({ ...DISPLAY_DEFAULT, tags: false });
+		expect(displayFrom('{"layout":"mosaic","notes":"yes","tags":false,"other":1}')).toEqual({ ...DISPLAY_DEFAULT, tags: false });
 	});
 
 	it('takes only a whole number of columns from 1 to 6', () => {

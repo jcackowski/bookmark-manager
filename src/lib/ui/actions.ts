@@ -6,7 +6,6 @@ import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 import Columns3 from '@lucide/svelte/icons/columns-3';
 import Copy from '@lucide/svelte/icons/copy';
 import Flame from '@lucide/svelte/icons/flame';
-import ImageIcon from '@lucide/svelte/icons/image';
 import Merge from '@lucide/svelte/icons/merge';
 import ExternalLink from '@lucide/svelte/icons/external-link';
 import FolderInput from '@lucide/svelte/icons/folder-input';
@@ -21,7 +20,7 @@ import X from '@lucide/svelte/icons/x';
 import { FOLDER_SORTS, SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type Sort, type TagRecord } from '#lib/core/types.ts';
 import type { MenuEntry } from '#lib/ui/menu.svelte.ts';
 import { LIST_SORTS, TAG_SORT_LABELS, TAG_SORTS, type TagSort } from '#lib/ui/device-sort.svelte.ts';
-import { COLUMNS, IMAGE_FITS, LAYOUTS, type Display, type ImageFit, type Layout } from '#lib/ui/display.svelte.ts';
+import { COLUMNS, LAYOUTS, type Display, type Layout } from '#lib/ui/display.svelte.ts';
 import { fitWidth, type WidthLimits } from '#lib/ui/pane-width.svelte.ts';
 
 /**
@@ -152,13 +151,12 @@ export function tagActions(t: TagRecord, tagCount: number, h: TagHandlers): Menu
 	];
 }
 
-export const LAYOUT_LABELS: Record<Layout, string> = { list: 'List', compact: 'Compact', grid: 'Grid' };
-const FIT_LABELS: Record<ImageFit, string> = { fill: 'Fill (cropped)', fit: 'Fit (whole image)' };
+export const LAYOUT_LABELS: Record<Layout, string> = { list: 'List', compact: 'Compact', grid: 'Grid', masonry: 'Masonry' };
 
 /**
- * The Display menu: how bookmarks are listed. It stays open as options are set. Compact has no room for notes,
- * tags or preview images, so they can't be set there; what they're set to still shows, and holds for the other
- * layouts. Only Grid has columns.
+ * The Display menu: how bookmarks are listed. It stays open as options are set. Compact has no room for notes or
+ * tags, so they can't be set there; what they're set to still shows, and holds for the other layouts. Only Grid and
+ * Masonry have columns.
  */
 export function displayItems(d: Display, set: (change: Partial<Display>) => void): MenuEntry[] {
 	const compact = d.layout === 'compact';
@@ -172,16 +170,9 @@ export function displayItems(d: Display, set: (change: Partial<Display>) => void
 				{ label: 'Tags', checked: d.tags, toggle: true, keepOpen: true, disabled: compact, run: () => set({ tags: !d.tags }) }
 			]
 		},
-		'separator',
-		...(d.layout === 'grid'
-			? [{ label: 'Columns', icon: Columns3, items: COLUMNS.map((n) => ({ label: String(n), checked: d.columns === n, keepOpen: true, run: () => set({ columns: n }) })) }]
-			: []),
-		{
-			label: 'Images',
-			icon: ImageIcon,
-			disabled: compact,
-			items: IMAGE_FITS.map((f) => ({ label: FIT_LABELS[f], checked: d.images === f, keepOpen: true, run: () => set({ images: f }) }))
-		}
+		...(d.layout === 'grid' || d.layout === 'masonry'
+			? ['separator' as const, { label: 'Columns', icon: Columns3, items: COLUMNS.map((n) => ({ label: String(n), checked: d.columns === n, keepOpen: true, run: () => set({ columns: n }) })) }]
+			: [])
 	];
 }
 

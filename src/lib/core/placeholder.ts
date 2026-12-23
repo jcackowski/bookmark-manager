@@ -200,6 +200,9 @@ const ODD: Odd[] = [
 	{ pageTitle: 'Every tag there is' }
 ];
 
+/** Preview images are mostly wide, as real ones are, with some square and tall ones. */
+const pickHeight = (n: number) => [168, 180, 213, 180, 320, 168, 480, 180, 900][n % 9]!;
+
 /** Numbers from 0 up to 1, the same ones each time (mulberry32). */
 function repeatable(seed: number): () => number {
 	return () => {
@@ -300,7 +303,7 @@ export function placeholderExport(now: string, count = DEFAULT_COUNT): ExportFil
 				title: random() < 0.1 ? `My pick: ${subject}` : '',
 				notes: random() < 0.2 ? pick(NOTES) : '',
 				folderId: random() < 0.05 ? UNSORTED_ID : folderId,
-				image: look < 0.35 ? `https://picsum.photos/seed/placeholder-${n % 40}/320/180` : '',
+				image: look < 0.35 ? `https://picsum.photos/seed/placeholder-${n % 40}/320/${pickHeight(n)}` : '',
 				icon: look < 0.8 ? `https://${host}/favicon.ico` : '',
 				trashed
 			},

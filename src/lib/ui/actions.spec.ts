@@ -34,7 +34,7 @@ describe('displayItems', () => {
 		const set = vi.fn();
 		const items = displayItems(DISPLAY_DEFAULT, set);
 		const layouts = group(items, 'Layout');
-		expect(layouts.map((i) => [i.label, i.checked])).toEqual([['List', true], ['Compact', false], ['Grid', false]]);
+		expect(layouts.map((i) => [i.label, i.checked])).toEqual([['List', true], ['Compact', false], ['Grid', false], ['Masonry', false]]);
 		expect(group(items, 'Show').map((i) => [i.label, i.checked])).toEqual([['Notes', false], ['Tags', true]]);
 		item(layouts, 'Compact').run!();
 		expect(set).toHaveBeenLastCalledWith({ layout: 'compact' });
@@ -50,20 +50,16 @@ describe('displayItems', () => {
 	});
 });
 
-describe('displayItems, for images and columns', () => {
-	it('offers Columns only in Grid', () => {
+describe('displayItems, for columns', () => {
+	it('offers Columns only in Grid and Masonry', () => {
 		const set = vi.fn();
-		expect(item(displayItems(DISPLAY_DEFAULT, set), 'Columns')).toBeUndefined();
+		const offered = (layout: Layout) => !!item(displayItems({ ...DISPLAY_DEFAULT, layout }, set), 'Columns');
+		expect([offered('list'), offered('compact'), offered('grid'), offered('masonry')]).toEqual([false, false, true, true]);
 		const columns = item(displayItems({ ...DISPLAY_DEFAULT, layout: 'grid' }, set), 'Columns').items!;
 		expect(labels(columns)).toEqual(['1', '2', '3', '4', '5', '6']);
 		expect(columns.filter((e) => e !== 'separator' && 'checked' in e && e.checked)).toHaveLength(1);
 		item(columns, '5').run!();
 		expect(set).toHaveBeenCalledWith({ columns: 5 });
-	});
-
-	it('offers how images fit in List and Grid, and not in Compact', () => {
-		const images = (layout: Layout) => item(displayItems({ ...DISPLAY_DEFAULT, layout }, vi.fn()), 'Images');
-		expect([images('list').disabled, images('grid').disabled, images('compact').disabled]).toEqual([false, false, true]);
 	});
 });
 
