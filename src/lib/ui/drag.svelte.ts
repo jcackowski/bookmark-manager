@@ -13,7 +13,10 @@ export type DropWhere = 'before' | 'after' | 'inside';
 
 export type DropAxis = 'x' | 'y';
 
-/** A row under the pointer that can take the drop: `data-drop-kind` and `data-drop-id` on the element. */
+/**
+ * A row under the pointer that can take the drop: `data-drop-kind` and `data-drop-id` on the element. With
+ * `data-drop-only` it takes only that kind of thing.
+ */
 export interface DropHit {
 	kind: SelectionKind;
 	id: string;
@@ -87,7 +90,7 @@ export class DragState {
 
 	#hit(x: number, y: number, payload: DragPayload): DropTarget | null {
 		const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop-kind]');
-		if (!el) return null;
+		if (!el || (el.dataset.dropOnly && el.dataset.dropOnly !== payload.kind)) return null;
 		const kind = el.dataset.dropKind as SelectionKind;
 		return this.#rules.resolve(payload, { kind, id: el.dataset.dropId!, rect: el.getBoundingClientRect(), x, y, axis: el.dataset.dropAxis === 'x' ? 'x' : 'y' });
 	}

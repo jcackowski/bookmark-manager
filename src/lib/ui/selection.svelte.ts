@@ -21,6 +21,9 @@ export class SelectionState {
 	kind = $state<SelectionKind | null>(null);
 	readonly ids = new SvelteSet<string>();
 	mode = $state(false);
+	/** The bookmark under the mouse and whether Shift is held, for showing what a Shift-click would do across lists. */
+	hovered = $state<string | null>(null);
+	shift = $state(false);
 	/** Where a Shift-click range starts: the last one toggled. */
 	#anchor: string | null = null;
 	/** Whether the anchor was chosen or let go, which a range copies. */

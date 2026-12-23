@@ -197,6 +197,24 @@ export function treeFolders(lib: Library, parentId: string | null): FolderRecord
 	return out.sort((a, b) => dir * a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) || a.order - b.order);
 }
 
+/** A folder inside the open one, with the first of the bookmarks directly in it and how many it has. */
+export interface FolderGroup {
+	folder: FolderRecord;
+	bookmarks: BookmarkRecord[];
+	count: number;
+}
+
+/**
+ * The folders directly inside `parentId` that have bookmarks directly in them, in the tree's order, each with its first
+ * `most` bookmarks in its own sort.
+ */
+export function folderGroups(lib: Library, parentId: string, most: number): FolderGroup[] {
+	return treeFolders(lib, parentId).flatMap((folder) => {
+		const all = bookmarksIn(lib, folder.id);
+		return all.length ? [{ folder, bookmarks: all.slice(0, most), count: all.length }] : [];
+	});
+}
+
 /** How the top-level folders are listed: the synced setting, else in your own order. */
 export function topFolderSort(lib: Library): FolderSort {
 	return lib.settings.get(SETTINGS_ID)?.topFolderSort ?? 'manual';

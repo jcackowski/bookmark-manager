@@ -129,7 +129,7 @@
 			const message = (err as Error).message;
 			// Under the address while this bookmark is open; otherwise (closed, or another one opened) where it's seen.
 			if (isUrl && target === seen.id) urlError = message;
-			else toasts.show(isUrl ? `The address wasn't saved. ${message}` : message);
+			else toasts.show({ kind: 'problem', label: isUrl ? 'Address not saved' : 'Change not saved', text: message });
 			return false;
 		}
 	}

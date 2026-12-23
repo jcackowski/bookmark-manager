@@ -47,10 +47,15 @@
 	 *
 	 * A long list shows its first rows and adds more as it's scrolled toward the end, starting again when `view`
 	 * changes (another folder, tag, search or sort). `show` makes sure given rows are shown, before focus goes to one.
+	 *
+	 * `after` is what follows the list, such as the lists of the folders inside: it shows once every row does, so
+	 * nothing is pushed down as rows are added. `pageOrder` then has the ids of every list on the page, in order, for
+	 * ranges and Ctrl+A to cover them all.
 	 */
 	let {
 		library,
 		bookmarks,
+		pageOrder,
 		view,
 		display,
 		imageShapes,
@@ -64,10 +69,13 @@
 		onmenu,
 		onreorder,
 		ontrash,
-		empty
+		empty,
+		after
 	}: {
 		library: Library;
 		bookmarks: BookmarkRecord[];
+		/** Every bookmark on the page, when there are more lists than this one. */
+		pageOrder?: string[];
 		/** Names what the list shows; a change shows only the first rows again. */
 		view: string;
 		display: Display;
@@ -88,7 +96,9 @@
 		ontrash: (id: string) => void;
 		/** Opens a bookmark's menu; focus goes back to `trigger` (the row's "…" button) when it closes. */
 		onmenu: (id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
-		empty: Snippet;
+		/** Shown when there are no bookmarks and nothing comes `after`. */
+		empty?: Snippet;
+		after?: Snippet;
 	} = $props();
 
 	/** How many rows are added at a time, and how far from the last one shown the next ones are added. */
@@ -140,7 +150,7 @@
 		};
 	};
 	const picking = $derived(selection.active('bookmark'));
-	const order = $derived(bookmarks.map((b) => b.id));
+	const order = $derived(pageOrder ?? bookmarks.map((b) => b.id));
 	const count = $derived(Math.max(limit, ...wanted.map((id) => order.indexOf(id) + 1)));
 	const shown = $derived(count >= bookmarks.length ? bookmarks : bookmarks.slice(0, count));
 	/** The last placement made from heights that were all measured with these columns: what later ones keep to. */
@@ -188,22 +198,20 @@
 		else selection.toggle('bookmark', id, from);
 	}
 
-	/** Whether Shift is held (not while typing), and the row under the pointer: together they show a range's preview. */
-	let shift = $state(false);
-	let hovered = $state<string | null>(null);
+	/** What a click would change while Shift is held (not while typing) over a row, in this list or another on the page. */
 	const preview = $derived(
-		picking && shift && hovered && order.includes(hovered) ? selection.preview('bookmark', order, hovered, current) : null
+		picking && selection.shift && selection.hovered && order.includes(selection.hovered) ? selection.preview('bookmark', order, selection.hovered, current) : null
 	);
 
 	function onShiftKey(e: KeyboardEvent) {
 		if (e.key !== 'Shift') return;
-		shift = e.type === 'keydown' && !(e.target as HTMLElement).closest?.('input:not([type="checkbox"]), textarea');
+		selection.shift = e.type === 'keydown' && !(e.target as HTMLElement).closest?.('input:not([type="checkbox"]), textarea');
 	}
 
 	function onPointerMove(e: PointerEvent) {
 		if (e.pointerType !== 'mouse') return;
-		shift = e.shiftKey;
-		hovered = (e.target as HTMLElement).closest<HTMLElement>('li[data-drop-id]')?.dataset.dropId ?? null;
+		selection.shift = e.shiftKey;
+		selection.hovered = (e.target as HTMLElement).closest<HTMLElement>('li[data-drop-id]')?.dataset.dropId ?? null;
 	}
 
 	function onRowClick(e: MouseEvent, id: string) {
@@ -247,11 +255,11 @@
 	}
 </script>
 
-<svelte:window onkeydown={onShiftKey} onkeyup={onShiftKey} onblur={() => (shift = false)} />
+<svelte:window onkeydown={onShiftKey} onkeyup={onShiftKey} onblur={() => (selection.shift = false)} />
 
-{#if bookmarks.length === 0}
-	<div class="empty">{@render empty()}</div>
-{:else}
+{#if bookmarks.length === 0 && !after}
+	<div class="empty">{@render empty?.()}</div>
+{:else if bookmarks.length}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<ul
 		class={['list', display.layout, (grid || masonry) && 'cards', picking && 'picking', { 'with-folder': showFolder, 'with-notes': display.notes, 'with-tags': display.tags }]}
@@ -260,7 +268,7 @@
 		bind:clientWidth={width}
 		onkeydown={onListKey}
 		onpointermove={onPointerMove}
-		onpointerleave={() => (hovered = null)}
+		onpointerleave={() => (selection.hovered = null)}
 	>
 		{#each shown as b, i (b.id)}
 			{@const title = shownTitle(b)}
@@ -361,6 +369,7 @@
 		{/each}
 	</ul>
 {/if}
+{#if shown.length === bookmarks.length}{@render after?.()}{/if}
 
 <style>
 	/* The rows lay out by the list's own width, so they suit any pane they're in. */
@@ -768,14 +777,9 @@
 			background: var(--surface-2);
 		}
 	}
-	/* The bar on the bookmark being edited, over its image. */
-	.cards > .selected::after {
-		content: '';
-		position: absolute;
-		inset: var(--around);
-		border-radius: var(--radius);
-		box-shadow: inset 3px 0 0 var(--accent);
-		pointer-events: none;
+	/* The card being edited has its whole border in the accent. */
+	.cards > .selected::before {
+		border-color: var(--accent);
 	}
 	/* A chosen card is ringed whole, as are those a Shift+click would change. */
 	.cards .lead {

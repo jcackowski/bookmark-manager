@@ -5,6 +5,7 @@ import {
 	topFolderSort,
 	topToManual,
 	andThen,
+	folderGroups,
 	treeFolders,
 	liftFromUnsorted,
 	fillFromPages,
@@ -776,5 +777,35 @@ describe('tags', () => {
 			expect(() => mergeTags(gone, from, into, T3)).toThrow(/no longer exists/);
 			expect(() => mergeTags(lib, 'nope', into, T3)).toThrow(/no longer exists/);
 		});
+	});
+});
+
+describe('the folders inside an open one', () => {
+	const lib = build(
+		(l) => ensureUnsorted(l),
+		(l) => addFolder(l, { name: 'Work', parentId: null }, T1, 'work'),
+		(l) => addFolder(l, { name: 'Clients', parentId: 'work' }, T1, 'clients'),
+		(l) => addFolder(l, { name: 'Holds folders', parentId: 'work' }, T1, 'outer'),
+		(l) => addFolder(l, { name: 'Deep', parentId: 'outer' }, T1, 'deep'),
+		(l) => addFolder(l, { name: 'Tools', parentId: 'work' }, T1, 'tools'),
+		(l) => setSort(l, 'clients', 'name-asc', T1),
+		(l) => addBookmark(l, { url: 'https://c.test/', pageTitle: 'C', folderId: 'clients' }, T1, 'c'),
+		(l) => addBookmark(l, { url: 'https://a.test/', pageTitle: 'A', folderId: 'clients' }, T1, 'a'),
+		(l) => addBookmark(l, { url: 'https://b.test/', pageTitle: 'B', folderId: 'clients' }, T1, 'b'),
+		(l) => addBookmark(l, { url: 'https://d.test/', folderId: 'deep' }, T1, 'd'),
+		(l) => addBookmark(l, { url: 'https://t.test/', folderId: 'tools' }, T1, 't')
+	);
+	const shape = (l: Library) => folderGroups(l, 'work', 2).map((g) => [g.folder.id, ids(g.bookmarks), g.count]);
+
+	it('lists those with bookmarks directly in them, in tree order, each with its first bookmarks in its own sort', () => {
+		expect(shape(lib)).toEqual([
+			['clients', ['a', 'b'], 3],
+			['tools', ['t'], 1]
+		]);
+	});
+
+	it('leaves out folders and bookmarks in Trash', () => {
+		const trashed = applyChange(applyChange(lib, trashFolder(lib, 'tools', T2)), trashBookmark(lib, 'a', T2));
+		expect(shape(trashed)).toEqual([['clients', ['b', 'c'], 2]]);
 	});
 });

@@ -5,10 +5,27 @@ export interface ToastAction {
 	run: () => void;
 }
 
-export interface Toast {
+/** What a toast is about, which picks its icon. */
+export type ToastKind = 'trash' | 'moved' | 'restored' | 'saved' | 'tag' | 'copied' | 'done' | 'info' | 'problem' | 'update';
+
+export interface ToastMessage {
+	kind: ToastKind;
+	/** What happened, in a few words and without a full stop: "Moved to Trash". */
+	label: string;
+	/** What it happened to: a title or name, or "3 bookmarks". It's cut to one line. */
+	item?: string;
+	/** A sentence or two more, shown whole. */
+	text?: string;
+}
+
+export interface Toast extends ToastMessage {
 	id: number;
-	message: string;
 	action?: ToastAction;
+}
+
+/** A toast as one run of words, for screen readers. */
+export function spoken({ label, item, text, action }: ToastMessage & { action?: ToastAction }): string {
+	return [item ? `${label}: ${item}.` : `${label}.`, text, action?.label].filter(Boolean).join(' ');
 }
 
 /**
@@ -26,13 +43,13 @@ export class ToastState {
 	said = $state.raw<Toast | null>(null);
 	#next = 0;
 
-	show(message: string, action?: ToastAction): void {
-		this.said = this.current = { id: ++this.#next, message, action };
+	show(message: ToastMessage, action?: ToastAction): void {
+		this.said = this.current = { ...message, id: ++this.#next, action };
 	}
 
 	/** Shows a message until it's dismissed. Its action leaves it up, so an action that can't finish can be tried again. */
-	stay(message: string, action?: ToastAction): void {
-		this.said = this.staying = { id: ++this.#next, message, action };
+	stay(message: ToastMessage, action?: ToastAction): void {
+		this.said = this.staying = { ...message, id: ++this.#next, action };
 	}
 
 	dismiss(id: number): void {

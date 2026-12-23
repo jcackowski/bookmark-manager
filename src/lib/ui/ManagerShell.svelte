@@ -28,6 +28,7 @@
 		deleteFromTrash,
 		descendants,
 		emptyTrash,
+		folderGroups,
 		homeOf,
 		folderOptions,
 		folderPath,
@@ -97,10 +98,10 @@
 	import DragLayer from '#lib/ui/DragLayer.svelte';
 	import EditPanel from '#lib/ui/EditPanel/index.ts';
 	import FolderDialog from '#lib/ui/FolderDialog.svelte';
+	import FolderGroups from '#lib/ui/FolderGroups.svelte';
 	import FolderIconDialog from '#lib/ui/FolderIconDialog/index.ts';
+	import FolderMark from '#lib/ui/FolderMark.svelte';
 	import FolderTree from '#lib/ui/FolderTree.svelte';
-	import FoldButton from '#lib/ui/FoldButton.svelte';
-	import { DeviceFlag } from '#lib/ui/device-flag.svelte.ts';
 	import { LibraryState, setLibrary } from '#lib/ui/library.svelte.ts';
 	import Menu from '#lib/ui/Menu.svelte';
 	import { MenuState, setMenu } from '#lib/ui/menu.svelte.ts';
@@ -169,8 +170,6 @@
 	let width = $state(0);
 	let chosenFolder = $state(UNSORTED_ID);
 	let chosenTag = $state('');
-	/** Whether the sidebar's folders are folded away, on this device. */
-	const foldersFolded = new DeviceFlag('folders-folded');
 	/**
 	 * What the main pane shows: All bookmarks, the chosen folder, the Tags page, the chosen tag, Trash or Settings. A
 	 * search shows its results over any of them but the Tags page, where the box finds tags. It opens on All bookmarks.
@@ -247,9 +246,15 @@
 					? bookmarksTagged(lib.library, chosenTag, tagSort.sort)
 					: bookmarksIn(lib.library, folderId)
 	);
-	/** The list's sort, and whether it's a folder in manual order (so bookmarks can be reordered in it). */
+	/** How many bookmarks each folder inside the open one shows: whole rows of cards in 1, 2, 3, 4 or 6 columns. */
+	const GROUP_SIZE = 12;
+	/** The folders inside the open one, listed below its own bookmarks. */
+	const groups = $derived(inFolder ? folderGroups(lib.library, folderId, GROUP_SIZE) : []);
+	/** Every bookmark on the page, in order: the list's, then each group's. */
+	const onPage = $derived([...bookmarks, ...groups.flatMap((g) => g.bookmarks)]);
+	const pageOrder = $derived(onPage.map((b) => b.id));
+	/** The list's sort. */
 	const sort = $derived<Sort>(inAll ? allSort.sort : inTag ? tagSort.sort : (liveFolder(lib.library, folderId)?.sort ?? 'date-desc'));
-	const manual = $derived(inFolder && sort === 'manual');
 	/** Whether the list has a sort to choose: search results are always newest first. */
 	const canSort = $derived(inTags ? tagTotal > 1 : inBookmarks && !searching && bookmarks.length > 1);
 	/** What the list shows: when it changes, the list starts again from its first rows. */
@@ -273,8 +278,8 @@
 	const menuTrash = $derived(menu.current?.trigger.dataset.trash ?? null);
 	const trashPlaceMenuOpen = $derived(menu.current?.trigger.dataset.place === 'Trash');
 	const menuTag = $derived(menu.current?.trigger.dataset.tag ?? null);
-	/** The chosen bookmarks still in the list, in its order, and the chosen folders that can still move. */
-	const chosenBookmarks = $derived(selection.kind === 'bookmark' ? bookmarks.filter((b) => selection.ids.has(b.id)).map((b) => b.id) : []);
+	/** The chosen bookmarks still on the page, in its order, and the chosen folders that can still move. */
+	const chosenBookmarks = $derived(selection.kind === 'bookmark' ? pageOrder.filter((id) => selection.ids.has(id)) : []);
 	const chosenFolders = $derived(selection.kind === 'folder' ? topmostFolders(lib.library, selection.ids) : []);
 	/** How many folders are ticked: what the bar shows, though a batch acts only on the topmost (the rest go along). */
 	const tickedFolders = $derived(selection.kind === 'folder' ? [...selection.ids].filter((id) => id !== UNSORTED_ID && liveFolder(lib.library, id)).length : 0);
@@ -339,7 +344,7 @@
 
 	// Offers a newer version of the app once one is out. It never reloads by itself.
 	$effect(() => {
-		if (platform.update?.ready) toasts.stay('Bookmarks was updated.', { label: 'Refresh', run: () => void refresh() });
+		if (platform.update?.ready) toasts.stay({ kind: 'update', label: 'Bookmarks was updated', text: 'Refresh to use the new version.' }, { label: 'Refresh', run: () => void refresh() });
 	});
 
 	/** Reloads into the new version once the open bookmark's edits are saved; with an address that can't be, stays on it. */
@@ -362,7 +367,7 @@
 		const shared = await platform.takeShared?.();
 		if (shared === undefined) return;
 		if (shared === null) {
-			toasts.show('Nothing to save: what was shared has no web address.');
+			toasts.show({ kind: 'problem', label: 'Nothing to save', text: 'What was shared has no web address.' });
 			return;
 		}
 		try {
@@ -376,11 +381,17 @@
 			const folder = existing ? homeOf(lib.library, existing) : UNSORTED_ID;
 			chooseFolder(folder);
 			reveal(folder);
-			toasts.show(existing ? `Already in ${folderPath(lib.library, folder)}.` : 'Saved to Unsorted.');
+			tellSaved(existing ?? lib.library.bookmarks.get(id), !!existing);
 			void edit(existing?.id ?? id);
 		} catch (e) {
-			toasts.show((e as Error).message);
+			toasts.show({ kind: 'problem', label: 'Page not saved', text: (e as Error).message });
 		}
+	}
+
+	/** Says where a page was saved, or where it already was. */
+	function tellSaved(b: BookmarkRecord | undefined, existing: boolean) {
+		const folder = b ? folderPath(lib.library, homeOf(lib.library, b)) : 'Unsorted';
+		toasts.show({ kind: 'saved', label: existing ? `Already in ${folder}` : `Saved to ${folder}`, item: b && shownTitle(b) });
 	}
 
 	/**
@@ -390,7 +401,7 @@
 	 */
 	async function showSave(save: BrowserSave) {
 		if (save.kind === 'failed') {
-			toasts.show("The page couldn't be saved. Try again, or use Save page in the Save tab.");
+			toasts.show({ kind: 'problem', label: 'Page not saved', text: 'Try again, or use Save page in the Save tab.' });
 			return;
 		}
 		const b = lib.library.bookmarks.get(save.id);
@@ -408,14 +419,18 @@
 		chooseFolder(folder);
 		reveal(folder);
 		hideDrawer();
-		toasts.show(save.kind === 'exists' ? `Already in ${folderPath(lib.library, folder)}.` : 'Saved to Unsorted.');
+		tellSaved(b, save.kind === 'exists');
 		void edit(save.id);
 	}
 
 	/** Asks for leave to read saved pages for their images. It must be the first thing the click does. */
 	async function allowImages() {
 		imagesAllowed = (await platform.pages?.allow()) ?? false;
-		toasts.show(imagesAllowed ? "Page images will appear as they're found." : "Page images stay off. Bookmarks show their site's first letter.");
+		toasts.show(
+			imagesAllowed
+				? { kind: 'done', label: 'Page images are on', text: "They'll appear as they're found." }
+				: { kind: 'info', label: 'Page images stay off', text: "Bookmarks show their site's first letter." }
+		);
 	}
 
 	/** Opens the folders around `id`, so a folder chosen elsewhere (a new folder, a move) can be seen. */
@@ -432,6 +447,16 @@
 		chosenFolder = id;
 		view = 'folder';
 		query = '';
+	}
+
+	/** Opens a folder from its group below the open one's bookmarks, from its top, with focus on the list's heading. */
+	async function openGroup(id: string) {
+		chooseFolder(id);
+		reveal(id);
+		await tick();
+		const heading = document.getElementById('list-heading');
+		(narrow ? window : heading?.closest('.list-pane'))?.scrollTo(0, 0);
+		heading?.focus({ preventScroll: true });
 	}
 
 	/** Opens a place from the sidebar's top (All bookmarks, Unsorted, Tags, Trash, Settings); in a narrow window the drawer closes. */
@@ -608,7 +633,7 @@
 			await lib.apply(edit);
 			return true;
 		} catch (e) {
-			toasts.show((e as Error).message);
+			toasts.show({ kind: 'problem', label: 'Change not saved', text: (e as Error).message });
 			return false;
 		}
 	}
@@ -639,7 +664,7 @@
 		trash: async (id) => {
 			const name = liveFolder(lib.library, id)?.name ?? '';
 			if (!(await attempt((l, now) => trashFolder(l, id, now)))) return;
-			toasts.show(`Moved "${name}" to Trash.`, { label: 'Undo', run: () => void attempt((l, now) => restoreFolder(l, id, now)) });
+			toasts.show({ kind: 'trash', label: 'Moved to Trash', item: name }, { label: 'Undo', run: () => void attempt((l, now) => restoreFolder(l, id, now)) });
 			refocus('tree');
 		}
 	};
@@ -647,9 +672,9 @@
 	async function trashBookmarkAndTell(id: string) {
 		const b = lib.library.bookmarks.get(id);
 		if (!b) return;
-		const index = bookmarks.findIndex((x) => x.id === id);
+		const index = pageOrder.indexOf(id);
 		if (!(await attempt((l, now) => trashBookmark(l, id, now)))) return;
-		toasts.show(`Moved "${shownTitle(b)}" to Trash.`, { label: 'Undo', run: () => void attempt((l, now) => restoreBookmark(l, id, now)) });
+		toasts.show({ kind: 'trash', label: 'Moved to Trash', item: shownTitle(b) }, { label: 'Undo', run: () => void attempt((l, now) => restoreBookmark(l, id, now)) });
 		refocus('list', Math.max(index, 0));
 	}
 
@@ -657,8 +682,8 @@
 		open: (b: BookmarkRecord) => window.open(b.url, '_blank', 'noopener,noreferrer'),
 		copyLink: (b: BookmarkRecord) =>
 			navigator.clipboard.writeText(b.url).then(
-				() => toasts.show('Link copied.'),
-				() => toasts.show("The link couldn't be copied. Open the bookmark to copy its address.")
+				() => toasts.show({ kind: 'copied', label: 'Link copied', item: shownTitle(b) }),
+				() => toasts.show({ kind: 'problem', label: 'Link not copied', text: 'Open the bookmark to copy its address.' })
 			),
 		edit,
 		move: (id) => (dialog = { kind: 'move', what: 'bookmark', ids: [id] }),
@@ -676,12 +701,12 @@
 			clear: () => selection.clear(),
 			trash: async () => {
 				const chosen = ids();
-				const index = kind === 'bookmark' ? bookmarks.findIndex((b) => b.id === chosen[0]) : 0;
+				const index = kind === 'bookmark' ? pageOrder.indexOf(chosen[0]!) : 0;
 				const trash = kind === 'folder' ? trashFolders : trashBookmarks;
 				const restore = kind === 'folder' ? restoreFolders : restoreBookmarks;
 				if (!chosen.length || !(await attempt((l, now) => trash(l, chosen, now)))) return;
 				selection.clear();
-				toasts.show(`Moved ${noun(chosen.length)} to Trash.`, { label: 'Undo', run: () => void attempt((l, now) => restore(l, chosen, now)) });
+				toasts.show({ kind: 'trash', label: 'Moved to Trash', item: noun(chosen.length) }, { label: 'Undo', run: () => void attempt((l, now) => restore(l, chosen, now)) });
 				refocus(kind === 'folder' ? 'tree' : 'list', Math.max(index, 0));
 			}
 		};
@@ -735,7 +760,7 @@
 	}
 
 	function tagMerged(fromName: string, into: TagRecord) {
-		toasts.show(`Merged “${fromName}” into “${into.name}”.`);
+		toasts.show({ kind: 'tag', label: `Merged into ${into.name}`, item: fromName });
 	}
 
 	/** A tag dialog opened from a row's menu closed: if a merge took the row away, focus what took its place. */
@@ -752,11 +777,10 @@
 			gone = change.tags?.length ?? 0;
 			return change;
 		});
-		toasts.show(`Deleted ${gone} unused ${gone === 1 ? 'tag' : 'tags'}.`);
+		toasts.show({ kind: 'trash', label: 'Deleted unused tags', item: `${gone} ${gone === 1 ? 'tag' : 'tags'}` });
 	}
 
-	function setFolderSort(s: Sort) {
-		const id = folderId;
+	function setFolderSort(s: Sort, id = folderId) {
 		void attempt((l, now) => setSort(l, id, s, now));
 	}
 
@@ -774,7 +798,7 @@
 			? sortItems(sort, (s) => allSort.set(s), LIST_SORTS)
 			: inTag
 				? sortItems(sort, (s) => tagSort.set(s), LIST_SORTS)
-				: sortItems(sort, setFolderSort);
+				: sortItems(sort, (s) => setFolderSort(s));
 		menu.open({ label: 'Sort bookmarks', items, at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
 	}
 
@@ -794,7 +818,6 @@
 		});
 	}
 
-	/** The way to put bookmarks in order when the folder has another sort: say so, and offer to switch. */
 	/** How the top-level folders are listed in the sidebar. */
 	const folderSort = $derived(topFolderSort(lib.library));
 
@@ -814,16 +837,38 @@
 	async function placeShown(ids: string[], parent: string | null, index: number): Promise<boolean> {
 		const switching = parent === null && folderSort !== 'manual';
 		const ok = await attempt((l, now) => andThen(l, parent === null ? topToManual(l, now) : NO_CHANGE, (next) => placeFolders(next, ids, parent, index, now)));
-		if (ok && switching) toasts.show('Folders are now in your own order.');
+		if (ok && switching) toasts.show({ kind: 'done', label: 'Folders are now in your own order' });
 		return ok;
 	}
 
-	function offerManual() {
-		toasts.show(`This folder is sorted ${SORT_LABELS[sort].toLowerCase()}. Switch to Manual to put its bookmarks in your own order.`, { label: 'Switch to Manual', run: () => setFolderSort('manual') });
+	/** The way to put bookmarks in order when their folder has another sort: say so, and offer to switch. */
+	function offerManual(id: string) {
+		const f = liveFolder(lib.library, id);
+		if (!f) return;
+		toasts.show({ kind: 'info', label: `Sorted: ${SORT_LABELS[f.sort]}`, text: `To reorder ${f.name}, use Manual.` }, { label: 'Use Manual', run: () => setFolderSort('manual', id) });
+	}
+
+	/** With a folder open, the folder a bookmark on the page is in (that one, or one of the groups'), if it's in manual order. */
+	function placeOf(id: string): { folder: string; manual: boolean } | null {
+		const b = inFolder ? lib.library.bookmarks.get(id) : undefined;
+		if (!b) return null;
+		const folder = homeOf(lib.library, b);
+		return { folder, manual: liveFolder(lib.library, folder)?.sort === 'manual' };
+	}
+
+	/** Whether all these bookmarks are in `folder` already. */
+	function allIn(ids: string[], folder: string): boolean {
+		return ids.every((id) => {
+			const b = lib.library.bookmarks.get(id);
+			return !b || homeOf(lib.library, b) === folder;
+		});
 	}
 
 	function bookmarkPlace(id: string): Place | null {
-		return manual ? { index: bookmarks.findIndex((b) => b.id === id), count: bookmarks.length, across: display.current.layout === 'grid' || display.current.layout === 'masonry' } : null;
+		const at = placeOf(id);
+		if (!at?.manual) return null;
+		const siblings = bookmarksIn(lib.library, at.folder);
+		return { index: siblings.findIndex((b) => b.id === id), count: siblings.length, across: display.current.layout === 'grid' || display.current.layout === 'masonry' };
 	}
 
 	function folderPlace(id: string): Place {
@@ -841,19 +886,22 @@
 
 	/** Moves a bookmark one place up or down in the folder's manual order (Move up and down, Alt+Up and Down). */
 	async function reorderBookmark(id: string, delta: -1 | 1) {
-		if (!inFolder) return;
-		if (!manual) {
-			offerManual();
+		const at = placeOf(id);
+		if (!at) return;
+		const { folder } = at;
+		if (!at.manual) {
+			offerManual(folder);
 			return;
 		}
-		const to = bookmarks.findIndex((b) => b.id === id) + delta;
-		if (to < 0 || to >= bookmarks.length) return;
+		const siblings = bookmarksIn(lib.library, folder);
+		const to = siblings.findIndex((b) => b.id === id) + delta;
+		if (to < 0 || to >= siblings.length) return;
 		const was = document.activeElement;
-		const folder = folderId;
 		if (!(await attempt((l, now) => placeBookmarks(l, [id], folder, to, now)))) return;
-		announcement = `Moved to ${to + 1} of ${bookmarks.length}.`;
+		announcement = `Moved to ${to + 1} of ${siblings.length}.`;
 		list?.show([id]);
-		keepFocus(was, `[data-bookmark="${id}"]`);
+		// Past the last one a group shows, it leaves the page: its Show all is next to where it went.
+		keepFocus(was, `[data-bookmark="${id}"], [data-show-all="${folder}"]`);
 	}
 
 	/** Moves a folder one place up or down among its siblings. */
@@ -868,14 +916,28 @@
 		keepFocus(was, `[role="treeitem"][data-id="${id}"]`);
 	}
 
+	/** The part of a drop area in the list's pane that's in view below the toolbar, for its outline. */
+	function inView(rect: DOMRect): DOMRect {
+		const pane = document.querySelector('.list-pane')?.getBoundingClientRect();
+		if (!pane || rect.left < pane.left) return rect;
+		const top = Math.max(rect.top, Math.max(pane.top, 0) + toolbarHeight);
+		return new DOMRect(rect.left, top, rect.width, Math.max(0, Math.min(rect.bottom, pane.bottom, innerHeight) - top));
+	}
+
 	/** Where a drag can land: what each kind of row takes. */
 	function resolveDrop(p: DragPayload, hit: DropHit): DropTarget | null {
 		const at = { kind: hit.kind, id: hit.id, rect: hit.rect, axis: hit.axis };
 		if (p.kind === 'bookmark') {
-			if (hit.kind === 'folder') return inFolder && hit.id === folderId ? null : { ...at, where: 'inside' };
-			if (!inFolder || p.ids.includes(hit.id)) return null;
+			if (hit.kind === 'folder') return inFolder && allIn(p.ids, hit.id) ? null : { ...at, rect: inView(hit.rect), where: 'inside' };
+			const to = placeOf(hit.id);
+			if (!to || p.ids.includes(hit.id)) return null;
 			const where = dropZone(hit, { edges: true, inside: false })!;
-			return manual ? { ...at, where } : { ...at, where, blocked: 'manual' };
+			if (to.manual) return { ...at, where };
+			if (allIn(p.ids, to.folder)) return { ...at, where, blocked: 'manual' };
+			// Under another sort the row can't say where it goes, only which folder: the whole of its list takes it.
+			const row = document.querySelector(`li[data-drop-id="${CSS.escape(hit.id)}"]`);
+			const area = row?.closest('section[data-drop-id]') ?? row?.closest('ul');
+			return { kind: 'folder', id: to.folder, rect: inView(area?.getBoundingClientRect() ?? hit.rect), axis: 'y', where: 'inside' };
 		}
 		if (hit.kind !== 'folder') return null;
 		const inside = (id: string) => p.ids.includes(id) || p.ids.some((m) => descendants(lib.library, m).some((d) => d.id === id));
@@ -884,22 +946,30 @@
 		return where ? { ...at, where } : null;
 	}
 
+	/** After bookmarks were dragged into another folder: lets go of them and says where they went. */
+	function tellDropped(p: DragPayload, folder: string) {
+		if (selection.kind === 'bookmark') selection.clear();
+		toasts.show({ kind: 'moved', label: `Moved to ${folderPath(lib.library, folder)}`, item: p.label });
+	}
+
 	async function dropped(p: DragPayload, t: DropTarget) {
 		if (t.blocked) {
-			offerManual();
+			const at = placeOf(t.id);
+			if (at) offerManual(at.folder);
 			return;
 		}
 		const moving = new Set(p.ids);
 		if (p.kind === 'bookmark' && t.kind === 'bookmark') {
-			const index = bookmarks.filter((b) => !moving.has(b.id)).findIndex((b) => b.id === t.id) + (t.where === 'after' ? 1 : 0);
-			const folder = folderId;
-			await attempt((l, now) => placeBookmarks(l, p.ids, folder, index, now));
+			const folder = placeOf(t.id)?.folder;
+			if (!folder) return;
+			const index = bookmarksIn(lib.library, folder).filter((b) => !moving.has(b.id)).findIndex((b) => b.id === t.id) + (t.where === 'after' ? 1 : 0);
+			const elsewhere = !allIn(p.ids, folder);
+			if ((await attempt((l, now) => placeBookmarks(l, p.ids, folder, index, now))) && elsewhere) tellDropped(p, folder);
 			return;
 		}
 		if (p.kind === 'bookmark') {
 			if (!(await attempt((l, now) => moveBookmarks(l, p.ids, t.id, now)))) return;
-			if (selection.kind === 'bookmark') selection.clear();
-			toasts.show(`Moved ${p.ids.length === 1 ? `"${p.label}"` : p.label} to ${folderPath(lib.library, t.id)}.`);
+			tellDropped(p, t.id);
 			return;
 		}
 		// A folder dropped just below an open folder with folders in it goes in first, where the line shows it.
@@ -943,7 +1013,7 @@
 				const l = lib.library;
 				const where = kind === 'folder' ? parentFolder(l, id) : homeOf(l, l.bookmarks.get(id)!);
 				if (kind === 'folder') reveal(id);
-				toasts.show(`Restored "${name}" to ${where ? folderPath(l, where) : 'the top level'}.`);
+				toasts.show({ kind: 'restored', label: `Restored to ${where ? folderPath(l, where) : 'the top level'}`, item: name });
 				refocusTrash(index);
 			},
 			remove: () => confirmDelete(`Delete "${name}" for good?`, 'Delete for good', (l, now) => deleteFromTrash(l, [id], now), index)
@@ -968,6 +1038,23 @@
 		(buttons[Math.min(index, buttons.length - 1)] ?? document.getElementById('list-heading'))?.focus();
 	}
 
+	/** What every list of bookmarks on the page shares. */
+	const listProps = $derived({
+		library: lib.library,
+		pageOrder,
+		display: display.current,
+		imageShapes,
+		selected: edited?.id ?? null,
+		menuFor: menuBookmark,
+		selection,
+		drag,
+		onedit: edit,
+		ontag: openTag,
+		onmenu: bookmarkMenu,
+		onreorder: reorderBookmark,
+		ontrash: trashBookmarkAndTell
+	});
+
 	/** What to focus once the Move to… dialog has closed (the browser first puts focus back on what opened it). */
 	let afterMove: (() => void | Promise<void>) | null = null;
 
@@ -980,7 +1067,7 @@
 		const where = into ? folderPath(lib.library, into) : 'the top level';
 		const b = what === 'bookmark' ? lib.library.bookmarks.get(ids[0]!) : undefined;
 		const one = what === 'folder' ? liveFolder(lib.library, ids[0]!)?.name : b && shownTitle(b);
-		toasts.show(ids.length > 1 || !one ? `Moved ${ids.length} ${what === 'folder' ? 'folders' : 'bookmarks'} to ${where}.` : `Moved "${one}" to ${where}.`);
+		toasts.show({ kind: 'moved', label: `Moved to ${where}`, item: ids.length > 1 || !one ? `${ids.length} ${what === 'folder' ? 'folders' : 'bookmarks'}` : one });
 		if (into) {
 			chooseFolder(into);
 			reveal(into);
@@ -1029,7 +1116,7 @@
 					onclick={() => {
 						localStorage.setItem(IMAGES_OFFER_KEY, '1');
 						imagesOfferDismissed = true;
-						toasts.show('You can turn on page images later in Settings.');
+						toasts.show({ kind: 'info', label: 'Page images stay off', text: 'You can turn them on later in Settings.' });
 					}}>Not now</button
 				>
 			</div>
@@ -1182,6 +1269,9 @@
 								<button type="button" class="back-to-tags" onclick={backToTags}><ArrowLeft />Tags</button>
 							{/if}
 							<div class="title">
+								{#if inFolder}
+									<span class="heading-icon">{#if folderId === UNSORTED_ID}<Inbox />{:else}<FolderMark icon={liveFolder(lib.library, folderId)?.icon ?? null} />{/if}</span>
+								{/if}
 								<h2 id="list-heading" class="list-heading" tabindex="-1" title={heading}>{heading}</h2>
 								<!-- Narrow windows leave the heading the room: the count is still announced, but not shown. -->
 								{#if inTrash}
@@ -1206,7 +1296,7 @@
 										count={chosenBookmarks.length}
 										onmove={bookmarkBatch.move}
 										ontrash={bookmarkBatch.trash}
-										onall={() => selection.set('bookmark', bookmarks.map((b) => b.id))}
+										onall={() => selection.set('bookmark', pageOrder)}
 										ondone={() => selection.clear()}
 									/>
 								</div>
@@ -1267,7 +1357,7 @@
 							expanded.add(id);
 						}} />
 					{:else}
-						<BookmarkList bind:this={list} library={lib.library} {bookmarks} view={listView} display={display.current} {imageShapes} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} ontag={openTag} onmenu={bookmarkMenu} onreorder={reorderBookmark} ontrash={trashBookmarkAndTell}>
+						<BookmarkList bind:this={list} {...listProps} {bookmarks} view={listView} showFolder={!inFolder} after={groups.length ? folderLists : undefined}>
 							{#snippet empty()}
 								{#if searching}
 									No bookmarks match "{query.trim()}". Search looks at titles, addresses, notes and tags in every folder.
@@ -1303,6 +1393,14 @@
 		</div>
 	{/if}
 </div>
+
+{#snippet folderLists()}
+	<FolderGroups {groups} onopen={openGroup}>
+		{#snippet list(g)}
+			<BookmarkList {...listProps} bookmarks={g.bookmarks} view={`${g.folder.id}:${g.folder.sort}`} />
+		{/snippet}
+	</FolderGroups>
+{/snippet}
 
 {#snippet editPaneView(bookmark: BookmarkRecord, close: () => void)}
 	<div class="pane edit-pane" id="edit-panel">
@@ -1381,9 +1479,6 @@
 	<div class="pane-head">
 		<h2 id="folders-heading" class="pane-heading">Folders</h2>
 		<div class="pane-actions">
-			<Tip text="New folder"
-				><button type="button" class="icon-button" aria-label="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button></Tip
-			>
 			<Tip text="Sort folders: {SORT_LABELS[folderSort]}"
 				><button
 					type="button"
@@ -1394,27 +1489,27 @@
 					onclick={folderSortMenu}><ArrowUpDown /></button
 				></Tip
 			>
-			<FoldButton folded={foldersFolded.on} what="folders" controls="folders-list" ontoggle={() => foldersFolded.toggle()} />
+			<Tip text="New folder"
+				><button type="button" class="icon-button" aria-label="New folder" onclick={() => (dialog = { kind: 'new-folder', parentId: null })}><Plus /></button></Tip
+			>
 		</div>
 	</div>
-	<div id="folders-list" hidden={foldersFolded.on}>
-		<FolderTree
-			library={lib.library}
-			selected={shown === 'folder' ? folderId : ''}
-			{expanded}
-			{selection}
-			{drag}
-			menuFor={menuFolder}
-			onreorder={reorderFolder}
-			onselect={chooseFolder}
-			onactivate={() => {
-				if (!narrow) return;
-				pane = 'list';
-				closeDrawer('list');
-			}}
-			onmenu={folderMenu}
-		/>
-	</div>
+	<FolderTree
+		library={lib.library}
+		selected={shown === 'folder' ? folderId : ''}
+		{expanded}
+		{selection}
+		{drag}
+		menuFor={menuFolder}
+		onreorder={reorderFolder}
+		onselect={chooseFolder}
+		onactivate={() => {
+			if (!narrow) return;
+			pane = 'list';
+			closeDrawer('list');
+		}}
+		onmenu={folderMenu}
+	/>
 	{#if toasts.staying}<div class="toast-room"></div>{/if}
 	{#if selection.active('folder')}
 		<div class="float">
@@ -1481,7 +1576,7 @@
 		danger
 		onconfirm={async () => {
 			await lib.apply(del.change);
-			toasts.show('Deleted for good.');
+			toasts.show({ kind: 'done', label: 'Deleted for good' });
 		}}
 		onclose={() => {
 			// Read before clearing: `del` follows `dialog`. After a delete the row that opened this is gone, so focus what
@@ -1492,7 +1587,7 @@
 		}}
 	/>
 {:else if dialog?.kind === 'new-tag'}
-	<TagDialog oncreated={(id) => toasts.show(`Made the tag “${liveTag(lib.library, id)?.name ?? ''}”.`)} onclose={() => (dialog = null)} />
+	<TagDialog oncreated={(id) => toasts.show({ kind: 'tag', label: 'Tag made', item: liveTag(lib.library, id)?.name })} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'rename-tag'}
 	{@const renaming = dialog}
 	<TagDialog tagId={renaming.id} onmerged={(into) => tagMerged(renaming.name, into)} onclose={() => closeTagDialog(renaming.next)} />
@@ -1522,7 +1617,7 @@
 		danger
 		onconfirm={async () => {
 			await lib.apply((l, now) => deleteTag(l, del.id, now));
-			toasts.show(`Deleted the tag “${del.name}”.`);
+			toasts.show({ kind: 'trash', label: 'Tag deleted', item: del.name });
 		}}
 		onclose={() => {
 			// Read before clearing: `del` follows `dialog`. After a delete the row that opened this is gone.
@@ -1652,7 +1747,7 @@
 	.pane:last-child {
 		border-right: none;
 	}
-	/* The scrollbar's room is kept while the folders fit, so folding or opening them doesn't shift the rows sideways. */
+	/* The scrollbar's room is kept while the folders fit, so opening them doesn't shift the rows sideways. */
 	.tree-pane {
 		padding: var(--space-3) var(--space-2);
 		scrollbar-gutter: stable;
@@ -1749,6 +1844,12 @@
 		display: flex;
 		align-items: baseline;
 		gap: var(--space-3);
+	}
+	.heading-icon {
+		flex: none;
+		display: flex;
+		align-self: center;
+		margin-right: calc(-1 * var(--space-1));
 	}
 	.list-heading {
 		min-width: 0;
@@ -1891,15 +1992,15 @@
 	.edit-pane {
 		background: var(--surface);
 	}
-	/* While a toast stays up, each pane has room after its last row to scroll it clear: the toast's height (a button
-	   and its padding), with the gap below it and one above. */
+	/* While a toast stays up, each pane has room after its last row to scroll it clear: the toast's height (three lines
+	   of text at most, and its padding), with the gap below it and one above. */
 	.toast-room {
 		flex: none;
-		height: calc(var(--target) + 2 * var(--space-1) + 2 * var(--space-4));
+		height: calc(4.5 * var(--step-0) + 2 * var(--space-2) + 2 * var(--space-4));
 	}
 	.toasting .list-pane,
 	.toasting .edit-pane {
-		padding-bottom: calc(var(--target) + 2 * var(--space-1) + 2 * var(--space-4));
+		padding-bottom: calc(4.5 * var(--step-0) + 2 * var(--space-2) + 2 * var(--space-4));
 	}
 	.message,
 	.notice {

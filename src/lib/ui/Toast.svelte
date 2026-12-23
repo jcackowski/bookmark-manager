@@ -1,10 +1,22 @@
 <script lang="ts">
-	import Tip from '#lib/ui/Tip.svelte';
+	import Bookmark from '@lucide/svelte/icons/bookmark';
+	import Check from '@lucide/svelte/icons/check';
+	import Copy from '@lucide/svelte/icons/copy';
+	import FolderInput from '@lucide/svelte/icons/folder-input';
+	import Info from '@lucide/svelte/icons/info';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import Tag from '@lucide/svelte/icons/tag';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
-	import type { Toast, ToastState } from '#lib/ui/toast.svelte.ts';
+	import Tip from '#lib/ui/Tip.svelte';
+	import { spoken, type Toast, type ToastKind, type ToastState } from '#lib/ui/toast.svelte.ts';
 
 	/**
 	 * Shows the current toast at the bottom of the window: in the left corner side by side, centred in narrow windows.
+	 * Every one is laid out alike: an icon, a small heading saying what happened, under it the thing it happened to (cut
+	 * to one line) or a sentence more, then its action and Dismiss.
 	 * The status region is always there, so screen readers hear each new message. A passing toast goes after a while,
 	 * but not while the pointer is over it or focus is inside it; one that stays goes only when it's dismissed.
 	 */
@@ -12,6 +24,18 @@
 	let { toasts, raised = false }: { toasts: ToastState; raised?: boolean } = $props();
 
 	const SHOW_MS = 8000;
+	const ICONS: Record<ToastKind, typeof X> = {
+		trash: Trash2,
+		moved: FolderInput,
+		restored: RotateCcw,
+		saved: Bookmark,
+		tag: Tag,
+		copied: Copy,
+		done: Check,
+		info: Info,
+		problem: TriangleAlert,
+		update: RefreshCw
+	};
 	/** The toast under the pointer or holding focus, by id, so the next one starts unheld. */
 	let held = $state<number | null>(null);
 
@@ -31,13 +55,14 @@
 
 <div class="visually-hidden" role="status">
 	{#each toasts.said ? [toasts.said] : [] as t (t.id)}
-		<p>{t.message} {t.action?.label}</p>
+		<p>{spoken(t)}</p>
 	{/each}
 </div>
 
 <div class={['region', raised && 'raised']}>
 	<!-- Keyed by id: each new toast is a fresh element (and animates in), and `t` stays the toast it was made for. -->
 	{#each toasts.shown ? [toasts.shown] : [] as t (t.id)}
+		{@const Icon = ICONS[t.kind]}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class="toast"
@@ -46,7 +71,12 @@
 			onfocusin={() => (held = t.id)}
 			onfocusout={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && (held = null)}
 		>
-			<span class="message">{t.message}</span>
+			<Icon />
+			<div class="message">
+				<p class="label">{t.label}</p>
+				{#if t.item}<p class="item" dir="auto" title={t.item}>{t.item}</p>{/if}
+				{#if t.text}<p>{t.text}</p>{/if}
+			</div>
 			{#if t.action}
 				<button type="button" class="action" onclick={() => act(t)}>{t.action.label}</button>
 			{/if}
@@ -84,8 +114,8 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		max-width: 32rem;
-		padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+		width: min(26rem, 100%);
+		padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
 		border-radius: var(--radius-float);
 		background: var(--text);
 		color: var(--surface);
@@ -102,7 +132,20 @@
 	.message {
 		flex: 1;
 		min-width: 0;
+		margin-left: var(--space-1);
 		overflow-wrap: anywhere;
+	}
+	.message p {
+		margin: 0;
+	}
+	.message .label {
+		font-size: var(--step--1);
+		font-weight: 600;
+	}
+	.item {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 	.toast button {
 		border: none;
@@ -114,9 +157,11 @@
 		background: color-mix(in srgb, var(--surface) 15%, transparent);
 	}
 	.action {
+		flex: none;
 		font-weight: 600;
 	}
 	.close {
+		flex: none;
 		padding: 0;
 		width: var(--target);
 	}
