@@ -178,7 +178,8 @@
 		return false;
 	}
 
-	async function close() {
+	/** Closes the panel once everything is saved; with an address that can't be, stays on it. */
+	export async function close(): Promise<void> {
 		if (await finish()) onclose?.();
 	}
 </script>
@@ -227,7 +228,6 @@
 		<!-- Filing first, as saving a page is mostly choosing where it goes; a new bookmark needs its address first. -->
 		{#if isDraft}{@render address()}{/if}
 		<div class="field">
-			<label for="{id}-title">Title</label>
 			<TitleField
 				id="{id}-title"
 				title={fields.title}

@@ -466,6 +466,7 @@
 			if (selection.kind === 'bookmark') selection.clear();
 			view = place;
 			query = '';
+			if (place !== 'all') dropEdit();
 		}
 		if (narrow) {
 			pane = 'list';
@@ -491,6 +492,7 @@
 		if (selection.kind === 'bookmark') selection.clear();
 		view = 'tags';
 		query = '';
+		dropEdit();
 		await tick();
 		(document.querySelector<HTMLElement>(`[data-tag-row="${from}"]`) ?? document.getElementById('list-heading'))?.focus();
 	}
@@ -522,6 +524,8 @@
 		editTop = Math.max(0, tabsEl?.getBoundingClientRect().bottom ?? 0);
 		editing = null;
 		adding = inAll || inTag ? UNSORTED_ID : folderId;
+		// From Trash, go to the folder it starts in: the edit pane is only open beside bookmarks.
+		if (!inBookmarks) chooseFolder(adding);
 		pane = 'edit';
 		await tick();
 		// The address, since a new bookmark needs one before anything else saves.
@@ -549,6 +553,22 @@
 		await tick();
 		document.querySelector<HTMLElement>(id ? `[data-bookmark="${id}"]` : 'button.add')?.focus();
 		if (id && beside) list?.keepInView(id);
+	}
+
+	/**
+	 * Closes the edit pane as the main pane goes to something other than bookmarks (Tags, Trash, Settings), leaving focus
+	 * where it is. The pane saves what's left as it goes.
+	 */
+	function dropEdit() {
+		editing = null;
+		adding = null;
+		pane = 'list';
+	}
+
+	/** Searches; clearing a search made over Trash goes back to it, so the edit pane closes. */
+	function setQuery(value: string) {
+		query = value;
+		if (!inBookmarks) dropEdit();
 	}
 
 	/** A swipe left on the open drawer or its scrim pushes it shut, following the finger. */
@@ -606,7 +626,21 @@
 		document.getElementById(focus === 'list' ? 'list-heading' : 'folders-button')?.focus();
 	}
 
+	/**
+	 * Whether Escape closes the edit pane: from anywhere in the window beside the folders, unless something nearer (a
+	 * menu, a dialog, a drag) takes it. In a narrow window `SlideLayer` handles its own.
+	 */
+	const escapeClosesEdit = () =>
+		showEdit && !narrow && (!platform.beside || tab === 'library') && !menu.current && !drag.current && !document.querySelector('dialog[open]');
+
 	async function onWindowKey(e: KeyboardEvent) {
+		if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && escapeClosesEdit()) {
+			e.preventDefault();
+			// Chosen items are let go first, wherever focus is; the next Escape closes the pane.
+			if (selection.active('bookmark') || selection.active('folder')) selection.clear();
+			else void editPanel?.close();
+			return;
+		}
 		const t = e.target as HTMLElement;
 		if (e.key !== '/' || dialog || t.closest('input, textarea, select, [contenteditable]')) return;
 		e.preventDefault();
@@ -1228,7 +1262,7 @@
 										id="search"
 										type="search"
 										bind:this={searchInput}
-										bind:value={query}
+										bind:value={() => query, setQuery}
 										placeholder={inTags ? 'Find a tag  ( / )' : 'Search  ( / )'}
 										autocomplete="off"
 										aria-keyshortcuts="/"
@@ -1236,7 +1270,12 @@
 											if (selection.kind === 'bookmark') selection.clear();
 											if (columns === 1 && pane !== 'list') pane = 'list';
 										}}
-										onkeydown={(e) => e.key === 'Escape' && (query = '')}
+										onkeydown={(e) => {
+											// With nothing to clear, Escape goes on to the edit pane.
+											if (e.key !== 'Escape' || !query) return;
+											e.preventDefault();
+											setQuery('');
+										}}
 									/>
 								</div>
 								<div class="end">

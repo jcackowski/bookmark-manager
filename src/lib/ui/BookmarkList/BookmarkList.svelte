@@ -205,7 +205,7 @@
 
 	function onShiftKey(e: KeyboardEvent) {
 		if (e.key !== 'Shift') return;
-		selection.shift = e.type === 'keydown' && !(e.target as HTMLElement).closest?.('input:not([type="checkbox"]), textarea');
+		selection.shift = e.type === 'keydown' && !(e.target as HTMLElement).closest?.('input:not([type="checkbox"]), textarea, [contenteditable]');
 	}
 
 	function onPointerMove(e: PointerEvent) {
