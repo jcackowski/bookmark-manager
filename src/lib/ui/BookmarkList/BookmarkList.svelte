@@ -13,7 +13,7 @@
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
 	import type { SelectionState } from '#lib/ui/selection.svelte.ts';
-	import Thumbnail from '#lib/ui/Thumbnail.svelte';
+	import Thumbnail from './Thumbnail.svelte';
 
 	/**
 	 * A list of bookmarks. Each title opens its page in a new tab, a tag on a row opens that tag's bookmarks (`ontag`),

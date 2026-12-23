@@ -2,7 +2,7 @@
 	import Monitor from '@lucide/svelte/icons/monitor';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
-	import { readTheme, setTheme, THEME_KEY, themeFrom, THEMES, type Theme } from '#lib/ui/theme.ts';
+	import { readTheme, setTheme, THEME_KEY, themeFrom, THEMES, type Theme } from './theme.ts';
 
 	/** The theme as a row of radio buttons: System, Light and Dark. Choosing one shows it at once and keeps it on this device. */
 	let { labelledby }: { /** The id of the heading that names the group. */ labelledby: string } = $props();

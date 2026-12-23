@@ -1,9 +1,9 @@
 <script lang="ts">
 	import ImageIcon from '@lucide/svelte/icons/image';
-	import BackupsPanel from '#lib/ui/BackupsPanel.svelte';
-	import SyncPanel from '#lib/ui/SyncPanel.svelte';
-	import ThemeSwitch from '#lib/ui/ThemeSwitch.svelte';
-	import TransferPanel from '#lib/ui/TransferPanel.svelte';
+	import BackupsPanel from './BackupsPanel.svelte';
+	import SyncPanel from './SyncPanel.svelte';
+	import ThemeSwitch from './ThemeSwitch.svelte';
+	import TransferPanel from './TransferPanel.svelte';
 	import type { SyncState } from '#lib/ui/sync.svelte.ts';
 
 	/**

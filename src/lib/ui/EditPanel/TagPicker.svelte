@@ -2,7 +2,7 @@
 	import { tagsOf } from '#lib/core/library.ts';
 	import type { BookmarkRecord } from '#lib/core/types.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
-	import TagChooser from '#lib/ui/TagChooser.svelte';
+	import TagChooser from './TagChooser.svelte';
 
 	/**
 	 * A field showing a bookmark's tags as small labels; it opens the tag chooser, where they're put on and taken off.

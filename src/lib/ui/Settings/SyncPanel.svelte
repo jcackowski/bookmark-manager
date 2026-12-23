@@ -5,7 +5,7 @@
 	import Unplug from '@lucide/svelte/icons/unplug';
 	import { createSubscriber } from 'svelte/reactivity';
 	import { ago } from '#lib/core/time.ts';
-	import ServiceLogo from '#lib/ui/ServiceLogo.svelte';
+	import ServiceLogo from './ServiceLogo.svelte';
 	import SyncDot from '#lib/ui/SyncDot.svelte';
 	import type { SyncState } from '#lib/ui/sync.svelte.ts';
 

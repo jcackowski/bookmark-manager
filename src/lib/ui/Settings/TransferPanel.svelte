@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Save from '@lucide/svelte/icons/save';
 	import { exportHtml, exportJson, importHtml, mergedCounts, readExport } from '#lib/core/transfer.ts';
-	import { download } from '#lib/ui/download.ts';
+	import { download } from './download.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 
 	/**

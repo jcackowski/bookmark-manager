@@ -7,7 +7,7 @@
 	import { getBackStack } from '#lib/ui/back-stack.ts';
 	import Dialog, { isNarrowWindow } from '#lib/ui/Dialog.svelte';
 	import FolderMark from '#lib/ui/FolderMark.svelte';
-	import IconGrid, { nearestInRow, type GridGroup, type GridIcon } from '#lib/ui/IconGrid.svelte';
+	import IconGrid, { nearestInRow, type GridGroup, type GridIcon } from './IconGrid.svelte';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 
 	/**

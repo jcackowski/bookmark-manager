@@ -79,15 +79,15 @@
 		type Place,
 		type TagHandlers
 	} from '#lib/ui/actions.ts';
-	import BookmarkList from '#lib/ui/BookmarkList.svelte';
+	import BookmarkList from '#lib/ui/BookmarkList/index.ts';
 	import { DeviceSortState, LIST_SORTS } from '#lib/ui/device-sort.svelte.ts';
 	import { BackStack, setBackStack } from '#lib/ui/back-stack.ts';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import { DragState, dropZone, type DragPayload, type DropTarget } from '#lib/ui/drag.svelte.ts';
 	import DragLayer from '#lib/ui/DragLayer.svelte';
-	import EditPanel from '#lib/ui/EditPanel.svelte';
+	import EditPanel from '#lib/ui/EditPanel/index.ts';
 	import FolderDialog from '#lib/ui/FolderDialog.svelte';
-	import FolderIconDialog from '#lib/ui/FolderIconDialog.svelte';
+	import FolderIconDialog from '#lib/ui/FolderIconDialog/index.ts';
 	import FolderTree from '#lib/ui/FolderTree.svelte';
 	import FoldButton from '#lib/ui/FoldButton.svelte';
 	import { DeviceFlag } from '#lib/ui/device-flag.svelte.ts';
@@ -107,7 +107,7 @@
 	import { PageFinder } from '#lib/ui/page-finder.svelte.ts';
 	import { setToast, ToastState } from '#lib/ui/toast.svelte.ts';
 	import PlaceEntry from '#lib/ui/PlaceEntry.svelte';
-	import SettingsView from '#lib/ui/SettingsView.svelte';
+	import SettingsView from '#lib/ui/Settings/index.ts';
 	import SlideLayer from '#lib/ui/SlideLayer.svelte';
 	import { swipe } from '#lib/ui/swipe.ts';
 	import SyncDot from '#lib/ui/SyncDot.svelte';

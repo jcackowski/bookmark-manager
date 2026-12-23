@@ -8,9 +8,9 @@
 	import { addBookmark, editBookmark } from '#lib/core/library.ts';
 	import type { BookmarkRecord } from '#lib/core/types.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
-	import FolderPicker from '#lib/ui/FolderPicker.svelte';
-	import TagPicker from '#lib/ui/TagPicker.svelte';
-	import TitleField from '#lib/ui/TitleField.svelte';
+	import FolderPicker from './FolderPicker.svelte';
+	import TagPicker from './TagPicker.svelte';
+	import TitleField from './TitleField.svelte';
 	import Tip from '#lib/ui/Tip.svelte';
 	import { getToast } from '#lib/ui/toast.svelte.ts';
 

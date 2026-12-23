@@ -4,7 +4,7 @@
 	import { findByUrl, folderPath, homeOf, liveFolder, savePage } from '#lib/core/library.ts';
 	import { shownUrl, UNSORTED_ID } from '#lib/core/types.ts';
 	import { getPlatform, type Page } from '#lib/platform.ts';
-	import EditPanel from '#lib/ui/EditPanel.svelte';
+	import EditPanel from '#lib/ui/EditPanel/index.ts';
 	import FolderChooser from '#lib/ui/FolderChooser.svelte';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 

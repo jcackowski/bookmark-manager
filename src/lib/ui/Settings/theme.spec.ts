@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { THEME_KEY, themeFrom } from '#lib/ui/theme.ts';
+import { THEME_KEY, themeFrom } from './theme.ts';
 
 const script = readFileSync('static/theme-init.js', 'utf8');
 
