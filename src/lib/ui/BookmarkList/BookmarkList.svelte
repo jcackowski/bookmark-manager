@@ -9,6 +9,7 @@
 	import { folderPath, homeOf, tagsOf, type Library } from '#lib/core/library.ts';
 	import { shortDate } from '#lib/core/time.ts';
 	import { clippedUrl, shownHost, shownTitle, type BookmarkRecord } from '#lib/core/types.ts';
+	import type { Display } from '#lib/ui/display.svelte.ts';
 	import type { DragPayload, DragState } from '#lib/ui/drag.svelte.ts';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
@@ -21,8 +22,11 @@
 	 * (shown on hover or focus with a mouse, always on touch), right-click, Shift+F10 or the menu key, or a long press. `showFolder` adds each bookmark's folder, for
 	 * search results from every folder.
 	 *
+	 * `display` is how the bookmarks are listed. List has a row for each with its preview image, and its notes and tags
+	 * if they're on. Compact has a line for each: the site's icon, title, site and date.
+	 *
 	 * The list is a size container (`bookmarks`), so its layout follows its own width rather than the window's. From
-	 * 560px wide, a mouse hovering a row also shows Edit (`onedit`) and Move to Trash (`ontrash`) before "…": pointer
+	 * 560px wide, a mouse hovering a row in List also shows Edit (`onedit`) and Move to Trash (`ontrash`) before "…": pointer
 	 * shortcuts out of the tab order, since both are in the row's menu.
 	 *
 	 * Bookmarks are chosen for batch actions in `selection`: with each row's checkbox (shown on hover or focus with a
@@ -42,6 +46,7 @@
 		library,
 		bookmarks,
 		view,
+		display,
 		selected,
 		showFolder = false,
 		menuFor,
@@ -58,6 +63,7 @@
 		bookmarks: BookmarkRecord[];
 		/** Names what the list shows; a change shows only the first rows again. */
 		view: string;
+		display: Display;
 		selected: string | null;
 		showFolder?: boolean;
 		/** The bookmark whose menu is open, if any. */
@@ -90,6 +96,7 @@
 	});
 
 	const menuButton = (row: HTMLElement) => row.querySelector<HTMLElement>('[data-menu-button]')!;
+	const compact = $derived(display.layout === 'compact');
 	const picking = $derived(selection.active('bookmark'));
 	const order = $derived(bookmarks.map((b) => b.id));
 	const count = $derived(Math.max(limit, ...wanted.map((id) => order.indexOf(id) + 1)));
@@ -187,14 +194,15 @@
 {:else}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<ul
-		class={['list', picking && 'picking']}
+		class={['list', display.layout, picking && 'picking']}
 		onkeydown={onListKey}
 		onpointermove={onPointerMove}
 		onpointerleave={() => (hovered = null)}
 	>
 		{#each shown as b, i (b.id)}
 			{@const title = shownTitle(b)}
-			{@const rowTags = tagsOf(library, b)}
+			{@const rowTags = display.tags && !compact ? tagsOf(library, b) : []}
+			{@const notes = display.notes && !compact ? b.notes.trim() : ''}
 			<!-- The row's click is a shortcut to Edit; the keyboard route is Edit in the row's menu. -->
 			{@const picked = selection.has('bookmark', b.id)}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -215,9 +223,10 @@
 				{@attach drag.source(() => payload(b))}
 				{@attach triggers(i) ? more : undefined}
 			>
-				<!-- The checkbox lies in the thumbnail's corner, so showing it moves nothing; its label is the thumbnail's size. -->
+				<!-- The checkbox lies over the thumbnail (in its corner, or in Compact in the icon's place), so showing it moves
+				     nothing. -->
 				<div class="lead">
-					<Thumbnail url={b.url} image={b.image} icon={b.icon} />
+					<span class="thumb-at"><Thumbnail url={b.url} image={compact ? '' : b.image} icon={b.icon} small={compact} /></span>
 					<label class="pick">
 						<input
 							type="checkbox"
@@ -232,12 +241,13 @@
 					</label>
 				</div>
 				<div class="text">
-					<a class="title" href={b.url} target="_blank" rel="noopener noreferrer" draggable="false">{title}</a>
+					<a class="title" dir="auto" href={b.url} target="_blank" rel="noopener noreferrer" draggable="false">{title}</a>
 					<p class="meta">
 						<Tip text={clippedUrl(b.url)}><span class="url">{shownHost(b.url)}</span></Tip>
 						<time datetime={b.created}>{shortDate(b.created)}</time>
-						{#if showFolder}<span class="folder">in {folderPath(library, homeOf(library, b))}</span>{/if}
+						{#if showFolder && !compact}<span class="folder">in {folderPath(library, homeOf(library, b))}</span>{/if}
 					</p>
+					{#if notes}<p class="notes" dir="auto">{notes}</p>{/if}
 					{#if rowTags.length}
 						<ul class="tags" aria-label="Tags">
 							{#each rowTags as t (t.id)}
@@ -248,14 +258,16 @@
 					{/if}
 				</div>
 				<!-- Pointer shortcuts for two of the menu's items, out of the tab order: the menu is the keyboard route. -->
-				<div class="quick">
-					<button type="button" class="quick-edit" tabindex="-1" aria-label="Edit {title}" onclick={() => onedit(b.id)}><SquarePen />Edit</button>
-					<Tip text="Move to Trash"
-						><button type="button" class="quick-trash" tabindex="-1" aria-label="Move {title} to Trash" onclick={() => ontrash(b.id)}
-							><Trash2 /></button
-						></Tip
-					>
-				</div>
+				{#if display.layout === 'list'}
+					<div class="quick">
+						<button type="button" class="quick-edit" tabindex="-1" aria-label="Edit {title}" onclick={() => onedit(b.id)}><SquarePen />Edit</button>
+						<Tip text="Move to Trash"
+							><button type="button" class="quick-trash" tabindex="-1" aria-label="Move {title} to Trash" onclick={() => ontrash(b.id)}
+								><Trash2 /></button
+							></Tip
+						>
+					</div>
+				{/if}
 				<Tip text="More actions"><button
 					type="button"
 					class="icon-button more"
@@ -329,6 +341,9 @@
 		.picking .more {
 			display: none;
 		}
+	}
+	.thumb-at {
+		display: flex;
 	}
 	.lead {
 		position: relative;
@@ -422,6 +437,18 @@
 	}
 	time {
 		white-space: nowrap;
+	}
+	/* The start of the notes, their line breaks run together; the whole of them is in the edit panel. */
+	.notes {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		margin: var(--space-1) 0 0;
+		color: var(--text-2);
+		font-size: var(--step--1);
+		overflow-wrap: anywhere;
 	}
 	/* Quiet outlined chips, so they show on a hovered or chosen row as well as a plain one. */
 	.tags {
@@ -529,6 +556,76 @@
 		li {
 			user-select: none;
 			-webkit-touch-callout: none;
+		}
+	}
+
+	/* Compact: one line a bookmark, a target tall. The site and date line up down the list, and a narrow list leaves
+	   them out. */
+	.compact > li {
+		align-items: center;
+		min-height: var(--target);
+		padding-block: 0;
+	}
+	.compact .text {
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+	}
+	/* Only as wide as its words, so the rest of the line still opens the edit panel; its line is a target tall. */
+	.compact .title {
+		min-width: var(--space-6);
+		overflow: hidden;
+		font-size: var(--step-0);
+		line-height: var(--target);
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.compact .meta {
+		display: none;
+		flex: none;
+		flex-wrap: nowrap;
+		margin-left: auto;
+	}
+	.compact .url {
+		width: 11rem;
+	}
+	.compact time {
+		width: 6rem;
+		text-align: end;
+		font-variant-numeric: tabular-nums;
+	}
+	@container bookmarks (min-width: 560px) {
+		.compact .meta {
+			display: flex;
+		}
+	}
+	.compact .more,
+	.compact .grip {
+		margin-block: 0;
+	}
+	/* The checkbox takes the icon's place, as in the folder tree; its label reaches past the icon to a full target. */
+	.compact .pick {
+		inset: calc((var(--space-6) - var(--target)) / 2);
+		margin: 0;
+		place-items: center;
+	}
+	.compact .pick input {
+		box-shadow: none;
+		translate: none;
+	}
+	.compact .lead {
+		outline-offset: 0;
+	}
+	.compact .picked .lead {
+		outline: none;
+	}
+	.compact.picking .thumb-at {
+		visibility: hidden;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.compact > li:hover .thumb-at,
+		.compact > li:focus-within .thumb-at {
+			visibility: hidden;
 		}
 	}
 	.empty {

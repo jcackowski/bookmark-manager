@@ -2,17 +2,31 @@ import type { Component } from 'svelte';
 import { createContext } from 'svelte';
 import type { Anchor } from '#lib/ui/place.ts';
 
-/** One choice in a menu. An item with `items` opens a submenu; one with `checked` is one of a set of choices. */
+/**
+ * One choice in a menu. An item with `items` opens a submenu; one with `checked` is one of a set of choices, or with
+ * `toggle` an option that's on or off by itself.
+ */
 export interface MenuItem {
 	label: string;
 	icon?: Component;
 	run?: () => void;
 	items?: MenuEntry[];
 	checked?: boolean;
+	toggle?: boolean;
+	/** Leaves the menu open after it's chosen, for options people set several of at once. */
+	keepOpen?: boolean;
+	/** Can't be chosen now; it stays in view, and can be reached, so people can see it's there. */
+	disabled?: boolean;
 	danger?: boolean;
 }
 
-export type MenuEntry = MenuItem | 'separator';
+/** Items under a heading of their own. */
+export interface MenuGroup {
+	group: string;
+	items: MenuItem[];
+}
+
+export type MenuEntry = MenuItem | MenuGroup | 'separator';
 
 export interface MenuRequest {
 	/** What the menu is for, for screen readers ("Actions for Recipes"). */

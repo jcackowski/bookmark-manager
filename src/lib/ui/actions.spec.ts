@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FORMAT, UNSORTED_ID, type FolderRecord, type TagRecord } from '#lib/core/types.ts';
-import { batchActions, folderActions, pickerFolderActions, tagActions, tagSortItems, trashPlaceActions, widthActions, type FolderHandlers } from '#lib/ui/actions.ts';
+import { batchActions, displayItems, folderActions, pickerFolderActions, tagActions, tagSortItems, trashPlaceActions, widthActions, type FolderHandlers } from '#lib/ui/actions.ts';
+import { DISPLAY_DEFAULT } from '#lib/ui/display.svelte.ts';
 import { SIDEBAR, sidebarMax } from '#lib/ui/pane-width.svelte.ts';
-import type { MenuEntry, MenuItem } from '#lib/ui/menu.svelte.ts';
+import type { MenuEntry, MenuGroup, MenuItem } from '#lib/ui/menu.svelte.ts';
 
 const folder = (id: string): FolderRecord => ({ format: FORMAT, id, name: id, parentId: null, order: 0, sort: 'name-asc', icon: null, updated: '2026-12-01T00:00:00.000Z', trashed: null, deleted: null });
 const handlers = (): FolderHandlers => ({ newFolder: vi.fn(), rename: vi.fn(), changeIcon: vi.fn(), move: vi.fn(), sort: vi.fn(), moveBy: vi.fn(), select: vi.fn(), trash: vi.fn() });
-const labels = (entries: MenuEntry[]) => entries.map((e) => (e === 'separator' ? '—' : e.label));
-const item = (entries: MenuEntry[], label: string) => entries.find((e): e is MenuItem => e !== 'separator' && e.label === label)!;
+const labels = (entries: MenuEntry[]) => entries.map((e) => (e === 'separator' ? '—' : 'group' in e ? e.group : e.label));
+const item = (entries: MenuEntry[], label: string) => entries.find((e): e is MenuItem => e !== 'separator' && 'label' in e && e.label === label)!;
+const group = (entries: MenuEntry[], name: string) => entries.find((e): e is MenuGroup => e !== 'separator' && 'group' in e && e.group === name)!.items;
 
 describe('folderActions', () => {
 	it('offers every action on an ordinary folder', () => {
@@ -21,9 +23,30 @@ describe('folderActions', () => {
 	it("checks the folder's sort and sets another", () => {
 		const h = handlers();
 		const sort = item(folderActions(folder('recipes'), null, h), 'Sort').items!;
-		expect(sort.filter((e) => e !== 'separator' && e.checked).map((e) => (e as MenuItem).label)).toEqual(['Name, A to Z']);
+		expect(sort.filter((e) => e !== 'separator' && 'checked' in e && e.checked).map((e) => (e as MenuItem).label)).toEqual(['Name, A to Z']);
 		item(sort, 'Newest first').run!();
 		expect(h.sort).toHaveBeenCalledWith('recipes', 'date-desc');
+	});
+});
+
+describe('displayItems', () => {
+	it('ticks what is chosen, sets another choice, and stays open', () => {
+		const set = vi.fn();
+		const items = displayItems(DISPLAY_DEFAULT, set);
+		const layouts = group(items, 'Layout');
+		expect(layouts.map((i) => [i.label, i.checked])).toEqual([['List', true], ['Compact', false]]);
+		expect(group(items, 'Show').map((i) => [i.label, i.checked])).toEqual([['Notes', false], ['Tags', true]]);
+		item(layouts, 'Compact').run!();
+		expect(set).toHaveBeenLastCalledWith({ layout: 'compact' });
+		item(group(items, 'Show'), 'Tags').run!();
+		expect(set).toHaveBeenLastCalledWith({ tags: false });
+		expect([...layouts, ...group(items, 'Show')].every((i) => i.keepOpen)).toBe(true);
+	});
+
+	it('makes Notes and Tags unavailable in Compact, still showing how they are set', () => {
+		const show = group(displayItems({ ...DISPLAY_DEFAULT, layout: 'compact', notes: true }, vi.fn()), 'Show');
+		expect(show.map((i) => [i.label, i.checked, i.disabled])).toEqual([['Notes', true, true], ['Tags', true, true]]);
+		expect(group(displayItems(DISPLAY_DEFAULT, vi.fn()), 'Show').some((i) => i.disabled)).toBe(false);
 	});
 });
 

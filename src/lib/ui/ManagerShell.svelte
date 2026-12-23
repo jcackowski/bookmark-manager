@@ -7,6 +7,7 @@
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import Search from '@lucide/svelte/icons/search';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import BookmarkIcon from '@lucide/svelte/icons/bookmark';
@@ -71,6 +72,7 @@
 	import {
 		batchActions,
 		bookmarkActions,
+		displayItems,
 		folderActions,
 		folderSortItems,
 		SORT_LABELS,
@@ -88,6 +90,7 @@
 	} from '#lib/ui/actions.ts';
 	import BookmarkList from '#lib/ui/BookmarkList/index.ts';
 	import { DeviceSortState, LIST_SORTS, TAG_SORT_LABELS, TagSortState } from '#lib/ui/device-sort.svelte.ts';
+	import { DisplayState } from '#lib/ui/display.svelte.ts';
 	import { BackStack, setBackStack } from '#lib/ui/back-stack.ts';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import { DragState, dropZone, type DragPayload, type DropTarget } from '#lib/ui/drag.svelte.ts';
@@ -181,6 +184,8 @@
 	const trashSort = new DeviceSortState('trash-sort');
 	/** How the Tags page lists tags on this device. */
 	const tagListSort = new TagSortState('tag-list-sort');
+	/** How bookmarks are listed on this device, in every list of them. */
+	const display = new DisplayState('bookmark-display');
 	let editing = $state<string | null>(null);
 	/** While a new bookmark is being filled in, in the edit pane: the folder it starts in. */
 	let adding = $state<string | null>(null);
@@ -216,6 +221,8 @@
 	const inTrash = $derived(shown === 'trash' && !searching);
 	const inSettings = $derived(shown === 'settings' && !searching);
 	const inTags = $derived(shown === 'tags');
+	/** A list of bookmarks: a folder's, a tag's, all of them, or a search's results. */
+	const inBookmarks = $derived(!inTrash && !inSettings && !inTags);
 	/** The main pane's heading: a folder's path, or only its name in a narrow window, where there's room for little. */
 	const heading = $derived(
 		searching ? 'Search results' : inAll ? 'All bookmarks' : inTags ? 'Tags' : inTag ? (liveTag(lib.library, chosenTag)?.name ?? '') : inTrash ? 'Trash' : inSettings ? 'Settings' : columns === 1 ? (liveFolder(lib.library, folderId)?.name ?? '') : folderPath(lib.library, folderId)
@@ -241,6 +248,8 @@
 	/** The list's sort, and whether it's a folder in manual order (so bookmarks can be reordered in it). */
 	const sort = $derived<Sort>(inAll ? allSort.sort : inTag ? tagSort.sort : (liveFolder(lib.library, folderId)?.sort ?? 'date-desc'));
 	const manual = $derived(inFolder && sort === 'manual');
+	/** Whether the list has a sort to choose: search results are always newest first. */
+	const canSort = $derived(inTags ? tagTotal > 1 : inBookmarks && !searching && bookmarks.length > 1);
 	/** What the list shows: when it changes, the list starts again from its first rows. */
 	const listView = $derived(searching ? `search:${query}` : `${shown}:${inFolder ? folderId : inTag ? chosenTag : ''}:${sort}`);
 	let list: BookmarkList | undefined = $state();
@@ -281,6 +290,8 @@
 	const editBeside = $derived(showEdit && showList && !narrow);
 	const editWidthMax = $derived(editMax(width, treeInPane ? treeWidth : 0));
 	const editWidth = $derived(fitWidth(editPane.width, EDIT_PANE.min, editWidthMax));
+	/** Whether the list's pane is too narrow for its toolbar's Sort and Display to have words as well as icons. */
+	const iconsOnly = $derived(narrow || width - (treeInPane ? treeWidth : 0) - (editBeside ? editWidth : 0) < 480);
 	/** The panes in view side by side: wide windows show the edit pane only while a bookmark is being edited. */
 	const gridColumns = $derived(
 		[treeInPane && `${treeWidth}px`, showList && 'minmax(0, 1fr)', showEdit && !narrow && (showList ? `${editWidth}px` : 'minmax(0, 1fr)')]
@@ -762,6 +773,22 @@
 		menu.open({ label: 'Sort bookmarks', items, at: { kind: 'below', rect: trigger.getBoundingClientRect() }, trigger, keyboard: e.detail === 0 });
 	}
 
+	const displayMenuItems = $derived(displayItems(display.current, (change) => display.set(change)));
+
+	function displayMenu(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
+		const trigger = e.currentTarget;
+		menu.open({
+			label: 'Display',
+			// Read as the menu draws, so its ticks follow the choices made while it's open.
+			get items() {
+				return displayMenuItems;
+			},
+			at: { kind: 'below', rect: trigger.getBoundingClientRect() },
+			trigger,
+			keyboard: e.detail === 0
+		});
+	}
+
 	/** The way to put bookmarks in order when the folder has another sort: say so, and offer to switch. */
 	/** How the top-level folders are listed in the sidebar. */
 	const folderSort = $derived(topFolderSort(lib.library));
@@ -1166,9 +1193,9 @@
 									</p>
 								{/if}
 							</div>
-							<!-- While bookmarks are chosen, their actions take the sort's place. -->
-							{#if !inTrash && !inSettings && !inTags && selection.active('bookmark')}
-								<div class="sort-at batch-at">
+							<!-- While bookmarks are chosen, their actions take the place of Sort and Display. -->
+							{#if inBookmarks && selection.active('bookmark')}
+								<div class="batch-at">
 									<SelectionBar
 										kind="bookmark"
 										count={chosenBookmarks.length}
@@ -1178,27 +1205,38 @@
 										ondone={() => selection.clear()}
 									/>
 								</div>
-							{:else if inTags ? tagTotal > 1 : !inTrash && !inSettings && !searching && bookmarks.length > 1}
-								<div class="sort-at">
-									{#if narrow}
+							{:else if canSort || inBookmarks}
+								<div class={['list-options', iconsOnly && 'icons-only']}>
+									{#if canSort && iconsOnly}
 										<Tip text="Sort: {sortLabel}"
 											><button
 												type="button"
-												class="icon-button sort-icon"
+												class="icon-button"
 												aria-haspopup="menu"
 												aria-expanded={menu.current?.label === sortMenuLabel}
 												aria-label="Sort: {sortLabel}"
 												onclick={sortMenu}><ArrowUpDown /></button
 											></Tip
 										>
-									{:else}
+									{:else if canSort}
 										<button
 											type="button"
-											class="sort-button"
+											class="option-button"
 											aria-haspopup="menu"
 											aria-expanded={menu.current?.label === sortMenuLabel}
 											aria-label="Sort: {sortLabel}"
 											onclick={sortMenu}><ArrowUpDown />{sortLabel}<ChevronDown /></button
+										>
+									{/if}
+									{#if inBookmarks && iconsOnly}
+										<Tip text="Display"
+											><button type="button" class="icon-button" aria-haspopup="menu" aria-expanded={menu.current?.label === 'Display'} aria-label="Display" onclick={displayMenu}
+												><SlidersHorizontal /></button
+											></Tip
+										>
+									{:else if inBookmarks}
+										<button type="button" class="option-button" aria-haspopup="menu" aria-expanded={menu.current?.label === 'Display'} onclick={displayMenu}
+											><SlidersHorizontal />Display<ChevronDown /></button
 										>
 									{/if}
 								</div>
@@ -1224,7 +1262,7 @@
 							expanded.add(id);
 						}} />
 					{:else}
-						<BookmarkList bind:this={list} library={lib.library} {bookmarks} view={listView} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} ontag={openTag} onmenu={bookmarkMenu} onreorder={reorderBookmark} ontrash={trashBookmarkAndTell}>
+						<BookmarkList bind:this={list} library={lib.library} {bookmarks} view={listView} display={display.current} selected={edited?.id ?? null} showFolder={!inFolder} menuFor={menuBookmark} {selection} {drag} onedit={edit} ontag={openTag} onmenu={bookmarkMenu} onreorder={reorderBookmark} ontrash={trashBookmarkAndTell}>
 							{#snippet empty()}
 								{#if searching}
 									No bookmarks match "{query.trim()}". Search looks at titles, addresses, notes and tags in every folder.
@@ -1691,7 +1729,7 @@
 		gap: var(--space-2) var(--space-3);
 		padding: var(--space-2) var(--space-4) 0;
 	}
-	/* Tall enough for a button (Sort, or the chosen bookmarks' actions) beside the heading, with or without one, so
+	/* Tall enough for a button (Sort and Display, or the chosen bookmarks' actions) beside the heading, with or without one, so
 	   the list doesn't move between folders that have one and those that don't. */
 	.head-row {
 		min-height: calc(var(--target) + var(--space-2) + var(--space-1));
@@ -1757,7 +1795,12 @@
 			flex: 1 1 auto;
 		}
 	}
-	.sort-button {
+	/* Sort and Display. */
+	.list-options {
+		flex: none;
+		display: flex;
+	}
+	.option-button {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
@@ -1780,15 +1823,15 @@
 		color: var(--text-2);
 		font-size: var(--step--1);
 	}
-	/* The icon-only Sort of narrow windows ends flush with the toolbar's edge, as ☰ starts flush with the other. */
-	.sort-icon {
+	/* Icon-only, in a narrow pane, they end flush with the toolbar's edge, as ☰ starts flush with the other. */
+	.icons-only {
 		margin-right: calc(-1 * var(--space-2));
 	}
-	.sort-button :global(svg:last-child) {
+	.option-button :global(svg:last-child) {
 		width: 0.875rem;
 		height: 0.875rem;
 	}
-	/* The chosen bookmarks' actions, in the sort's place. The icon buttons end flush with the toolbar's edge, and the
+	/* The chosen bookmarks' actions, in the place of Sort and Display. The icon buttons end flush with the toolbar's edge, and the
 	   swap fades in so it's noticed. */
 	.batch-at {
 		flex: none;

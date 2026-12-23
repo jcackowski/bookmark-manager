@@ -17,6 +17,7 @@ import X from '@lucide/svelte/icons/x';
 import { FOLDER_SORTS, SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type Sort, type TagRecord } from '#lib/core/types.ts';
 import type { MenuEntry } from '#lib/ui/menu.svelte.ts';
 import { LIST_SORTS, TAG_SORT_LABELS, TAG_SORTS, type TagSort } from '#lib/ui/device-sort.svelte.ts';
+import { LAYOUTS, type Display, type Layout } from '#lib/ui/display.svelte.ts';
 import { fitWidth, type WidthLimits } from '#lib/ui/pane-width.svelte.ts';
 
 /**
@@ -142,6 +143,27 @@ export function tagActions(t: TagRecord, tagCount: number, h: TagHandlers): Menu
 		...(tagCount > 1 ? [{ label: 'Merge into…', icon: Merge, run: () => h.merge(t.id) }] : []),
 		'separator',
 		{ label: 'Delete tag…', icon: Trash2, danger: true, run: () => h.remove(t.id) }
+	];
+}
+
+export const LAYOUT_LABELS: Record<Layout, string> = { list: 'List', compact: 'Compact' };
+
+/**
+ * The Display menu: how bookmarks are listed. It stays open as options are set. Compact has no room for notes or
+ * tags, so they can't be set there; what they're set to still shows, and holds for the other layouts.
+ */
+export function displayItems(d: Display, set: (change: Partial<Display>) => void): MenuEntry[] {
+	const compact = d.layout === 'compact';
+	return [
+		{ group: 'Layout', items: LAYOUTS.map((l) => ({ label: LAYOUT_LABELS[l], checked: d.layout === l, keepOpen: true, run: () => set({ layout: l }) })) },
+		'separator',
+		{
+			group: 'Show',
+			items: [
+				{ label: 'Notes', checked: d.notes, toggle: true, keepOpen: true, disabled: compact, run: () => set({ notes: !d.notes }) },
+				{ label: 'Tags', checked: d.tags, toggle: true, keepOpen: true, disabled: compact, run: () => set({ tags: !d.tags }) }
+			]
+		}
 	];
 }
 
