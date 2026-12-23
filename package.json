@@ -24,8 +24,8 @@
 		"test": "npm run test:unit -- --run"
 	},
 	"devDependencies": {
+		"@fontsource-variable/aleo": "^5.3.1",
 		"@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
-		"@fontsource-variable/literata": "^5.3.1",
 		"@iconify-json/circle-flags": "^1.2.15",
 		"@iconify-json/flat-color-icons": "^1.2.3",
 		"@iconify-json/fluent-color": "^1.2.21",

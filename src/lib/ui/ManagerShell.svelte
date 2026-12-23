@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '@fontsource-variable/atkinson-hyperlegible-next';
-	import '@fontsource-variable/literata';
+	import '@fontsource-variable/aleo';
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import MenuIcon from '@lucide/svelte/icons/menu';
@@ -1594,7 +1594,7 @@
 		font-family: var(--font-read);
 		font-size: var(--step-2);
 		font-weight: 600;
-		/* Tall enough for Literata's descenders, which overflow: hidden would otherwise clip. */
+		/* Tall enough for the descenders, which overflow: hidden would otherwise clip. */
 		line-height: 1.4;
 		margin: 0;
 		white-space: nowrap;

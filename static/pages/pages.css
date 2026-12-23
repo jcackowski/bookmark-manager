@@ -3,9 +3,9 @@
  * scripts. The app's styles are bundled under changing names, so the colours repeat tokens.css.
  */
 @font-face {
-	font-family: 'Literata Variable';
-	src: url('literata.woff2') format('woff2');
-	font-weight: 200 900;
+	font-family: 'Aleo Variable';
+	src: url('aleo.woff2') format('woff2');
+	font-weight: 100 900;
 	font-display: swap;
 }
 @font-face {
@@ -25,7 +25,7 @@
 	--accent: light-dark(#1d5c8f, #82b6e3);
 	--accent-text: light-dark(#ffffff, #0d1a26);
 	--font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-	--font-read: 'Literata Variable', Georgia, serif;
+	--font-read: 'Aleo Variable', Georgia, serif;
 }
 /* A theme chosen in the app's Settings, which theme-init.js puts on the page. */
 :root[data-theme='light'] {
