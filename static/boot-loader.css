@@ -16,7 +16,7 @@
 
 body {
 	margin: 0;
-	background: light-dark(#eef1f4, #12171d);
+	background: light-dark(#eef1f4, #14171a);
 }
 
 .boot-loader {
@@ -28,7 +28,7 @@ body {
 	justify-content: center;
 	gap: 1.5rem;
 	padding: 1.5rem;
-	color: light-dark(#17202b, #e4e9ef);
+	color: light-dark(#17202b, #e6e9eb);
 	font-family: 'Aleo Variable', Georgia, serif;
 	font-size: clamp(1.5rem, 1.1rem + 2vw, 2.25rem);
 	line-height: 1.25;

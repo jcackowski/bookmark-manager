@@ -17,13 +17,13 @@
 
 :root {
 	color-scheme: light dark;
-	--bg: light-dark(#eef1f4, #12171d);
-	--surface: light-dark(#ffffff, #1b222b);
-	--line: light-dark(#d3dae2, #2c3541);
-	--text: light-dark(#17202b, #e4e9ef);
-	--text-2: light-dark(#4a5663, #a5b0bc);
-	--accent: light-dark(#1d5c8f, #82b6e3);
-	--accent-text: light-dark(#ffffff, #0d1a26);
+	--bg: light-dark(#eef1f4, #14171a);
+	--surface: light-dark(#ffffff, #1f2225);
+	--line: light-dark(#d3dae2, #323538);
+	--text: light-dark(#17202b, #e6e9eb);
+	--text-2: light-dark(#4a5663, #abafb4);
+	--accent: light-dark(#1d5c8f, #93b4d1);
+	--accent-text: light-dark(#ffffff, #10171c);
 	--font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
 	--font-read: 'Aleo Variable', Georgia, serif;
 }

@@ -5,23 +5,23 @@
 :root {
 	color-scheme: light dark;
 
-	--bg: light-dark(#eef1f4, #12171d);
-	--surface: light-dark(#ffffff, #1b222b);
+	--bg: light-dark(#eef1f4, #14171a);
+	--surface: light-dark(#ffffff, #1f2225);
 	/* Hover and the selected row. */
-	--surface-2: light-dark(#e3eaf2, #252e3a);
-	--line: light-dark(#d3dae2, #2c3541);
-	--text: light-dark(#17202b, #e4e9ef);
-	--text-2: light-dark(#4a5663, #a5b0bc);
-	--accent: light-dark(#1d5c8f, #82b6e3);
-	--accent-text: light-dark(#ffffff, #0d1a26);
-	--control: light-dark(#76828f, #6f7c8a);
-	--focus: light-dark(#1d5c8f, #82b6e3);
+	--surface-2: light-dark(#e3eaf2, #2b2e31);
+	--line: light-dark(#d3dae2, #323538);
+	--text: light-dark(#17202b, #e6e9eb);
+	--text-2: light-dark(#4a5663, #abafb4);
+	--accent: light-dark(#1d5c8f, #93b4d1);
+	--accent-text: light-dark(#ffffff, #10171c);
+	--control: light-dark(#76828f, #777b7f);
+	--focus: light-dark(#1d5c8f, #93b4d1);
 	--danger: light-dark(#a8262f, #f08a8f);
 	--ok: light-dark(#1f6b3a, #7fcf98);
 	/* Needs the person's attention, short of an error: the sync sign-in has expired. */
 	--warn: light-dark(#a35f00, #e8b35a);
 	/* Behind a site's icon in a thumbnail: light in both themes, since icons are drawn for light browser tabs. */
-	--icon-plate: light-dark(#ffffff, #e4e9ef);
+	--icon-plate: light-dark(#ffffff, #e6e9eb);
 	/* The colors a folder's icon can have (FOLDER_COLORS in folder-icons.ts), each 3:1 on every panel shade. */
 	--folder-red: light-dark(#df2225, #ff655a);
 	--folder-maroon: light-dark(#791920, #be5a59);

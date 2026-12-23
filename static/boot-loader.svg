@@ -20,10 +20,10 @@
 		}
 		@media (prefers-color-scheme: dark) {
 			circle {
-				stroke: #2c3541;
+				stroke: #323538;
 			}
 			.arc {
-				stroke: #82b6e3;
+				stroke: #93b4d1;
 			}
 		}
 		/* Still: boot-loader.svg#still, which the page asks for with reduced motion. */
