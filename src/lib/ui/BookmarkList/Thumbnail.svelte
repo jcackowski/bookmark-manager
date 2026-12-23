@@ -129,6 +129,9 @@
 		position: relative;
 		width: 100%;
 		height: auto;
+		/* It fills the top of the card, inside the card's border. */
+		border: none;
+		border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
 	}
 	.thumb.card {
 		aspect-ratio: 16 / 9;

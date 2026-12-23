@@ -706,16 +706,18 @@
 		}
 	}
 
-	/* Grid and Masonry: a card for each bookmark. Cards meet, with the space between them inside each one, so a drag is
-	   always over a card and the drop line falls midway between two images. The padding lines the images up with the
-	   toolbar. */
+	/* Grid and Masonry: a bordered card for each bookmark. The rows meet, with the space between cards (`--around`)
+	   inside each one, so a drag is always over a row and the drop line falls midway between two cards. The padding
+	   lines the cards up with the toolbar. */
 	.cards {
-		--side: var(--space-2);
-		padding: var(--space-2) var(--side);
+		--around: var(--space-2);
+		--inside: var(--space-3);
+		padding: var(--space-2);
 	}
 	@container list-pane (max-width: 679px) {
 		.cards {
-			--side: var(--space-1);
+			--around: var(--space-1);
+			--inside: var(--space-2);
 		}
 	}
 	.grid {
@@ -730,9 +732,9 @@
 		height: calc(var(--height) + 2 * var(--space-2));
 	}
 	.masonry > li {
-		--card: calc((100% - 2 * var(--side)) / var(--columns));
+		--card: calc((100% - 2 * var(--space-2)) / var(--columns));
 		position: absolute;
-		left: calc(var(--side) + var(--column) * var(--card));
+		left: calc(var(--space-2) + var(--column) * var(--card));
 		top: calc(var(--space-2) + var(--top));
 		width: var(--card);
 	}
@@ -740,9 +742,55 @@
 		display: grid;
 		grid-template: auto 1fr / minmax(0, 1fr);
 		gap: var(--space-2);
-		padding: var(--space-2);
+		isolation: isolate;
+		padding: calc(var(--around) + 1px);
 		border-bottom: none;
+		background: none;
+		box-shadow: none;
+	}
+	/* The card itself, behind what's in it: it takes the shade a row would. */
+	.cards > li::before {
+		content: '';
+		position: absolute;
+		inset: var(--around);
+		z-index: -1;
+		border: 1px solid var(--line);
 		border-radius: var(--radius);
+	}
+	.grid > li {
+		position: relative;
+	}
+	.cards > :is(.selected, .picked)::before {
+		background: var(--surface-2);
+	}
+	@media (hover: hover) {
+		.cards > li:hover::before {
+			background: var(--surface-2);
+		}
+	}
+	/* The bar on the bookmark being edited, over its image. */
+	.cards > .selected::after {
+		content: '';
+		position: absolute;
+		inset: var(--around);
+		border-radius: var(--radius);
+		box-shadow: inset 3px 0 0 var(--accent);
+		pointer-events: none;
+	}
+	/* A chosen card is ringed whole, as are those a Shift+click would change. */
+	.cards .lead {
+		outline: none;
+	}
+	.cards > .picked::before {
+		outline: 2px solid var(--accent);
+	}
+	@media (hover: hover) {
+		.cards > .will-choose::before {
+			outline: 2px dashed var(--accent);
+		}
+		.cards > .will-let-go::before {
+			outline: 2px dashed var(--control);
+		}
 	}
 	.cards .thumb-at {
 		width: 100%;
@@ -752,6 +800,7 @@
 	   row of tags. */
 	.cards .text {
 		grid-area: 2 / 1;
+		margin: 0 var(--inside) var(--inside);
 	}
 	.grid .text {
 		--room: calc(2.7 * var(--step-1) + 1.5 * var(--step--1));
@@ -817,7 +866,7 @@
 	.cards .grip {
 		grid-area: 2 / 1;
 		place-self: start end;
-		margin-right: calc(-1 * var(--space-1));
+		margin-right: var(--space-1);
 	}
 	/* Masonry without an image: the icon beside the title. */
 	.masonry > .by-icon {
@@ -828,6 +877,17 @@
 	}
 	.masonry .by-icon :is(.text, .more, .grip) {
 		grid-area: 1 / 2;
+		margin-top: var(--inside);
+	}
+	.masonry .by-icon .text {
+		margin-left: 0;
+	}
+	.masonry .by-icon .lead {
+		align-self: start;
+		margin: var(--inside) 0 0 var(--inside);
+	}
+	.masonry .by-icon :is(.more, .grip) {
+		margin-top: calc(var(--inside) - var(--space-1));
 	}
 	.empty {
 		padding: var(--space-6) var(--space-4);
