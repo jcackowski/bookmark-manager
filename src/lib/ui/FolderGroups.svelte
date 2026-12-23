@@ -40,7 +40,8 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		padding: 0 var(--space-4);
+		padding: 0 var(--space-4) var(--space-1);
+		border-bottom: 1px solid var(--line);
 	}
 	h3 {
 		min-width: 0;
