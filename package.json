@@ -13,6 +13,7 @@
 		"start": "vite preview --host 127.0.0.1 --port 5212 --strictPort",
 		"dev:ext": "wxt extension",
 		"dev:signin": "vite dev --mode signin --port 5218",
+		"dev:placeholder": "vite dev --mode placeholder --port 5220",
 		"dev:api": "wrangler dev --port 5219 --ip 127.0.0.1",
 		"build:ext": "wxt build extension",
 		"build:ext:e2e": "wxt build extension --mode e2e",
