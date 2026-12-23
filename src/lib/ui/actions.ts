@@ -1,8 +1,12 @@
 import ArrowDown from '@lucide/svelte/icons/arrow-down';
+import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+import ArrowRight from '@lucide/svelte/icons/arrow-right';
 import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+import Columns3 from '@lucide/svelte/icons/columns-3';
 import Copy from '@lucide/svelte/icons/copy';
 import Flame from '@lucide/svelte/icons/flame';
+import ImageIcon from '@lucide/svelte/icons/image';
 import Merge from '@lucide/svelte/icons/merge';
 import ExternalLink from '@lucide/svelte/icons/external-link';
 import FolderInput from '@lucide/svelte/icons/folder-input';
@@ -17,7 +21,7 @@ import X from '@lucide/svelte/icons/x';
 import { FOLDER_SORTS, SORTS, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type FolderSort, type Sort, type TagRecord } from '#lib/core/types.ts';
 import type { MenuEntry } from '#lib/ui/menu.svelte.ts';
 import { LIST_SORTS, TAG_SORT_LABELS, TAG_SORTS, type TagSort } from '#lib/ui/device-sort.svelte.ts';
-import { LAYOUTS, type Display, type Layout } from '#lib/ui/display.svelte.ts';
+import { COLUMNS, IMAGE_FITS, LAYOUTS, type Display, type ImageFit, type Layout } from '#lib/ui/display.svelte.ts';
 import { fitWidth, type WidthLimits } from '#lib/ui/pane-width.svelte.ts';
 
 /**
@@ -50,13 +54,15 @@ export function folderSortItems(current: FolderSort, set: (sort: FolderSort) => 
 export interface Place {
 	index: number;
 	count: number;
+	/** The items lie in columns, where the next one may be beside this one: they move earlier or later, not up or down. */
+	across?: boolean;
 }
 
 function moveItems(place: Place | null, moveBy: (delta: -1 | 1) => void): MenuEntry[] {
 	if (!place || place.count < 2) return [];
 	const out: MenuEntry[] = [];
-	if (place.index > 0) out.push({ label: 'Move up', icon: ArrowUp, run: () => moveBy(-1) });
-	if (place.index < place.count - 1) out.push({ label: 'Move down', icon: ArrowDown, run: () => moveBy(1) });
+	if (place.index > 0) out.push({ label: place.across ? 'Move earlier' : 'Move up', icon: place.across ? ArrowLeft : ArrowUp, run: () => moveBy(-1) });
+	if (place.index < place.count - 1) out.push({ label: place.across ? 'Move later' : 'Move down', icon: place.across ? ArrowRight : ArrowDown, run: () => moveBy(1) });
 	return out;
 }
 
@@ -146,11 +152,13 @@ export function tagActions(t: TagRecord, tagCount: number, h: TagHandlers): Menu
 	];
 }
 
-export const LAYOUT_LABELS: Record<Layout, string> = { list: 'List', compact: 'Compact' };
+export const LAYOUT_LABELS: Record<Layout, string> = { list: 'List', compact: 'Compact', grid: 'Grid' };
+const FIT_LABELS: Record<ImageFit, string> = { fill: 'Fill (cropped)', fit: 'Fit (whole image)' };
 
 /**
- * The Display menu: how bookmarks are listed. It stays open as options are set. Compact has no room for notes or
- * tags, so they can't be set there; what they're set to still shows, and holds for the other layouts.
+ * The Display menu: how bookmarks are listed. It stays open as options are set. Compact has no room for notes,
+ * tags or preview images, so they can't be set there; what they're set to still shows, and holds for the other
+ * layouts. Only Grid has columns.
  */
 export function displayItems(d: Display, set: (change: Partial<Display>) => void): MenuEntry[] {
 	const compact = d.layout === 'compact';
@@ -163,6 +171,16 @@ export function displayItems(d: Display, set: (change: Partial<Display>) => void
 				{ label: 'Notes', checked: d.notes, toggle: true, keepOpen: true, disabled: compact, run: () => set({ notes: !d.notes }) },
 				{ label: 'Tags', checked: d.tags, toggle: true, keepOpen: true, disabled: compact, run: () => set({ tags: !d.tags }) }
 			]
+		},
+		'separator',
+		...(d.layout === 'grid'
+			? [{ label: 'Columns', icon: Columns3, items: COLUMNS.map((n) => ({ label: String(n), checked: d.columns === n, keepOpen: true, run: () => set({ columns: n }) })) }]
+			: []),
+		{
+			label: 'Images',
+			icon: ImageIcon,
+			disabled: compact,
+			items: IMAGE_FITS.map((f) => ({ label: FIT_LABELS[f], checked: d.images === f, keepOpen: true, run: () => set({ images: f }) }))
 		}
 	];
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FORMAT, UNSORTED_ID, type FolderRecord, type TagRecord } from '#lib/core/types.ts';
-import { batchActions, displayItems, folderActions, pickerFolderActions, tagActions, tagSortItems, trashPlaceActions, widthActions, type FolderHandlers } from '#lib/ui/actions.ts';
-import { DISPLAY_DEFAULT } from '#lib/ui/display.svelte.ts';
+import { FORMAT, UNSORTED_ID, type BookmarkRecord, type FolderRecord, type TagRecord } from '#lib/core/types.ts';
+import { batchActions, bookmarkActions, displayItems, folderActions, pickerFolderActions, tagActions, tagSortItems, trashPlaceActions, widthActions, type FolderHandlers } from '#lib/ui/actions.ts';
+import { DISPLAY_DEFAULT, type Layout } from '#lib/ui/display.svelte.ts';
 import { SIDEBAR, sidebarMax } from '#lib/ui/pane-width.svelte.ts';
 import type { MenuEntry, MenuGroup, MenuItem } from '#lib/ui/menu.svelte.ts';
 
@@ -34,7 +34,7 @@ describe('displayItems', () => {
 		const set = vi.fn();
 		const items = displayItems(DISPLAY_DEFAULT, set);
 		const layouts = group(items, 'Layout');
-		expect(layouts.map((i) => [i.label, i.checked])).toEqual([['List', true], ['Compact', false]]);
+		expect(layouts.map((i) => [i.label, i.checked])).toEqual([['List', true], ['Compact', false], ['Grid', false]]);
 		expect(group(items, 'Show').map((i) => [i.label, i.checked])).toEqual([['Notes', false], ['Tags', true]]);
 		item(layouts, 'Compact').run!();
 		expect(set).toHaveBeenLastCalledWith({ layout: 'compact' });
@@ -47,6 +47,32 @@ describe('displayItems', () => {
 		const show = group(displayItems({ ...DISPLAY_DEFAULT, layout: 'compact', notes: true }, vi.fn()), 'Show');
 		expect(show.map((i) => [i.label, i.checked, i.disabled])).toEqual([['Notes', true, true], ['Tags', true, true]]);
 		expect(group(displayItems(DISPLAY_DEFAULT, vi.fn()), 'Show').some((i) => i.disabled)).toBe(false);
+	});
+});
+
+describe('displayItems, for images and columns', () => {
+	it('offers Columns only in Grid', () => {
+		const set = vi.fn();
+		expect(item(displayItems(DISPLAY_DEFAULT, set), 'Columns')).toBeUndefined();
+		const columns = item(displayItems({ ...DISPLAY_DEFAULT, layout: 'grid' }, set), 'Columns').items!;
+		expect(labels(columns)).toEqual(['1', '2', '3', '4', '5', '6']);
+		expect(columns.filter((e) => e !== 'separator' && 'checked' in e && e.checked)).toHaveLength(1);
+		item(columns, '5').run!();
+		expect(set).toHaveBeenCalledWith({ columns: 5 });
+	});
+
+	it('offers how images fit in List and Grid, and not in Compact', () => {
+		const images = (layout: Layout) => item(displayItems({ ...DISPLAY_DEFAULT, layout }, vi.fn()), 'Images');
+		expect([images('list').disabled, images('grid').disabled, images('compact').disabled]).toEqual([false, false, true]);
+	});
+});
+
+describe('bookmarkActions', () => {
+	const b = { id: 'b1' } as BookmarkRecord;
+	const h = { open: vi.fn(), copyLink: vi.fn(), edit: vi.fn(), move: vi.fn(), moveBy: vi.fn(), select: vi.fn(), trash: vi.fn() };
+	it('moves a row up and down, and a card in columns earlier and later', () => {
+		expect(labels(bookmarkActions(b, { index: 1, count: 3 }, h)).filter((l) => /^Move (?!to)/.test(l))).toEqual(['Move up', 'Move down']);
+		expect(labels(bookmarkActions(b, { index: 1, count: 3, across: true }, h)).filter((l) => /^Move (?!to)/.test(l))).toEqual(['Move earlier', 'Move later']);
 	});
 });
 

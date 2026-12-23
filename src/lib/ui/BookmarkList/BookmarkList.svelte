@@ -9,7 +9,7 @@
 	import { folderPath, homeOf, tagsOf, type Library } from '#lib/core/library.ts';
 	import { shortDate } from '#lib/core/time.ts';
 	import { clippedUrl, shownHost, shownTitle, type BookmarkRecord } from '#lib/core/types.ts';
-	import type { Display } from '#lib/ui/display.svelte.ts';
+	import { columnsFor, type Display } from '#lib/ui/display.svelte.ts';
 	import type { DragPayload, DragState } from '#lib/ui/drag.svelte.ts';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
@@ -24,6 +24,8 @@
 	 *
 	 * `display` is how the bookmarks are listed. List has a row for each with its preview image, and its notes and tags
 	 * if they're on. Compact has a line for each: the site's icon, title, site and date.
+	 * Grid has a card for each, all of one height, with the preview image on top, in as many columns as fit (up to
+	 * `display.columns`); they read across, in the list's order.
 	 *
 	 * The list is a size container (`bookmarks`), so its layout follows its own width rather than the window's. From
 	 * 560px wide, a mouse hovering a row in List also shows Edit (`onedit`) and Move to Trash (`ontrash`) before "…": pointer
@@ -97,6 +99,9 @@
 
 	const menuButton = (row: HTMLElement) => row.querySelector<HTMLElement>('[data-menu-button]')!;
 	const compact = $derived(display.layout === 'compact');
+	const grid = $derived(display.layout === 'grid');
+	let width = $state(0);
+	const columns = $derived(columnsFor(width, display.columns));
 	const picking = $derived(selection.active('bookmark'));
 	const order = $derived(bookmarks.map((b) => b.id));
 	const count = $derived(Math.max(limit, ...wanted.map((id) => order.indexOf(id) + 1)));
@@ -194,7 +199,9 @@
 {:else}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<ul
-		class={['list', display.layout, picking && 'picking']}
+		class={['list', display.layout, picking && 'picking', { 'with-folder': showFolder, 'with-notes': display.notes, 'with-tags': display.tags }]}
+		style:--columns={columns}
+		bind:clientWidth={width}
 		onkeydown={onListKey}
 		onpointermove={onPointerMove}
 		onpointerleave={() => (hovered = null)}
@@ -217,6 +224,7 @@
 				}}
 				data-drop-kind="bookmark"
 				data-drop-id={b.id}
+				data-drop-axis={grid && columns > 1 ? 'x' : undefined}
 				onclick={(e) => onRowClick(e, b.id)}
 				onmousedown={(e) => e.shiftKey && e.preventDefault()}
 				{@attach menuTrigger((at, keyboard, row) => onmenu(b.id, at, menuButton(row), keyboard))}
@@ -226,7 +234,7 @@
 				<!-- The checkbox lies over the thumbnail (in its corner, or in Compact in the icon's place), so showing it moves
 				     nothing. -->
 				<div class="lead">
-					<span class="thumb-at"><Thumbnail url={b.url} image={compact ? '' : b.image} icon={b.icon} small={compact} /></span>
+					<span class="thumb-at"><Thumbnail url={b.url} image={compact ? '' : b.image} icon={b.icon} shape={compact ? 'line' : grid ? 'card' : 'row'} fit={display.images} /></span>
 					<label class="pick">
 						<input
 							type="checkbox"
@@ -627,6 +635,94 @@
 		.compact > li:focus-within .thumb-at {
 			visibility: hidden;
 		}
+	}
+
+	/* Grid: a card for each bookmark. Cards meet, with the space between them inside each one, so a drag is always over
+	   a card and the drop line falls midway between two images. The padding lines the images up with the toolbar. */
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+		grid-auto-rows: 1fr;
+		padding: var(--space-2);
+	}
+	@container list-pane (max-width: 679px) {
+		.grid {
+			padding-inline: var(--space-1);
+		}
+	}
+	.grid > li {
+		display: grid;
+		grid-template: auto 1fr / minmax(0, 1fr);
+		gap: var(--space-2);
+		padding: var(--space-2);
+		border-bottom: none;
+		border-radius: var(--radius);
+	}
+	.grid .thumb-at {
+		width: 100%;
+	}
+	/* Room for everything a card can show, whether or not this bookmark has it: every card is the same height, and
+	   adding more of them never changes it. Two lines of title, one or two of site, date and folder, two of notes, one
+	   row of tags. */
+	.grid .text {
+		grid-area: 2 / 1;
+		--room: calc(2.7 * var(--step-1) + 1.5 * var(--step--1));
+		--folder-room: 0rem;
+		--notes-room: 0rem;
+		--tags-room: 0rem;
+		min-height: calc(var(--room) + var(--folder-room) + var(--notes-room) + var(--tags-room));
+	}
+	.grid.with-folder .text {
+		--folder-room: calc(1.5 * var(--step--1));
+	}
+	.grid.with-notes .text {
+		--notes-room: calc(3 * var(--step--1) + var(--space-1));
+	}
+	.grid.with-tags .text {
+		--tags-room: calc(var(--space-6) + var(--space-1));
+	}
+	.grid .title {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		margin-right: var(--target);
+	}
+	/* The site gives way to the date, and the folder has a line of its own, which has no say in their widths. */
+	.grid .meta {
+		display: grid;
+		grid-template-columns: minmax(0, max-content) 1fr;
+	}
+	.grid .folder {
+		grid-column: 1 / -1;
+		contain: inline-size;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	/* One row: tags that don't fit wrap out of sight, so none is cut through. */
+	.grid .tags {
+		height: var(--space-6);
+		overflow: hidden;
+	}
+	/* In the image's corner, a target in size: the rest of the image opens the edit panel, as the card does. */
+	.grid .pick {
+		inset: 0 auto auto 0;
+		place-items: center;
+		width: var(--target);
+		height: var(--target);
+		margin: 0;
+	}
+	.grid .pick input {
+		translate: none;
+	}
+	/* Beside the title only, so the lines under it have the card's whole width. */
+	.grid .more,
+	.grid .grip {
+		grid-area: 2 / 1;
+		place-self: start end;
+		margin-right: calc(-1 * var(--space-1));
 	}
 	.empty {
 		padding: var(--space-6) var(--space-4);

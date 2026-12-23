@@ -11,12 +11,17 @@ export interface DragPayload {
 
 export type DropWhere = 'before' | 'after' | 'inside';
 
+export type DropAxis = 'x' | 'y';
+
 /** A row under the pointer that can take the drop: `data-drop-kind` and `data-drop-id` on the element. */
 export interface DropHit {
 	kind: SelectionKind;
 	id: string;
 	rect: DOMRect;
+	x: number;
 	y: number;
+	/** Which way the row's neighbours lie: down the page, or across it (`data-drop-axis="x"`: cards in columns). */
+	axis: DropAxis;
 }
 
 export interface DropTarget {
@@ -24,6 +29,7 @@ export interface DropTarget {
 	id: string;
 	where: DropWhere;
 	rect: DOMRect;
+	axis: DropAxis;
 	/** Set when the drop can't happen here, saying why: no line is drawn, and dropping shows this. */
 	blocked?: string;
 }
@@ -35,12 +41,16 @@ export interface DragRules {
 }
 
 /**
- * Where on a row a drop lands, from the pointer's height on it. With edges and inside both allowed (a folder onto a
- * folder), the top and bottom quarters put it before or after and the middle inside; with edges alone, the top or
- * bottom half; with inside alone, anywhere.
+ * Where on a row a drop lands, from how far down it the pointer is, or how far across it for cards in columns. With edges and inside both allowed (a folder onto a
+ * folder), the first and last quarters put it before or after and the middle inside; with edges alone, the first or
+ * second half; with inside alone, anywhere.
  */
-export function dropZone(rect: { top: number; height: number }, y: number, allow: { edges: boolean; inside: boolean }): DropWhere | null {
-	const f = rect.height > 0 ? (y - rect.top) / rect.height : 0.5;
+export function dropZone(
+	{ rect, x, y, axis }: { rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>; x: number; y: number; axis: DropAxis },
+	allow: { edges: boolean; inside: boolean }
+): DropWhere | null {
+	const [at, size] = axis === 'x' ? [x - rect.left, rect.width] : [y - rect.top, rect.height];
+	const f = size > 0 ? at / size : 0.5;
 	if (allow.edges && allow.inside) return f < 0.25 ? 'before' : f > 0.75 ? 'after' : 'inside';
 	if (allow.edges) return f < 0.5 ? 'before' : 'after';
 	return allow.inside ? 'inside' : null;
@@ -79,7 +89,7 @@ export class DragState {
 		const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop-kind]');
 		if (!el) return null;
 		const kind = el.dataset.dropKind as SelectionKind;
-		return this.#rules.resolve(payload, { kind, id: el.dataset.dropId!, rect: el.getBoundingClientRect(), y });
+		return this.#rules.resolve(payload, { kind, id: el.dataset.dropId!, rect: el.getBoundingClientRect(), x, y, axis: el.dataset.dropAxis === 'x' ? 'x' : 'y' });
 	}
 
 	#move(x: number, y: number) {

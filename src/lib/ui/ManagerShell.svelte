@@ -93,7 +93,7 @@
 	import { DisplayState } from '#lib/ui/display.svelte.ts';
 	import { BackStack, setBackStack } from '#lib/ui/back-stack.ts';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
-	import { DragState, dropZone, type DragPayload, type DropTarget } from '#lib/ui/drag.svelte.ts';
+	import { DragState, dropZone, type DragPayload, type DropHit, type DropTarget } from '#lib/ui/drag.svelte.ts';
 	import DragLayer from '#lib/ui/DragLayer.svelte';
 	import EditPanel from '#lib/ui/EditPanel/index.ts';
 	import FolderDialog from '#lib/ui/FolderDialog.svelte';
@@ -818,7 +818,7 @@
 	}
 
 	function bookmarkPlace(id: string): Place | null {
-		return manual ? { index: bookmarks.findIndex((b) => b.id === id), count: bookmarks.length } : null;
+		return manual ? { index: bookmarks.findIndex((b) => b.id === id), count: bookmarks.length, across: display.current.layout === 'grid' } : null;
 	}
 
 	function folderPlace(id: string): Place {
@@ -864,18 +864,18 @@
 	}
 
 	/** Where a drag can land: what each kind of row takes. */
-	function resolveDrop(p: DragPayload, hit: { kind: 'folder' | 'bookmark'; id: string; rect: DOMRect; y: number }): DropTarget | null {
-		const at = { kind: hit.kind, id: hit.id, rect: hit.rect };
+	function resolveDrop(p: DragPayload, hit: DropHit): DropTarget | null {
+		const at = { kind: hit.kind, id: hit.id, rect: hit.rect, axis: hit.axis };
 		if (p.kind === 'bookmark') {
 			if (hit.kind === 'folder') return inFolder && hit.id === folderId ? null : { ...at, where: 'inside' };
 			if (!inFolder || p.ids.includes(hit.id)) return null;
-			const where = dropZone(hit.rect, hit.y, { edges: true, inside: false })!;
+			const where = dropZone(hit, { edges: true, inside: false })!;
 			return manual ? { ...at, where } : { ...at, where, blocked: 'manual' };
 		}
 		if (hit.kind !== 'folder') return null;
 		const inside = (id: string) => p.ids.includes(id) || p.ids.some((m) => descendants(lib.library, m).some((d) => d.id === id));
 		if (inside(hit.id)) return null;
-		const where = dropZone(hit.rect, hit.y, { edges: true, inside: hit.id !== UNSORTED_ID });
+		const where = dropZone(hit, { edges: true, inside: hit.id !== UNSORTED_ID });
 		return where ? { ...at, where } : null;
 	}
 
