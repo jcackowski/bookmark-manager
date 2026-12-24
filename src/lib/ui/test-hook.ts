@@ -21,7 +21,7 @@ export interface HookSync {
 	readonly message: string;
 	readonly last: string | null;
 	readonly pending: boolean;
-	readonly connector: { connected(): Promise<boolean> };
+	pickUp(): Promise<void>;
 	syncNow(): Promise<void>;
 }
 
@@ -83,7 +83,7 @@ export function testHook(deps: {
 			if (!sync) throw new Error('This build has no sync set up.');
 			await settle(sync);
 			// A sign-in stored after the page opened (signInFake) isn't noticed until the next page load; start from it.
-			if (sync.phase === 'off' && (await sync.connector.connected())) sync.phase = 'idle';
+			if (sync.phase === 'off') await sync.pickUp();
 			await sync.syncNow();
 			await settle(sync);
 			return { phase: sync.phase, message: sync.message, pending: sync.pending, last: sync.last };

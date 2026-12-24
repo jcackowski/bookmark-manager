@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { authUrl, codeFrom, codeRequest, DRIVE_FILE_SCOPE, pkce, refreshRequest, SignInExpired, tokensFrom, type GoogleClient } from '#lib/core/google-auth.ts';
+import { authUrl, codeFrom, codeRequest, DRIVE_FILE_SCOPE, pkce, refreshRequest, tokensFrom, type GoogleClient } from '#lib/core/google-auth.ts';
+import { SignInExpired } from '#lib/core/remote-error.ts';
 
 const client: GoogleClient = { clientId: 'id.apps.googleusercontent.com', clientSecret: 'shh', redirectUri: 'https://abc.chromiumapp.org/' };
 

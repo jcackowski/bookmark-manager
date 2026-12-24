@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
-import { DriveError } from '#lib/core/drive.ts';
+import { RemoteError } from '#lib/core/remote-error.ts';
 import { driveStore, SYNC_FILE_NAME, SYNC_FOLDER_NAME } from '#lib/core/drive-store.ts';
 import { fakeDrive } from '#lib/core/fake-drive.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
@@ -97,6 +97,6 @@ describe('driveStore with a fake Drive', () => {
 	it('passes Drive errors through, such as an expired sign-in', async () => {
 		const drive = fakeDrive();
 		drive.fail(401, 'Invalid Credentials');
-		await expect(driveStore(drive.fetch, token).read()).rejects.toThrow(DriveError);
+		await expect(driveStore(drive.fetch, token).read()).rejects.toThrow(RemoteError);
 	});
 });

@@ -10,6 +10,14 @@ import type { RemoteStore } from '#lib/core/sync.ts';
 export const SYNC_FOLDER_NAME = 'Bookmark Manager';
 export const SYNC_FILE_NAME = 'bookmarks.json';
 export const BACKUP_FOLDER_NAME = 'Backups';
+
+/** Where the files are, for wording. */
+export const DRIVE_PLACES = {
+	home: 'your Google Drive',
+	file: `a "${SYNC_FOLDER_NAME}" folder in your Google Drive`,
+	backups: `the "${BACKUP_FOLDER_NAME}" folder inside "${SYNC_FOLDER_NAME}" in your Google Drive`
+};
+
 const PROP = 'bookmarkManager';
 
 /** The state of the sync files as Drive lists them: which files, and when each last changed. */

@@ -138,7 +138,7 @@
 	 */
 	const platform = getPlatform();
 	const lib = setLibrary(new LibraryState(platform));
-	const sync = setSync(platform.sync ? new SyncState(lib, platform.sync) : null);
+	const sync = setSync(platform.sync.length ? new SyncState(lib, platform.sync) : null);
 	const menu = setMenu(new MenuState());
 	const toasts = setToast(new ToastState());
 	const back = setBackStack(new BackStack({ push: () => platform.pushHistory(), back: (steps) => history.go(-steps) }));

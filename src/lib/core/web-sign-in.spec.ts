@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SignInExpired } from '#lib/core/google-auth.ts';
+import { SignInExpired } from '#lib/core/remote-error.ts';
 import { SIGNED_IN_KEY, webSignIn, type KeyValue } from '#lib/core/web-sign-in.ts';
 
 const APP = 'https://bookmarks.example.com/';

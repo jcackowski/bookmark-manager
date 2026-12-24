@@ -3,6 +3,7 @@ import { updated } from '$app/state';
 import { browserFolder } from '#lib/core/browser-storage.ts';
 import { sharedPage } from '#lib/core/shared-page.ts';
 import type { Platform } from '#lib/platform.ts';
+import { testDestinations } from '#lib/ui/test-destinations.ts';
 import { googleDriveSync } from './web-google.ts';
 
 /** The web app (PWA): bookmarks in this site's browser storage, synced to Google Drive when the build has a client. */
@@ -10,7 +11,7 @@ export const webPlatform: Platform = {
 	kind: 'web',
 	folder: browserFolder,
 	pushHistory: () => void goto(location.href, { shallow: true, state: {} }),
-	sync: googleDriveSync(),
+	sync: [googleDriveSync() ?? [], import.meta.env.DEV ? testDestinations(localStorage) : []].flat(),
 	// SvelteKit compares its version with the site's every hour and when the page comes back into view.
 	update: {
 		get ready() {

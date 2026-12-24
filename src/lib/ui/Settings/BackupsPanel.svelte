@@ -47,7 +47,7 @@
 <div class="backups">
 	<h4 id="{id}-backups">Daily backups</h4>
 	{#if !backups}
-		<p class="hint">With sync on, a copy of your bookmarks is kept in your {sync.connector.service} each day: the last 7 days, and one a week for 4 weeks before that.</p>
+		<p class="hint">With sync on, a copy of your bookmarks is kept {sync.connectors.length === 1 ? `in ${sync.connectors[0]!.places.home}` : 'with the service you connect'} each day: the last 7 days, and one a week for 4 weeks before that.</p>
 	{:else}
 		{#await backups}
 			<p class="hint">Looking for backups…</p>
@@ -55,7 +55,7 @@
 			{#if list.length === 0}
 				<p class="hint">No backups yet. The first is made on the next sync.</p>
 			{:else}
-				<p class="hint">In the "Backups" folder inside "Bookmark Manager" in your {sync.connector.service}: the last 7 days, and one a week for 4 weeks before that. Restoring puts folders, bookmarks and tags back as they were that day, on every device, including what was deleted since. Anything added since stays.</p>
+				<p class="hint">In {sync.connector?.places.backups}: the last 7 days, and one a week for 4 weeks before that. Restoring puts folders, bookmarks and tags back as they were that day, on every device, including what was deleted since. Anything added since stays.</p>
 				<ul class="list" aria-labelledby="{id}-backups">
 					{#each list as b (b.id)}
 						<li>

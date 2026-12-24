@@ -1,4 +1,5 @@
-import { codeRequest, GOOGLE_TOKEN_URL, refreshRequest, SignInExpired, tokensFrom, type GoogleClient } from './google-auth.ts';
+import { codeRequest, GOOGLE_TOKEN_URL, refreshRequest, tokensFrom, type GoogleClient } from './google-auth.ts';
+import { SignInExpired } from './remote-error.ts';
 
 /**
  * The web app's token-swap function, as a plain request handler: it holds the Google client secret, swaps a sign-in

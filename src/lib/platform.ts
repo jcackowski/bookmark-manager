@@ -44,18 +44,29 @@ export interface PageReader {
 /** Where the full manager can be opened: Settings, or a folder by its id. */
 export type ManagerPlace = 'settings' | { folder: string };
 
-/** A cloud service this build can sync with, and the sign-in it needs. */
+/** Where a sync service keeps things, worded to follow "in". */
+export interface SyncPlaces {
+	/** The person's space there ("your Google Drive"). */
+	readonly home: string;
+	/** The folder holding the bookmarks file. */
+	readonly file: string;
+	/** The folder holding the daily backups. */
+	readonly backups: string;
+}
+
+/** A sync destination this build offers, and the sign-in it needs. */
 export interface SyncConnector {
 	/** The service's name, for wording ("Google Drive"). */
 	readonly service: string;
-	/** Which service it is, for its logo. */
-	readonly id: 'google-drive';
+	/** Which service it is: the device's stored choice, and its logo. Never changed once released. */
+	readonly id: string;
+	readonly places: SyncPlaces;
 	/** Whether a sign-in is stored. */
 	connected(): Promise<boolean>;
 	/** Signs in, opening the service's own sign-in window. Where sign-in leaves the page, this never returns. */
 	connect(): Promise<void>;
-	/** Finishes a sign-in that came back to the page by redirect, if there is one. */
-	resume?(): Promise<void>;
+	/** Finishes a sign-in that came back to the page by redirect, if there is one; says whether there was. */
+	resume?(): Promise<boolean>;
 	/** Forgets the sign-in. The cloud file stays where it is. */
 	disconnect(): Promise<void>;
 	/** The cloud file to sync with. */
@@ -99,8 +110,8 @@ export interface Platform {
 	openManager?(at?: ManagerPlace): void;
 	/** Reading bookmarks' pages; absent where this build can't read other sites' pages (the web app). */
 	readonly pages?: PageReader;
-	/** Cloud sync; absent where this build has none set up. */
-	readonly sync?: SyncConnector;
+	/** The sync destinations to choose from, one connected at a time; empty where this build has none set up. */
+	readonly sync: readonly SyncConnector[];
 	/** Newer versions of the app; absent where the browser updates it by itself (the extension). */
 	readonly update?: {
 		/** Whether a newer version is out than the one running; reactive. */

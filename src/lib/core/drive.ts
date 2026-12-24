@@ -1,3 +1,5 @@
+import { RemoteError } from '#lib/core/remote-error.ts';
+
 /**
  * The few Google Drive v3 calls sync needs. With the drive.file scope the app sees only files it made (or that the
  * person opened with it), so listing finds nothing else of theirs.
@@ -19,16 +21,6 @@ export interface DriveFile {
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const FIELDS = 'id,name,modifiedTime';
 
-export class DriveError extends Error {
-	constructor(
-		readonly status: number,
-		message: string
-	) {
-		super(message);
-		this.name = 'DriveError';
-	}
-}
-
 async function call(fetcher: Fetch, token: string, url: string, init: RequestInit = {}): Promise<Response> {
 	const res = await fetcher(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
 	if (!res.ok) {
@@ -38,7 +30,7 @@ async function call(fetcher: Fetch, token: string, url: string, init: RequestIni
 		} catch {
 			/* the body wasn't JSON */
 		}
-		throw new DriveError(res.status, `Google Drive answered ${res.status}: ${detail}`);
+		throw new RemoteError(res.status, `Google Drive answered ${res.status}: ${detail}`);
 	}
 	return res;
 }

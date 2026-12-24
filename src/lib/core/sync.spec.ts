@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { memoryCoordinators } from '#lib/core/coordinate.ts';
 import { memoryFolder } from '#lib/core/folder-memory.ts';
 import { addBookmark, addFolder, applyChange, findTag, liveTags, mergeTags, renameTag, tagBookmarks, tagsOf, untagBookmarks, deleteBookmark, editBookmark, emptyLibrary, ensureUnsorted, setSort, trashFolder, setTopFolderSort, topFolderSort, type Change, type Library } from '#lib/core/library.ts';
+import { FileChanged } from '#lib/core/remote-error.ts';
 import { loadLibrary, saveChange } from '#lib/core/store.ts';
 import { isLargeRemoval, keepRemoved, LargeRemoval, merge, newer, snapshot, syncOnce, type RemoteStore, type SyncOptions } from '#lib/core/sync.ts';
 import { FORMAT, UNSORTED_ID } from '#lib/core/types.ts';
@@ -200,6 +201,42 @@ describe('syncOnce', () => {
 		store.read = realRead;
 		expect(state.copies[0]).toContain('https://from-a.test/');
 		expect(state.copies[0]).toContain('https://from-b.test/');
+	});
+
+	it('merges and tries again when the service refuses a write because the file changed', async () => {
+		const { state, store } = memoryRemote();
+		const a = device();
+		const b = device();
+		await a.edit((l) => ensureUnsorted(l));
+		await a.sync(store);
+		await b.sync(store);
+		await a.edit((l) => addBookmark(l, { url: 'https://from-a.test/', folderId: UNSORTED_ID }, tick(), 'from-a'));
+		await b.edit((l) => addBookmark(l, { url: 'https://from-b.test/', folderId: UNSORTED_ID }, tick(), 'from-b'));
+		state.beforeWrite = async () => {
+			await b.sync(store);
+			throw new FileChanged();
+		};
+		await a.sync(store);
+		await b.sync(store);
+		expect(live(await a.lib())).toEqual(['https://from-a.test/', 'https://from-b.test/']);
+		expect(live(await b.lib())).toEqual(live(await a.lib()));
+	});
+
+	it('gives up after three refused writes, and leaves the file as it was', async () => {
+		const { state, store } = memoryRemote();
+		const a = device();
+		await a.edit((l) => ensureUnsorted(l));
+		let tries = 0;
+		const refusing: RemoteStore = {
+			read: () => store.read(),
+			write: async () => {
+				tries++;
+				throw new FileChanged();
+			}
+		};
+		await expect(a.sync(refusing)).rejects.toThrow('kept changing');
+		expect(tries).toBe(3);
+		expect(state.copies).toEqual([]);
 	});
 
 	it('merges duplicate files (two devices creating the file at once) into one', async () => {

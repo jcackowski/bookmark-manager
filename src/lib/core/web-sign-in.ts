@@ -1,4 +1,5 @@
-import { authUrl, codeFrom, pkce, SignInExpired } from './google-auth.ts';
+import { authUrl, codeFrom, pkce } from './google-auth.ts';
+import { SignInExpired } from './remote-error.ts';
 import type { AccessGrant } from './token-swap.ts';
 
 /**

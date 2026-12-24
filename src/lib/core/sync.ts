@@ -3,6 +3,7 @@ import { saveChange, loadLibrary, type Coordinator } from '#lib/core/store.ts';
 import { EXPORT_APP, readExport, type ExportFile } from '#lib/core/transfer.ts';
 import { withMergedTags } from '#lib/core/tags.ts';
 import { FORMAT, type BookmarkRecord, type FolderRecord, type SettingsRecord, type TagRecord } from '#lib/core/types.ts';
+import { FileChanged } from '#lib/core/remote-error.ts';
 import type { Folder } from '#lib/core/folder.ts';
 import type { BackupStore } from '#lib/core/backup.ts';
 
@@ -12,14 +13,15 @@ import type { BackupStore } from '#lib/core/backup.ts';
  * wins, but a bookmark's tags merge tag by tag), saves what's new here, and writes the file back if this device had
  * anything it lacked.
  *
- * There's no lock. After writing, the pass reads the file again; if another device wrote in between, it merges
- * again. Nothing can be lost for good either way: every device keeps its own changes locally and sends whatever the
+ * There's no lock. A write the service refuses because the file changed is merged again. After writing, the pass reads
+ * the file again; if another device wrote in between, it merges again. Nothing can be lost for good either way: every device keeps its own changes locally and sends whatever the
  * file is missing on its next pass.
  */
 
 /** The cloud file as a store: every copy found (normally one), and a write that replaces them all with one. */
 export interface RemoteStore {
 	read(): Promise<string[]>;
+	/** Throws FileChanged where the service can tell that the file changed since the last `read`. */
 	write(text: string): Promise<void>;
 	/**
 	 * A short mark of the cloud file's state, found without downloading it, that changes whenever the file does.
@@ -165,6 +167,8 @@ export function merge(local: Library, remote: Change): { toLocal: Required<Chang
 	return { toLocal, merged: applyChange(local, toLocal), remoteStale };
 }
 
+const KEPT_CHANGING = 'Another device kept changing the bookmarks file during sync. Try again in a moment.';
+
 /**
  * One sync pass, retried when another device writes the file during it. Throws LargeRemoval, having saved nothing,
  * when the cloud file would take away a large part of the bookmarks here, unless `options.allowRemovals`.
@@ -200,12 +204,18 @@ export async function syncOnce(folder: Folder, coordinator: Coordinator, remote:
 		}
 		if (!remoteStale && !outdated && copies.length === 1) return result;
 		const file = snapshot(merged, now());
-		await remote.write(`${JSON.stringify(file, null, 1)}\n`);
+		try {
+			await remote.write(`${JSON.stringify(file, null, 1)}\n`);
+		} catch (e) {
+			if (!(e instanceof FileChanged)) throw e;
+			if (attempt >= attempts) throw new Error(KEPT_CHANGING);
+			continue;
+		}
 		result.pushed = countDifferent(remoteChange, merged);
 		// Read it back: if another device wrote in between, its records may be missing from what's there now.
 		const after = await remote.read();
 		if (after.length === 1 && holdsAll(after[0]!, merged)) return result;
-		if (attempt >= attempts) throw new Error('Another device kept changing the bookmarks file during sync. Try again in a moment.');
+		if (attempt >= attempts) throw new Error(KEPT_CHANGING);
 	}
 }
 

@@ -1,8 +1,10 @@
 <script lang="ts">
+	import Cloud from '@lucide/svelte/icons/cloud';
 	import type { SyncConnector } from '#lib/platform.ts';
 
 	/**
 	 * A sync service's own logo, in its own colours, for beside the service's name (so it's hidden from screen readers).
+	 * A service without one gets a plain cloud.
 	 * Brand colours are fixed by the service, so they're written here rather than taken from the tokens.
 	 */
 	let { id }: { id: SyncConnector['id'] } = $props();
@@ -17,6 +19,8 @@
 		<path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc" />
 		<path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00" />
 	</svg>
+{:else}
+	<span class="logo plain"><Cloud aria-hidden="true" /></span>
 {/if}
 
 <style>
@@ -24,5 +28,10 @@
 		flex: none;
 		width: var(--logo-size, var(--icon));
 		height: auto;
+	}
+	.plain {
+		display: grid;
+		place-items: center;
+		color: var(--text-2);
 	}
 </style>

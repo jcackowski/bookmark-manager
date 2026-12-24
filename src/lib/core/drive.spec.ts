@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createJson, DriveError, findByName, readJson, type Fetch } from '#lib/core/drive.ts';
+import { createJson, findByName, readJson, type Fetch } from '#lib/core/drive.ts';
+import { RemoteError } from '#lib/core/remote-error.ts';
 
 function recorder(reply: (url: string, init?: RequestInit) => Response) {
 	const calls: { url: string; init?: RequestInit }[] = [];
@@ -38,7 +39,7 @@ describe('drive', () => {
 		expect(await readJson(ok.fetcher, 'tok', 'f1')).toEqual({ hello: 'drive' });
 		expect(ok.calls[0]!.url).toBe('https://www.googleapis.com/drive/v3/files/f1?alt=media');
 		const bad = recorder(() => json({ error: { message: 'Invalid Credentials' } }, 401));
-		await expect(readJson(bad.fetcher, 'tok', 'f1')).rejects.toThrow(DriveError);
+		await expect(readJson(bad.fetcher, 'tok', 'f1')).rejects.toThrow(RemoteError);
 		await expect(readJson(bad.fetcher, 'tok', 'f1')).rejects.toThrow(/401: Invalid Credentials/);
 	});
 });

@@ -37,7 +37,9 @@ function fakeSync(phase: SyncPhase, connected = true): HookSync & { passes: numb
 		last: null,
 		pending: false,
 		passes: 0,
-		connector: { connected: async () => connected },
+		async pickUp() {
+			if (connected) this.phase = 'idle';
+		},
 		async syncNow() {
 			if (this.phase === 'off') return;
 			this.passes++;

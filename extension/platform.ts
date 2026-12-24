@@ -1,11 +1,12 @@
 import { browser } from 'wxt/browser';
 import { browserFolder } from '#lib/core/browser-storage.ts';
 import type { Platform } from '#lib/platform.ts';
+import { testDestinations } from '#lib/ui/test-destinations.ts';
 import { pageReader, tabPictures } from './page-image.ts';
 import { watchSaves } from './saved.ts';
 import { googleDriveSync } from './sync.ts';
 
-const sync = googleDriveSync();
+const sync = [googleDriveSync() ?? [], import.meta.env.MODE === 'e2e' ? testDestinations(localStorage) : []].flat();
 
 const pushHistory = () => history.pushState(null, '');
 

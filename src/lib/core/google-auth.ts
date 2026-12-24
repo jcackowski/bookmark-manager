@@ -1,3 +1,5 @@
+import { SignInExpired } from './remote-error.ts';
+
 /**
  * Google sign-in with the authorization-code flow and PKCE, as pure steps: the platform opens the sign-in page
  * (`authUrl`), hands back the address Google redirected to (`codeFrom`), and posts the token requests these build.
@@ -91,11 +93,4 @@ export function tokensFrom(body: TokenResponse, now: number, previousRefresh = '
 	if (!refreshToken) throw new Error('Google sent no refresh token.');
 	// Treat the token as expired a minute early, so a request never starts with one about to lapse.
 	return { accessToken: body.access_token, expires: now + (body.expires_in - 60) * 1000, refreshToken };
-}
-
-export class SignInExpired extends Error {
-	constructor() {
-		super('The Google sign-in has expired or was revoked. Sign in again.');
-		this.name = 'SignInExpired';
-	}
 }
