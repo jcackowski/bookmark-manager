@@ -46,7 +46,7 @@ describe('webdav', () => {
 	it('says what to do for each kind of refusal', async () => {
 		const server = fakeWebdav();
 		const dav = webdav(server.fetch, account, { unreachable });
-		for (const [status, words] of [[401, 'username or password'], [403, "didn't allow"], [423, 'locked'], [507, 'no space'], [500, '(500)']] as const) {
+		for (const [status, words] of [[401, 'username or password'], [403, "didn't allow"], [507, 'no space'], [500, '(500)']] as const) {
 			server.fail(status);
 			const error = await dav.put('a.json', '1', 'always').catch((e: unknown) => e);
 			expect(error).toBeInstanceOf(RemoteError);
@@ -57,6 +57,18 @@ describe('webdav', () => {
 	it('gives the words it was handed when the server cannot be reached', async () => {
 		const dav = webdav(async () => Promise.reject(new TypeError('Failed to fetch')), account, { unreachable });
 		await expect(dav.find('')).rejects.toThrow('No answer.');
+	});
+
+	it('waits for a locked file, and gives up after a few tries', async () => {
+		const server = fakeWebdav();
+		const waits: number[] = [];
+		const dav = webdav(server.fetch, account, { unreachable, wait: async (ms) => void waits.push(ms) });
+		server.fail(423, 2);
+		expect(await dav.put('a.json', '1', 'always')).toBe(true);
+		expect(waits).toHaveLength(2);
+		server.fail(423, 5);
+		await expect(dav.put('a.json', '2', 'always')).rejects.toThrow('locked');
+		expect(server.texts()).toEqual({ 'a.json': '1' });
 	});
 
 	it('makes a folder once', async () => {

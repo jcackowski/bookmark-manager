@@ -114,11 +114,19 @@ export interface DavOptions {
 	unreachable: string;
 	/** How long to wait for an answer. */
 	timeout?: number;
+	/** Waits before asking again about a locked file. */
+	wait?: (ms: number) => Promise<void>;
 }
 
+/**
+ * How long to wait each time a file is locked: servers such as Nextcloud lock one while another device saves it, which
+ * takes a moment.
+ */
+const LOCKED_MS = [500, 1000, 2000, 4000];
+
 /** The WebDAV calls, with the sign-in `account` gives; paths are under its folder. */
-export function webdav(fetcher: Fetch, account: () => Promise<WebDavAccount>, { unreachable, timeout = 60_000 }: DavOptions): Dav {
-	async function call(method: string, path: string, headers: Record<string, string> = {}, body?: string): Promise<{ status: number; text: string }> {
+export function webdav(fetcher: Fetch, account: () => Promise<WebDavAccount>, { unreachable, timeout = 60_000, wait = (ms) => new Promise((done) => setTimeout(done, ms)) }: DavOptions): Dav {
+	async function once(method: string, path: string, headers: Record<string, string> = {}, body?: string): Promise<{ status: number; text: string }> {
 		const { url, user, password } = await account();
 		try {
 			const res = await fetcher(url + path, {
@@ -134,6 +142,14 @@ export function webdav(fetcher: Fetch, account: () => Promise<WebDavAccount>, { 
 		} catch {
 			throw new Error(unreachable);
 		}
+	}
+	async function call(...request: Parameters<typeof once>): ReturnType<typeof once> {
+		for (const ms of LOCKED_MS) {
+			const answer = await once(...request);
+			if (answer.status !== 423) return answer;
+			await wait(ms);
+		}
+		return once(...request);
 	}
 	const ok = (status: number) => status >= 200 && status < 300;
 
