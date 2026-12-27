@@ -148,6 +148,8 @@ describe('a refused sign-in', () => {
 		change('a', { refuse: 9, renewable: false });
 		await sync.syncNow();
 		expect(sync).toMatchObject({ phase: 'expired', message: 'The Cloud A sign-in has expired. Sign in again to keep syncing.' });
+		await sync.connect({ ...a, connect: async () => Promise.reject(new Error('Wrong password.')) });
+		expect(sync).toMatchObject({ phase: 'expired', message: 'Wrong password.' });
 		await sync.connect(a);
 		expect(sync.phase).toBe('idle');
 	});

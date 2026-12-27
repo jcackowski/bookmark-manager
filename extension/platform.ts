@@ -5,8 +5,9 @@ import { testDestinations } from '#lib/ui/test-destinations.ts';
 import { pageReader, tabPictures } from './page-image.ts';
 import { watchRequests } from './panel-requests.ts';
 import { googleDriveSync } from './sync.ts';
+import { extensionWebdav } from './webdav.ts';
 
-const sync = [googleDriveSync() ?? [], import.meta.env.MODE === 'e2e' ? testDestinations(localStorage) : []].flat();
+const sync = [googleDriveSync() ?? [], extensionWebdav(), import.meta.env.MODE === 'e2e' ? testDestinations(localStorage) : []].flat();
 
 const pushHistory = () => history.pushState(null, '');
 

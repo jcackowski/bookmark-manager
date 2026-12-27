@@ -22,7 +22,8 @@ export default defineConfig({
 			},
 			// A single-page app whose shell is index.html, so a static host serves it at /. Nothing is prerendered.
 			adapter: adapter({ fallback: 'index.html' }),
-			// Scripts only from this site. Data from this site (including the token-swap function) and Google Drive.
+			// Scripts only from this site. Data from this site (including the token-swap function), Google Drive
+			// and the person's own sync server, which can be at any https address.
 			csp: {
 				mode: 'hash',
 				directives: {
@@ -33,7 +34,7 @@ export default defineConfig({
 					// Bookmarks' preview images load from their own sites (https only: the app is served over https).
 					'img-src': ['self', 'data:', 'https:'],
 					'font-src': ['self'],
-					'connect-src': ['self', 'https://www.googleapis.com'],
+					'connect-src': ['self', 'https:'],
 					'manifest-src': ['self'],
 					'worker-src': ['self'],
 					'object-src': ['none'],

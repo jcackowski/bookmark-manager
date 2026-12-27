@@ -58,6 +58,14 @@ export interface SyncPlaces {
 	readonly backups: string;
 }
 
+/** What someone enters to connect a service on their own server. */
+export interface ServerLogin {
+	/** The folder's address, as typed. */
+	address: string;
+	user: string;
+	password: string;
+}
+
 /** A sync destination this build offers, and the sign-in it needs. */
 export interface SyncConnector {
 	/** The service's name, for wording ("Google Drive"). */
@@ -65,10 +73,20 @@ export interface SyncConnector {
 	/** Which service it is: the device's stored choice, and its logo. Never changed once released. */
 	readonly id: string;
 	readonly places: SyncPlaces;
+	/** Set for a service on the person's own server: connecting takes a `ServerLogin`, asked for in a form. */
+	readonly server?: {
+		/** What to know before connecting from this build. */
+		readonly note?: string;
+		/** The folder and username connected, to sign in again with. */
+		readonly known: { readonly address: string; readonly user: string } | null;
+	};
 	/** Whether a sign-in is stored. */
 	connected(): Promise<boolean>;
-	/** Signs in, opening the service's own sign-in window. Where sign-in leaves the page, this never returns. */
-	connect(): Promise<void>;
+	/**
+	 * Signs in: with `login` for a service with `server`, else in the service's own sign-in window. Where sign-in leaves
+	 * the page, this never returns. Called straight from a click, so it can ask the browser for access first.
+	 */
+	connect(login?: ServerLogin): Promise<void>;
 	/** Finishes a sign-in that came back to the page by redirect, if there is one; says whether there was. */
 	resume?(): Promise<boolean>;
 	/** Forgets the sign-in. The cloud file stays where it is. */

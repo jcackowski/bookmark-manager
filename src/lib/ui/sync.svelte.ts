@@ -3,7 +3,7 @@ import { backUpDaily, type BackupInfo } from '#lib/core/backup.ts';
 import { connectedDestination } from '#lib/core/destinations.ts';
 import { signInRefused, SignInExpired } from '#lib/core/remote-error.ts';
 import { keepRemoved, LargeRemoval, type RemoteStore, type SyncResult } from '#lib/core/sync.ts';
-import type { SyncConnector } from '#lib/platform.ts';
+import type { ServerLogin, SyncConnector } from '#lib/platform.ts';
 import type { LibraryState } from '#lib/ui/library.svelte.ts';
 
 /** How long after the last edit a sync starts, so a burst of edits goes up together. */
@@ -149,18 +149,19 @@ export class SyncState {
 		this.phase = 'idle';
 	}
 
-	/** Connects a destination, or signs in again to the one connected. */
-	async connect(connector: SyncConnector): Promise<void> {
+	/** Connects a destination, or signs in again to the one connected; `login` is for one on the person's own server. */
+	async connect(connector: SyncConnector, login?: ServerLogin): Promise<void> {
+		const expired = this.phase === 'expired';
 		this.connector = connector;
 		this.phase = 'connecting';
 		this.message = '';
 		try {
-			await connector.connect();
+			await connector.connect(login);
 			localStorage.setItem(SERVICE_KEY, connector.id);
 			this.phase = 'idle';
 			await this.syncNow();
 		} catch (e) {
-			if (await connector.connected()) this.phase = 'idle';
+			if (await connector.connected()) this.phase = expired ? 'expired' : 'idle';
 			else this.#off();
 			this.message = (e as Error).message;
 		}
@@ -195,9 +196,12 @@ export class SyncState {
 	/** Another page disconnected (`id` null) or connected a destination: does the same here. */
 	async #follow(id: string | null): Promise<void> {
 		if (this.phase === 'connecting' || id === (this.connector?.id ?? null)) return;
+		const before = this.connector;
 		this.#off();
+		// Looks again, so its wording no longer names a server that was disconnected.
+		await before?.connected();
 		const connector = this.connectors.find((c) => c.id === id);
-		if (!connector) return;
+		if (!connector || this.phase !== 'off') return;
 		const connection = this.#connection;
 		// This page may still hold an access token from before, for another account. Offline, the sync below says so.
 		await connector.renew().catch(() => undefined);
@@ -331,7 +335,7 @@ export class SyncState {
 				this.message = `${e.message} Keep them here and on every device, or accept the removal.`;
 			} else if (e instanceof SignInExpired) {
 				this.phase = 'expired';
-				this.message = `The ${this.connector?.service} sign-in has expired. Sign in again to keep syncing.`;
+				this.message = this.connector?.server ? "The server didn't accept the saved username or password. Sign in again to keep syncing." : `The ${this.connector?.service} sign-in has expired. Sign in again to keep syncing.`;
 			} else {
 				this.phase = 'error';
 				this.message = `Sync didn't finish: ${(e as Error).message}`;

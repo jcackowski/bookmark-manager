@@ -7,7 +7,7 @@
  * It writes .playwright-cli/placeholder-bookmarks.json, then imports it through Settings in a second tab, which it
  * closes, so the open page stays where it is. Any build works: the web app or the extension's manager or side panel.
  * It adds to what's there, and a record changed since keeps its change. It refuses when the app is signed in to sync,
- * since the made-up bookmarks would reach every device; the fake Drive's sign-in is fine, and --allow-sync goes ahead
+ * since the made-up bookmarks would reach every device; the fake Drive's sign-in and the fake WebDAV server on localhost are fine, and --allow-sync goes ahead
  * anyway. With --file-only it only writes the file, to import some other way.
  */
 import { execFileSync } from 'node:child_process';
@@ -15,6 +15,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { DEFAULT_COUNT, placeholderExport } from '../src/lib/core/placeholder.ts';
 import { SIGNED_IN_KEY } from '../src/lib/core/web-sign-in.ts';
+
+/** Where the app keeps its WebDAV account (src/lib/ui/webdav.svelte.ts, which Node can't load for its runes). */
+const WEBDAV_KEY = 'webdav-account';
 
 const FILE = '.playwright-cli/placeholder-bookmarks.json';
 
@@ -36,8 +39,12 @@ if (!values['file-only']) {
 		if (!/^(https?|chrome-extension):$/.test(at.protocol)) throw new Error('Open the app in this browser first.');
 		const signedIn = await page.evaluate(async () => {
 			if (localStorage.getItem('${SIGNED_IN_KEY}') !== null) return true;
+			const realServer = (account) => !!account && new URL(account.url).hostname !== 'localhost';
+			if (realServer(JSON.parse(localStorage.getItem('${WEBDAV_KEY}') ?? 'null'))) return true;
 			if (location.protocol !== 'chrome-extension:') return false;
-			const stored = Object.values(await chrome.storage.local.get(null));
+			const all = await chrome.storage.local.get(null);
+			if (realServer(all['${WEBDAV_KEY}'])) return true;
+			const stored = Object.values(all);
 			return stored.some((v) => v?.refreshToken && v.refreshToken !== 'fake-refresh');
 		});
 		if (signedIn && !${values['allow-sync']}) throw new Error('This app is signed in to sync, so the made-up bookmarks would reach every device. Use a signed-out session, or pass --allow-sync.');
