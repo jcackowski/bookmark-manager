@@ -51,8 +51,8 @@
 	 *
 	 * `simple` is for a list to find a page in, under a search box (the side panel): nothing can be chosen, dragged or
 	 * reordered. Up and Down move between the links, and Up from the first, Escape, Backspace or typing goes back to the
-	 * search (`onsearch`). `top` is a search's top result, which Enter in the search opens. It's marked while the search
-	 * has focus (`atSearch`), so it counts as the first stop: Down from the search goes to the one after it, and Up from
+	 * search (`onsearch`). `top` is a search's top result, which Enter in the search opens. While the search has
+	 * focus (`atSearch`) it's marked just as a row is when its link has focus, so it counts as the first stop: Down from the search goes to the one after it, and Up from
 	 * there goes back to the search.
 	 *
 	 * `after` is what follows the list, such as the lists of the folders inside: it shows once every row does, so
@@ -419,7 +419,7 @@
 					onclick={(e) => onmenu(b.id, { kind: 'below', rect: e.currentTarget.getBoundingClientRect() }, e.currentTarget, e.detail === 0)}><Ellipsis /></button
 				></Tip>
 				<!-- Touch's way to drag, in select mode; a mouse drags the row itself. Keyboard users have Alt+Up and Down. -->
-				{#if atSearch && b.id === top}<span class="enter" aria-hidden="true"><CornerDownLeft /></span>{/if}
+				{#if simple}<span class="enter" aria-hidden="true"><CornerDownLeft /></span>{/if}
 				{#if !simple}<span class="grip" aria-hidden="true" data-drag-handle><GripVertical /></span>{/if}
 			</li>
 		{/each}
@@ -464,18 +464,22 @@
 	.simple > li:has(:focus-visible) {
 		background: var(--surface-2);
 	}
-	/* The top result while typing a search: ringed as well as shaded, so it reads apart from a hovered row, with the
-	   key that opens it where "…" shows on hover. The ring is neutral, since focus is still in the search. */
-	li.top {
+	/* The row Enter would open in a simple list: the top result while typing a search, or the one whose link has focus.
+	   The ring round the row stands in for the link's own focus ring, and reads apart from a hovered row. */
+	.simple > li:is(.top, :has(> .text > .title:focus-visible)) {
 		position: relative;
 		outline: 2px solid var(--control);
 		outline-offset: -2px;
 	}
+	.simple .title:focus-visible {
+		outline: none;
+	}
+	/* The key that opens it, where "…" shows on hover. */
 	.enter {
 		position: absolute;
 		top: var(--space-3);
 		right: var(--space-3);
-		display: grid;
+		display: none;
 		place-items: center;
 		width: var(--space-6);
 		height: var(--space-6);
@@ -487,11 +491,6 @@
 	.enter :global(svg) {
 		width: 0.875rem;
 		height: 0.875rem;
-	}
-	@media (hover: hover) {
-		li:hover .enter {
-			display: none;
-		}
 	}
 	li.dragged {
 		opacity: 0.5;
@@ -698,6 +697,19 @@
 			}
 			.picking .quick {
 				display: none;
+			}
+		}
+	}
+	/* On the row Enter would open, the key takes the place of these buttons until the mouse is over it, or until they have
+	   focus themselves. */
+	@media (hover: hover) and (pointer: fine) {
+		.simple > li:is(.top, :has(> .text > .title:focus-visible)):not(:hover) {
+			.enter {
+				display: grid;
+			}
+			.more,
+			.quick {
+				opacity: 0;
 			}
 		}
 	}
