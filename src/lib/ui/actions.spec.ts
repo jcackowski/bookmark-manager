@@ -70,6 +70,10 @@ describe('bookmarkActions', () => {
 		expect(labels(bookmarkActions(b, { index: 1, count: 3 }, h)).filter((l) => /^Move (?!to)/.test(l))).toEqual(['Move up', 'Move down']);
 		expect(labels(bookmarkActions(b, { index: 1, count: 3, across: true }, h)).filter((l) => /^Move (?!to)/.test(l))).toEqual(['Move earlier', 'Move later']);
 	});
+	it('leaves out Select where bookmarks can\'t be chosen', () => {
+		expect(labels(bookmarkActions(b, null, h))).toContain('Select');
+		expect(labels(bookmarkActions(b, null, { ...h, select: undefined }))).toEqual(['Open in new tab', 'Copy link', 'Edit', 'Move to…', '—', 'Move to Trash']);
+	});
 });
 
 describe('pickerFolderActions', () => {

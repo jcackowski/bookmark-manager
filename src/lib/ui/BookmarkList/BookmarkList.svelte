@@ -48,6 +48,10 @@
 	 * A long list shows its first rows and adds more as it's scrolled toward the end, starting again when `view`
 	 * changes (another folder, tag, search or sort). `show` makes sure given rows are shown, before focus goes to one.
 	 *
+	 * `simple` is for a list to find a page in, under a search box (the side panel): nothing can be chosen, dragged or
+	 * reordered. Up and Down move between the links, and Up from the first, Escape or typing goes back to the search
+	 * (`onsearch`). `top` shades the result that Enter in the search would open.
+	 *
 	 * `after` is what follows the list, such as the lists of the folders inside: it shows once every row does, so
 	 * nothing is pushed down as rows are added. `pageOrder` then has the ids of every list on the page, in order, for
 	 * ranges and Ctrl+A to cover them all.
@@ -61,6 +65,8 @@
 		imageShapes,
 		selected,
 		showFolder = false,
+		simple = false,
+		top = null,
 		menuFor,
 		selection,
 		drag,
@@ -69,6 +75,7 @@
 		onmenu,
 		onreorder,
 		ontrash,
+		onsearch,
 		empty,
 		after
 	}: {
@@ -83,6 +90,8 @@
 		imageShapes: Map<string, number>;
 		selected: string | null;
 		showFolder?: boolean;
+		simple?: boolean;
+		top?: string | null;
 		/** The bookmark whose menu is open, if any. */
 		menuFor: string | null;
 		selection: SelectionState;
@@ -94,6 +103,8 @@
 		onreorder: (id: string, delta: -1 | 1) => void;
 		/** Moves a bookmark to Trash, from the row's quick button. */
 		ontrash: (id: string) => void;
+		/** From a simple list back to the search box, with what was typed there ('' for nothing). */
+		onsearch?: (typed: string) => void;
 		/** Opens a bookmark's menu; focus goes back to `trigger` (the row's "…" button) when it closes. */
 		onmenu: (id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
 		/** Shown when there are no bookmarks and nothing comes `after`. */
@@ -172,6 +183,21 @@
 		wanted = [...wanted, ...ids];
 	}
 
+	const rowOf = (el: EventTarget | null) => (el as HTMLElement).closest<HTMLElement>('li[data-drop-id]');
+
+	/** Puts focus on a row's link, with the whole row in view. */
+	function focusLink(row: Element) {
+		row.querySelector<HTMLElement>('a.title')?.focus({ preventScroll: true });
+		row.scrollIntoView({ block: 'nearest' });
+	}
+
+	let listEl: HTMLUListElement | undefined = $state();
+
+	/** Puts focus on the first bookmark's link, if there is one. */
+	export function focusFirst() {
+		if (listEl?.firstElementChild) focusLink(listEl.firstElementChild);
+	}
+
 	/** Keeps a bookmark in view as the edit panel opens or closes beside the list, which can change how many columns fit. */
 	export function keepInView(id: string) {
 		// The new width is laid out in the first frame, so the card is in its new place by the second.
@@ -221,7 +247,8 @@
 		// In select mode a tap on the title chooses the row too, rather than opening the page.
 		if (link && !selection.mode) return;
 		if (link) e.preventDefault();
-		if (selection.mode && selection.kind === 'bookmark') selection.toggle('bookmark', id);
+		if (simple) onedit(id);
+		else if (selection.mode && selection.kind === 'bookmark') selection.toggle('bookmark', id);
 		else if (e.shiftKey || e.ctrlKey || e.metaKey) pick(e, id, true);
 		else {
 			if (selection.kind === 'bookmark') selection.clear();
@@ -237,9 +264,24 @@
 	}
 	const dragged = $derived(new Set(drag.current?.payload.kind === 'bookmark' ? drag.current.payload.ids : []));
 
+	function onSimpleKey(e: KeyboardEvent) {
+		if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			const row = rowOf(e.target);
+			const next = e.key === 'ArrowDown' ? row?.nextElementSibling : row?.previousElementSibling;
+			if (next) focusLink(next);
+			else if (e.key === 'ArrowUp') onsearch?.('');
+		} else if (e.key === 'Escape') onsearch?.('');
+		// Space scrolls or presses a button, and "/" goes to the search from anywhere.
+		else if (e.key.length === 1 && e.key !== ' ' && e.key !== '/') onsearch?.(e.key);
+		else return;
+		e.preventDefault();
+	}
+
 	function onListKey(e: KeyboardEvent) {
+		if (simple) return onSimpleKey(e);
 		if ((e.target as HTMLElement).closest('input:not([type="checkbox"]), textarea')) return;
-		const row = (e.target as HTMLElement).closest<HTMLElement>('li[data-drop-id]');
+		const row = rowOf(e.target);
 		if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && row) {
 			e.preventDefault();
 			onreorder(row.dataset.dropId!, e.key === 'ArrowUp' ? -1 : 1);
@@ -262,9 +304,10 @@
 {:else if bookmarks.length}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<ul
-		class={['list', display.layout, (grid || masonry) && 'cards', picking && 'picking', { 'with-folder': showFolder, 'with-notes': display.notes, 'with-tags': display.tags }]}
+		class={['list', display.layout, (grid || masonry) && 'cards', picking && 'picking', simple && 'simple', { 'with-folder': showFolder, 'with-notes': display.notes, 'with-tags': display.tags }]}
 		style:--columns={columns}
 		style:--height={placed ? `${placed.height}px` : undefined}
+		bind:this={listEl}
 		bind:clientWidth={width}
 		onkeydown={onListKey}
 		onpointermove={onPointerMove}
@@ -283,6 +326,7 @@
 				class={{
 					selected: b.id === selected,
 					picked,
+					top: b.id === top,
 					'by-icon': byIcon,
 					'will-choose': preview?.choose && preview.ids.has(b.id),
 					'will-let-go': preview && !preview.choose && preview.ids.has(b.id),
@@ -295,9 +339,9 @@
 				style:--top={placed ? `${placed.top[i]}px` : undefined}
 				data-drop-axis={grid && columns > 1 ? 'x' : undefined}
 				onclick={(e) => onRowClick(e, b.id)}
-				onmousedown={(e) => e.shiftKey && e.preventDefault()}
+				onmousedown={(e) => !simple && e.shiftKey && e.preventDefault()}
 				{@attach menuTrigger((at, keyboard, row) => onmenu(b.id, at, menuButton(row), keyboard))}
-				{@attach drag.source(() => payload(b))}
+				{@attach simple ? undefined : drag.source(() => payload(b))}
 				{@attach masonry ? measure : undefined}
 				{@attach triggers(i) ? more : undefined}
 			>
@@ -312,18 +356,20 @@
 							ratio={imageShapes.get(b.image)}
 							onshape={(ratio) => imageShapes.set(b.image, ratio)}
 						/></span>
-					<label class="pick">
-						<input
-							type="checkbox"
-							aria-label="Select {title}"
-							checked={picked}
-							onclick={(e) => {
-								pick(e, b.id);
-								// The box shows the chosen state, which a Shift-click range can differ from.
-								e.currentTarget.checked = selection.has('bookmark', b.id);
-							}}
-						/>
-					</label>
+					{#if !simple}
+						<label class="pick">
+							<input
+								type="checkbox"
+								aria-label="Select {title}"
+								checked={picked}
+								onclick={(e) => {
+									pick(e, b.id);
+									// The box shows the chosen state, which a Shift-click range can differ from.
+									e.currentTarget.checked = selection.has('bookmark', b.id);
+								}}
+							/>
+						</label>
+					{/if}
 				</div>
 				<div class="text">
 					<a class="title" dir="auto" href={b.url} target="_blank" rel="noopener noreferrer" draggable="false">{title}</a>
@@ -364,7 +410,7 @@
 					onclick={(e) => onmenu(b.id, { kind: 'below', rect: e.currentTarget.getBoundingClientRect() }, e.currentTarget, e.detail === 0)}><Ellipsis /></button
 				></Tip>
 				<!-- Touch's way to drag, in select mode; a mouse drags the row itself. Keyboard users have Alt+Up and Down. -->
-				<span class="grip" aria-hidden="true" data-drag-handle><GripVertical /></span>
+				{#if !simple}<span class="grip" aria-hidden="true" data-drag-handle><GripVertical /></span>{/if}
 			</li>
 		{/each}
 	</ul>
@@ -403,7 +449,9 @@
 		background: var(--surface-2);
 		box-shadow: inset 3px 0 0 var(--accent);
 	}
-	li.picked {
+	li.picked,
+	li.top,
+	.simple > li:has(:focus-visible) {
 		background: var(--surface-2);
 	}
 	li.dragged {

@@ -112,19 +112,21 @@ export interface BookmarkHandlers {
 	edit(id: string): void;
 	move(id: string): void;
 	moveBy(id: string, delta: -1 | 1): void;
-	select(id: string): void;
+	/** Absent where bookmarks can't be chosen for batch actions. */
+	select?(id: string): void;
 	trash(id: string): void;
 }
 
-/** A bookmark's menu. `place` is where it sits in its folder's manual order, or null when the list isn't manual. */
+/** A bookmark's menu. `place` is where it sits in its folder's manual order, or null when it can't be moved there. */
 export function bookmarkActions(b: BookmarkRecord, place: Place | null, h: BookmarkHandlers): MenuEntry[] {
+	const { select } = h;
 	return [
 		{ label: 'Open in new tab', icon: ExternalLink, run: () => h.open(b) },
 		{ label: 'Copy link', icon: Copy, run: () => h.copyLink(b) },
 		{ label: 'Edit', icon: SquarePen, run: () => h.edit(b.id) },
 		...moveItems(place, (d) => h.moveBy(b.id, d)),
 		{ label: 'Move to…', icon: FolderInput, run: () => h.move(b.id) },
-		{ label: 'Select', icon: SquareCheck, run: () => h.select(b.id) },
+		...(select ? [{ label: 'Select', icon: SquareCheck, run: () => select(b.id) }] : []),
 		'separator',
 		{ label: 'Move to Trash', icon: Trash2, danger: true, run: () => h.trash(b.id) }
 	];

@@ -90,7 +90,7 @@
 	} from '#lib/ui/actions.ts';
 	import BookmarkList from '#lib/ui/BookmarkList/index.ts';
 	import { DeviceSortState, LIST_SORTS, TAG_SORT_LABELS, TagSortState } from '#lib/ui/device-sort.svelte.ts';
-	import { DisplayState } from '#lib/ui/display.svelte.ts';
+	import { DisplayState, type Display } from '#lib/ui/display.svelte.ts';
 	import { BackStack, setBackStack } from '#lib/ui/back-stack.ts';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import { DragState, dropZone, type DragPayload, type DropHit, type DropTarget } from '#lib/ui/drag.svelte.ts';
@@ -129,13 +129,17 @@
 	/**
 	 * The app: folders, the bookmarks in the chosen folder (or matching a search), and the edit panel. Wide windows
 	 * show all three side by side, medium ones two (the edit panel takes the list's place unless the folders are
-	 * hidden), and narrow ones (the side panel, phones) one at a time, with the folders in a drawer and the edit panel
+	 * hidden), and narrow ones (phones) one at a time, with the folders in a drawer and the edit panel
 	 * sliding over the list; there, Back closes the drawer, the edit panel or a dialog over it, and a swipe right on the
 	 * list opens the drawer. The folder
 	 * sidebar and, with three panes, the edit pane can be resized; their widths stay on the device. Beside a page (the
-	 * side panel) two tabs split saving from browsing: Save, for the page in view, and Library, the app as above.
+	 * side panel) two tabs split saving from browsing: Save, for the page in view, and Library, for finding one: a
+	 * search over All bookmarks or Unsorted in a plain list, always one pane. Folders, tags, Trash and choosing several
+	 * are in the manager.
 	 */
 	const platform = getPlatform();
+	/** Whether this is the side panel, whose Library is only for finding a page. */
+	const inSidePanel = !!platform.beside;
 	const lib = setLibrary(new LibraryState(platform));
 	const sync = setSync(platform.sync.length ? new SyncState(lib, platform.sync) : null);
 	const menu = setMenu(new MenuState());
@@ -187,6 +191,8 @@
 	const tagListSort = new TagSortState('tag-list-sort');
 	/** How bookmarks are listed on this device, in every list of them. */
 	const display = new DisplayState('bookmark-display');
+	/** The side panel's list, whatever the manager's Display is set to: its rows say most about each bookmark. */
+	const PANEL_DISPLAY: Display = { layout: 'list', notes: false, tags: true, columns: 1 };
 	/** The shapes of the preview images loaded this visit, by address, as BookmarkList learns them. */
 	const imageShapes = new SvelteMap<string, number>();
 	let editing = $state<string | null>(null);
@@ -204,6 +210,7 @@
 	let drawerPull = $state<number | null>(null);
 	let dialog = $state<DialogState>(null);
 	let searchInput: HTMLInputElement | undefined = $state();
+	let searchFocused = $state(false);
 	/** The main pane's sticky toolbar's height: rows reached by keyboard scroll into view below it. */
 	let toolbarHeight = $state(0);
 	/** Said to screen readers after a move without dragging: where the item went. */
@@ -211,7 +218,7 @@
 	/** The folders open in the tree. */
 	const expanded = new SvelteSet<string>();
 
-	const columns = $derived(width >= 1000 ? 3 : width >= 680 ? 2 : 1);
+	const columns = $derived(inSidePanel ? 1 : width >= 1000 ? 3 : width >= 680 ? 2 : 1);
 	/** The chosen folder, or Unsorted once it is deleted (here or in another page). */
 	const folderId = $derived(liveFolder(lib.library, chosenFolder) ? chosenFolder : UNSORTED_ID);
 	/** Searching bookmarks: on the Tags page the box finds tags instead. */
@@ -230,6 +237,8 @@
 	const heading = $derived(
 		searching ? 'Search results' : inAll ? 'All bookmarks' : inTags ? 'Tags' : inTag ? (liveTag(lib.library, chosenTag)?.name ?? '') : inTrash ? 'Trash' : inSettings ? 'Settings' : columns === 1 ? (liveFolder(lib.library, folderId)?.name ?? '') : folderPath(lib.library, folderId)
 	);
+	/** Whether the side panel's All bookmarks and Unsorted tabs stand in for the heading: a search covers both. */
+	const placeTabs = $derived(inSidePanel && !searching);
 	const unsortedCount = $derived(bookmarksIn(lib.library, UNSORTED_ID).length);
 	const trashCount = $derived.by(() => {
 		const t = trashContents(lib.library);
@@ -257,7 +266,7 @@
 	const pageOrder = $derived(onPage.map((b) => b.id));
 	/** The list's sort. */
 	const sort = $derived<Sort>(inAll ? allSort.sort : inTag ? tagSort.sort : (liveFolder(lib.library, folderId)?.sort ?? 'date-desc'));
-	/** Whether the list has a sort to choose: search results are always newest first. */
+	/** Whether the list has a sort to choose: search results have an order of their own. */
 	const canSort = $derived(inTags ? tagTotal > 1 : inBookmarks && !searching && bookmarks.length > 1);
 	/** What the list shows: when it changes, the list starts again from its first rows. */
 	const listView = $derived(searching ? `search:${query}` : `${shown}:${inFolder ? folderId : inTag ? chosenTag : ''}:${sort}`);
@@ -287,9 +296,10 @@
 	const tickedFolders = $derived(selection.kind === 'folder' ? [...selection.ids].filter((id) => id !== UNSORTED_ID && liveFolder(lib.library, id)).length : 0);
 
 	const narrow = $derived(columns === 1);
-	/** The folders as a pane beside the list; narrow windows have the drawer instead. */
+	/** The folders as a pane beside the list; narrow windows have the drawer instead, and the side panel has neither. */
 	const treeInPane = $derived(!narrow);
-	const drawerShown = $derived(narrow && drawerOpen);
+	const hasDrawer = $derived(narrow && !inSidePanel);
+	const drawerShown = $derived(hasDrawer && drawerOpen);
 	/** In a narrow window the list stays under the edit panel, which slides over it, so it keeps its place. */
 	const showList = $derived(columns === 3 || (columns === 2 && !inPane) || narrow);
 	const showEdit = $derived(!!inPane && (!narrow || pane === 'edit'));
@@ -398,8 +408,8 @@
 
 	/**
 	 * Shows what the browser's menu or a shortcut asked this side panel for. A save is shown so it can be filed straight
-	 * away: the page in view in the Save tab, which edits it there; a link in the Library tab, in its folder (Unsorted
-	 * for a new one) with the bookmark in the edit pane.
+	 * away: the page in view in the Save tab, which edits it there; a link in the Library tab with the bookmark in the edit
+	 * pane, over Unsorted for a new one and All bookmarks for one saved before.
 	 */
 	async function showRequest(request: PanelRequest) {
 		if (request.kind === 'library') {
@@ -422,10 +432,7 @@
 			return;
 		}
 		tab = 'library';
-		const folder = request.kind === 'exists' && b ? homeOf(lib.library, b) : UNSORTED_ID;
-		chooseFolder(folder);
-		reveal(folder);
-		hideDrawer();
+		openPlace(request.kind === 'exists' ? 'all' : 'unsorted');
 		tellSaved(b, request.kind === 'exists');
 		void edit(request.id);
 	}
@@ -475,7 +482,8 @@
 			query = '';
 			if (place !== 'all') dropEdit();
 		}
-		if (narrow) {
+		if (inSidePanel) window.scrollTo(0, 0);
+		else if (narrow) {
 			pane = 'list';
 			closeDrawer('list');
 		}
@@ -491,6 +499,28 @@
 			pane = 'list';
 			closeDrawer('list');
 		}
+	}
+
+	/** The side panel's way from a tag on a row to its bookmarks: a search for its name. */
+	function searchTag(id: string) {
+		setQuery(liveTag(lib.library, id)?.name ?? '');
+		window.scrollTo(0, 0);
+		searchInput?.focus();
+	}
+
+	/** From the side panel's list back to the search box, going on with what was typed. */
+	function backToSearch(typed: string) {
+		searchInput?.focus();
+		if (typed) setQuery(query + typed);
+	}
+
+	/** In the side panel, Down goes from the search box to the first link, and Enter opens the top result. */
+	function onPanelSearchKey(e: KeyboardEvent) {
+		if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+		if (e.key === 'ArrowDown') list?.focusFirst();
+		else if (e.key === 'Enter' && searching && bookmarks[0]) bookmarkHandlers.open(bookmarks[0]);
+		else return;
+		e.preventDefault();
 	}
 
 	/** From a tag's bookmarks back to the Tags page, with focus on the tag's row. */
@@ -638,7 +668,7 @@
 	 * menu, a dialog, a drag) takes it. In a narrow window `SlideLayer` handles its own.
 	 */
 	const escapeClosesEdit = () =>
-		showEdit && !narrow && (!platform.beside || tab === 'library') && !menu.current && !drag.current && !document.querySelector('dialog[open]');
+		showEdit && !narrow && !menu.current && !drag.current && !document.querySelector('dialog[open]');
 
 	async function onWindowKey(e: KeyboardEvent) {
 		if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && escapeClosesEdit()) {
@@ -663,12 +693,12 @@
 		searchInput?.focus();
 	}
 
-	/** The side panel's tabs: Left and Right (and Home and End) move between them and open the one moved to. */
-	function onTabKey(e: KeyboardEvent) {
-		const next = { ArrowLeft: 'save', ArrowRight: 'library', Home: 'save', End: 'library' }[e.key] as typeof tab | undefined;
+	/** A pair of the side panel's tabs: Left and Right (and Home and End) move between them and open the one moved to. */
+	function onTabKey<T extends string>(e: KeyboardEvent, [first, last]: readonly [T, T], open: (key: T) => void) {
+		const next = { ArrowLeft: first, ArrowRight: last, Home: first, End: last }[e.key];
 		if (!next) return;
 		e.preventDefault();
-		tab = next;
+		open(next);
 		document.getElementById(`${next}-tab`)?.focus();
 	}
 
@@ -695,7 +725,8 @@
 			return;
 		}
 		const buttons = [...document.querySelectorAll<HTMLElement>('.list-pane [data-menu-button]')];
-		(buttons[Math.min(index, buttons.length - 1)] ?? document.getElementById('list-heading'))?.focus();
+		const heading = inSidePanel && !searching ? `${shown === 'all' ? 'all' : 'unsorted'}-tab` : 'list-heading';
+		(buttons[Math.min(index, buttons.length - 1)] ?? document.getElementById(heading))?.focus();
 	}
 
 	const folderHandlers: FolderHandlers = {
@@ -723,6 +754,9 @@
 		refocus('list', Math.max(index, 0));
 	}
 
+	/** Where the bookmark being moved was in the list, for focus when the side panel's list loses it. */
+	let moveIndex = 0;
+
 	const bookmarkHandlers: BookmarkHandlers = {
 		open: (b: BookmarkRecord) => window.open(b.url, '_blank', 'noopener,noreferrer'),
 		copyLink: (b: BookmarkRecord) =>
@@ -731,9 +765,12 @@
 				() => toasts.show({ kind: 'problem', label: 'Link not copied', text: 'Open the bookmark to copy its address.' })
 			),
 		edit,
-		move: (id) => (dialog = { kind: 'move', what: 'bookmark', ids: [id] }),
+		move: (id) => {
+			moveIndex = pageOrder.indexOf(id);
+			dialog = { kind: 'move', what: 'bookmark', ids: [id] };
+		},
 		moveBy: (id, delta) => reorderBookmark(id, delta),
-		select: (id) => selection.start('bookmark', id),
+		select: inSidePanel ? undefined : (id) => selection.start('bookmark', id),
 		trash: trashBookmarkAndTell
 	};
 
@@ -772,7 +809,7 @@
 		if (!b) return;
 		if (selection.has('bookmark', id) && chosenBookmarks.length > 1) {
 			menu.open({ label: `Actions for ${chosenBookmarks.length} bookmarks`, items: batchActions(chosenBookmarks.length, 'bookmark', bookmarkBatch), at, trigger, keyboard });
-		} else menu.open({ label: `Actions for ${shownTitle(b)}`, items: bookmarkActions(b, bookmarkPlace(id), bookmarkHandlers), at, trigger, keyboard });
+		} else menu.open({ label: `Actions for ${shownTitle(b)}`, items: bookmarkActions(b, inSidePanel ? null : bookmarkPlace(id), bookmarkHandlers), at, trigger, keyboard });
 	}
 
 	/** The tag listed after this one on the Tags page (else before), to focus once it's gone; null when it's the only one. */
@@ -1087,17 +1124,20 @@
 	const listProps = $derived({
 		library: lib.library,
 		pageOrder,
-		display: display.current,
+		display: inSidePanel ? PANEL_DISPLAY : display.current,
+		simple: inSidePanel,
+		top: inSidePanel && searching && searchFocused ? (bookmarks[0]?.id ?? null) : null,
 		imageShapes,
 		selected: edited?.id ?? null,
 		menuFor: menuBookmark,
 		selection,
 		drag,
 		onedit: edit,
-		ontag: openTag,
+		ontag: inSidePanel ? searchTag : openTag,
 		onmenu: bookmarkMenu,
 		onreorder: reorderBookmark,
-		ontrash: trashBookmarkAndTell
+		ontrash: trashBookmarkAndTell,
+		onsearch: backToSearch
 	});
 
 	/** What to focus once the Move to… dialog has closed (the browser first puts focus back on what opened it). */
@@ -1106,6 +1146,7 @@
 	/**
 	 * After a move from the Move to… dialog: open the folder things went into (moved to the top level, folders stay where
 	 * the view is), show them in the tree, say where they went, and once the dialog has closed, focus the first of them.
+	 * The side panel stays where it is.
 	 */
 	function moved(what: SelectionKind, ids: string[], into: string | null) {
 		if (selection.kind === what) selection.clear();
@@ -1113,7 +1154,7 @@
 		const b = what === 'bookmark' ? lib.library.bookmarks.get(ids[0]!) : undefined;
 		const one = what === 'folder' ? liveFolder(lib.library, ids[0]!)?.name : b && shownTitle(b);
 		toasts.show({ kind: 'moved', label: `Moved to ${where}`, item: ids.length > 1 || !one ? `${ids.length} ${what === 'folder' ? 'folders' : 'bookmarks'}` : one });
-		if (into) {
+		if (into && !inSidePanel) {
 			chooseFolder(into);
 			reveal(into);
 		}
@@ -1127,7 +1168,8 @@
 				list?.show(ids);
 				await tick();
 				const row = [...document.querySelectorAll<HTMLElement>('li[data-drop-kind="bookmark"]')].find((li) => moving.has(li.dataset.dropId ?? ''));
-				row?.querySelector<HTMLElement>('[data-bookmark]')?.focus();
+				if (row) row.querySelector<HTMLElement>('[data-bookmark]')?.focus();
+				else void refocus('list', Math.max(moveIndex, 0));
 			};
 		}
 	}
@@ -1179,7 +1221,7 @@
 							aria-controls="{t.key}-panel"
 							tabindex={tab === t.key ? 0 : -1}
 							onclick={() => (tab = t.key)}
-							onkeydown={onTabKey}>{t.name}</button
+							onkeydown={(e) => onTabKey(e, ['save', 'library'], (key) => (tab = key))}>{t.name}</button
 						>
 					{/each}
 				</div>
@@ -1251,7 +1293,7 @@
 					{@attach swipe(() => ({
 						direction: 'right',
 						width: () => drawerEl?.offsetWidth ?? 0,
-						enabled: () => narrow && !drawerShown && !showEdit && !selection.mode && !drag.current && !dialog,
+						enabled: () => hasDrawer && !drawerShown && !showEdit && !selection.mode && !drag.current && !dialog,
 						onmove: (d) => (drawerPull = Math.min(1, Math.max(0, d / (drawerEl?.offsetWidth || 1)))),
 						onend: (commit) => {
 							drawerPull = null;
@@ -1263,7 +1305,7 @@
 						<!-- Settings has nothing to search or add, so only its heading shows. -->
 						{#if !inSettings}
 							<div class="toolbar-row">
-								{#if narrow}
+								{#if hasDrawer}
 									{@render foldersButton()}
 								{/if}
 								<div class="search" role="search">
@@ -1277,11 +1319,15 @@
 										placeholder={inTags ? 'Find a tag  ( / )' : 'Search  ( / )'}
 										autocomplete="off"
 										aria-keyshortcuts="/"
+										aria-describedby={inSidePanel ? 'search-keys' : undefined}
+										onfocus={() => (searchFocused = true)}
+										onblur={() => (searchFocused = false)}
 										oninput={() => {
 											if (selection.kind === 'bookmark') selection.clear();
 											if (columns === 1 && pane !== 'list') pane = 'list';
 										}}
 										onkeydown={(e) => {
+											if (inSidePanel) onPanelSearchKey(e);
 											// With nothing to clear, Escape goes on to the edit pane.
 											if (e.key !== 'Escape' || !query) return;
 											e.preventDefault();
@@ -1289,26 +1335,30 @@
 										}}
 									/>
 								</div>
-								<div class="end">
-									<!-- On the Tags page it makes a tag. Beside a page (the side panel), the Save tab saves it; adding by address is in the manager. -->
-									{#if inTags}
-										{#if narrow}
-											<Tip text="New tag"
-												><button type="button" class="primary icon-button add" aria-label="New tag" onclick={() => (dialog = { kind: 'new-tag' })}><Plus /></button></Tip
-											>
+								<!-- On the Tags page it makes a tag. In the side panel, the Save tab saves the page; adding by address is in the manager. -->
+								{#if inSidePanel}
+									<p class="visually-hidden" id="search-keys">Enter opens the top result. Down goes to the bookmarks.</p>
+								{:else}
+									<div class="end">
+										{#if inTags}
+											{#if narrow}
+												<Tip text="New tag"
+													><button type="button" class="primary icon-button add" aria-label="New tag" onclick={() => (dialog = { kind: 'new-tag' })}><Plus /></button></Tip
+												>
+											{:else}
+												<button type="button" class="primary add" onclick={() => (dialog = { kind: 'new-tag' })}><Plus />New tag</button>
+											{/if}
 										{:else}
-											<button type="button" class="primary add" onclick={() => (dialog = { kind: 'new-tag' })}><Plus />New tag</button>
+											{#if narrow}
+												<Tip text="Add bookmark"
+													><button type="button" class="primary icon-button add" aria-label="Add bookmark" onclick={() => void add()}><Plus /></button></Tip
+												>
+											{:else}
+												<button type="button" class="primary add" aria-label="Add bookmark" onclick={() => void add()}><Plus />Add</button>
+											{/if}
 										{/if}
-									{:else if !platform.beside}
-										{#if narrow}
-											<Tip text="Add bookmark"
-												><button type="button" class="primary icon-button add" aria-label="Add bookmark" onclick={() => void add()}><Plus /></button></Tip
-											>
-										{:else}
-											<button type="button" class="primary add" aria-label="Add bookmark" onclick={() => void add()}><Plus />Add</button>
-										{/if}
-									{/if}
-								</div>
+									</div>
+								{/if}
 							</div>
 						{/if}
 						<div class="toolbar-row head-row">
@@ -1319,10 +1369,27 @@
 								<button type="button" class="back-to-tags" onclick={backToTags}><ArrowLeft />Tags</button>
 							{/if}
 							<div class="title">
-								{#if inFolder}
+								{#if placeTabs}
+									<div class="tablist place-tabs" role="tablist" aria-label="Bookmarks">
+										{#each [{ key: 'all', name: 'All bookmarks', count: 0 }, { key: 'unsorted', name: 'Unsorted', count: unsortedCount }] as const as t (t.key)}
+											<button
+												type="button"
+												role="tab"
+												id="{t.key}-tab"
+												class="place-tab"
+												aria-selected={inAll === (t.key === 'all')}
+												aria-controls="place-panel"
+												tabindex={inAll === (t.key === 'all') ? 0 : -1}
+												onclick={() => openPlace(t.key)}
+												onkeydown={(e) => onTabKey(e, ['all', 'unsorted'], openPlace)}
+												>{t.name}{#if t.count}<span class="count"><span class="visually-hidden">, </span>{t.count}<span class="visually-hidden"> {t.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>{/if}</button
+											>
+										{/each}
+									</div>
+								{:else if inFolder}
 									<span class="heading-icon">{#if folderId === UNSORTED_ID}<Inbox />{:else}<FolderMark icon={liveFolder(lib.library, folderId)?.icon ?? null} />{/if}</span>
 								{/if}
-								<h2 id="list-heading" class="list-heading" tabindex="-1" title={heading}>{heading}</h2>
+								<h2 id="list-heading" class={['list-heading', placeTabs && 'visually-hidden']} tabindex="-1" title={heading}>{heading}</h2>
 								<!-- Narrow windows leave the heading the room: the count is still announced, but not shown. -->
 								{#if inTrash}
 									<p class={['count', narrow && 'visually-hidden']} role="status">{trashCount} {trashCount === 1 ? 'item' : 'items'}</p>
@@ -1373,13 +1440,13 @@
 											onclick={sortMenu}><ArrowUpDown />{sortLabel}<ChevronDown /></button
 										>
 									{/if}
-									{#if inBookmarks && iconsOnly}
+									{#if inBookmarks && iconsOnly && !inSidePanel}
 										<Tip text="Display"
 											><button type="button" class="icon-button" aria-haspopup="menu" aria-expanded={menu.current?.label === 'Display'} aria-label="Display" onclick={displayMenu}
 												><SlidersHorizontal /></button
 											></Tip
 										>
-									{:else if inBookmarks}
+									{:else if inBookmarks && !inSidePanel}
 										<button type="button" class="option-button" aria-haspopup="menu" aria-expanded={menu.current?.label === 'Display'} onclick={displayMenu}
 											><SlidersHorizontal />Display<ChevronDown /></button
 										>
@@ -1407,24 +1474,26 @@
 							expanded.add(id);
 						}} />
 					{:else}
-						<BookmarkList bind:this={list} {...listProps} {bookmarks} view={listView} showFolder={!inFolder} after={groups.length ? folderLists : undefined}>
-							{#snippet empty()}
-								{#if searching}
-									No bookmarks match "{query.trim()}". Search looks at titles, addresses, notes and tags in every folder.
-								{:else if inTag}
-									{@const name = liveTag(lib.library, chosenTag)?.name ?? ''}
-									No bookmarks have the tag “{name}”. Open a bookmark and add “{name}” under Tags.
-								{:else if inAll && platform.beside}
-									No bookmarks yet. Use the Save tab to save the page you're reading.
-								{:else if inAll}
-									No bookmarks yet. Use Add to save a page.
-								{:else if platform.beside}
-									Nothing in this folder yet. Use the Save tab to save the page you're reading.
-								{:else}
-									Nothing in this folder yet. Use Add to save a page here.
-								{/if}
-							{/snippet}
-						</BookmarkList>
+						<div id="place-panel" role={placeTabs ? 'tabpanel' : undefined} aria-labelledby={placeTabs ? (inAll ? 'all-tab' : 'unsorted-tab') : undefined}>
+							<BookmarkList bind:this={list} {...listProps} {bookmarks} view={listView} showFolder={!inFolder} after={groups.length ? folderLists : undefined}>
+								{#snippet empty()}
+									{#if searching}
+										No bookmarks match "{query.trim()}". Search looks at titles, addresses, notes and tags in every folder.
+									{:else if inTag}
+										{@const name = liveTag(lib.library, chosenTag)?.name ?? ''}
+										No bookmarks have the tag “{name}”. Open a bookmark and add “{name}” under Tags.
+									{:else if inAll && inSidePanel}
+										No bookmarks yet. Use the Save tab to save the page you're reading.
+									{:else if inAll}
+										No bookmarks yet. Use Add to save a page.
+									{:else if inSidePanel}
+										Nothing in Unsorted. Pages saved without choosing a folder go here.
+									{:else}
+										Nothing in this folder yet. Use Add to save a page here.
+									{/if}
+								{/snippet}
+							</BookmarkList>
+						</div>
 					{/if}
 				</section>
 			{/if}
@@ -1496,10 +1565,7 @@
 				><button type="button" class="icon-button" aria-label="Close folders" onclick={() => closeDrawer('button')}><X /></button></Tip
 			>
 		{/if}
-		<!-- The side panel has them in its tab bar. -->
-		{#if !platform.beside}
-			{@render syncAndSettings()}
-		{/if}
+		{@render syncAndSettings()}
 	</div>
 	<div class="places">
 		<PlaceEntry icon={BookmarkIcon} name="All bookmarks" count={allCount} noun={['bookmark', 'bookmarks']} current={inAll} onclick={() => openPlace('all')} />
@@ -1575,7 +1641,7 @@
 	{/if}
 {/snippet}
 
-{#if narrow && lib.phase === 'ready'}
+{#if hasDrawer && lib.phase === 'ready'}
 	<!-- The scrim is a pointer shortcut for closing; keyboard users have Escape and the close button. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
@@ -1780,10 +1846,6 @@
 		flex: 1;
 		background: var(--surface);
 	}
-	.side-by-side .tab-panel {
-		position: relative;
-		overflow-y: auto;
-	}
 	/* The resize handle sits on the line between the folders and the list, outside the scrolling pane. */
 	.handle-at {
 		position: absolute;
@@ -1912,6 +1974,45 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	/* The side panel's places, in the heading's type. Their underline is in the text's colour, so they read as part of
+	   the list under them rather than as more of the accent-lined tabs above. */
+	.place-tabs {
+		gap: var(--space-4);
+	}
+	.place-tab {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		position: relative;
+		border: none;
+		border-radius: 0;
+		background: none;
+		padding: 0;
+		color: var(--text-2);
+		font-family: var(--font-read);
+		font-size: var(--step-2);
+		font-weight: 600;
+		line-height: var(--target);
+		white-space: nowrap;
+	}
+	.place-tab:hover {
+		background: none;
+		color: var(--text);
+	}
+	.place-tab[aria-selected='true'] {
+		color: var(--text);
+	}
+	.place-tab[aria-selected='true']::after {
+		content: '';
+		position: absolute;
+		inset: auto 0 0;
+		height: 2px;
+		background: currentColor;
+	}
+	.place-tab .count {
+		font-family: var(--font);
+		font-weight: 400;
 	}
 	.count {
 		flex: none;

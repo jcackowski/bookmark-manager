@@ -29,6 +29,18 @@ describe('search', () => {
 		expect(search(l, 'money')).toEqual([]);
 	});
 
+	it('puts matches in the shown title first, then in part of it, then elsewhere, newest first within each', () => {
+		let l = applyChange(emptyLibrary(), ensureUnsorted(emptyLibrary()));
+		const add = (id: string, day: number, of: { title?: string; pageTitle?: string; notes?: string }) =>
+			(l = applyChange(l, addBookmark(l, { url: `https://${id}.test/`, folderId: UNSORTED_ID, ...of }, `2026-12-${day}T12:00:00.000Z`, id)));
+		add('older', 10, { pageTitle: 'Design grid' });
+		add('newer', 11, { title: 'Grid design' });
+		add('part', 12, { title: 'Design', notes: 'grid' });
+		add('hidden', 13, { title: 'Mine', pageTitle: 'Design grid' });
+		add('notes', 14, { title: 'Other', notes: 'design grid' });
+		expect(search(l, 'design grid').map((b) => b.id)).toEqual(['newer', 'older', 'part', 'notes', 'hidden']);
+	});
+
 	it('finds nothing for an empty search, and skips deleted bookmarks', () => {
 		expect(searchWords('   ')).toEqual([]);
 		expect(search(lib(), '')).toEqual([]);
