@@ -9,7 +9,7 @@ import { testHook } from '#lib/ui/test-hook.ts';
  * since made-up bookmarks would then reach every device.
  */
 export async function installTestHook(app: AppState): Promise<void> {
-	const hook = testHook({ lib: app.lib, sync: app.sync, folder: await browserFolder(), storage: localStorage });
+	const hook = testHook({ lib: app.lib, sync: app.sync, backups: app.backups, folder: await browserFolder(), storage: localStorage });
 	(window as unknown as { __bm: unknown }).__bm = hook;
 	if (import.meta.env.MODE === 'placeholder' && !app.sync && app.lib.library.bookmarks.size === 0) {
 		await hook.seed(placeholderExport(new Date().toISOString()));

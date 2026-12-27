@@ -88,6 +88,8 @@
 		type Place,
 		type TagHandlers
 	} from '#lib/ui/actions.ts';
+	import { browserBackupFolders } from '#lib/ui/backup-folder.ts';
+	import { BackupState } from '#lib/ui/backup.svelte.ts';
 	import BookmarkList from '#lib/ui/BookmarkList/index.ts';
 	import { DeviceSortState, LIST_SORTS, TAG_SORT_LABELS, TagSortState } from '#lib/ui/device-sort.svelte.ts';
 	import { DisplayState, type Display } from '#lib/ui/display.svelte.ts';
@@ -142,6 +144,7 @@
 	const inSidePanel = !!platform.beside;
 	const lib = setLibrary(new LibraryState(platform));
 	const sync = setSync(platform.sync.length ? new SyncState(lib, platform.sync) : null);
+	const backups = new BackupState(lib, browserBackupFolders());
 	const menu = setMenu(new MenuState());
 	const toasts = setToast(new ToastState());
 	const back = setBackStack(new BackStack({ push: () => platform.pushHistory(), back: (steps) => history.go(-steps) }));
@@ -319,29 +322,35 @@
 	);
 
 	onMount(() => {
-		// The side panel opens the manager on Settings or on a folder.
-		if (location.hash === '#settings') view = 'settings';
+		// The side panel opens the manager on Settings, at its Backups, or on a folder.
+		const atBackups = location.hash === '#backups';
+		if (location.hash === '#settings' || atBackups) view = 'settings';
 		const hashFolder = /^#folder=(.+)$/.exec(location.hash)?.[1];
 		if (hashFolder) chooseFolder(decodeURIComponent(hashFolder));
 		void platform.pages?.allowed().then((v) => (imagesAllowed = v));
 		let stop = () => {};
 		let stopSync = () => {};
+		let stopBackups = () => {};
 		let stopRequests = () => {};
 		lib.open().then(async (s) => {
 			stop = s;
 			// The page's own loader (boot-loader.css) has shown since the first paint; the app takes over here.
 			document.getElementById('boot-loader')?.remove();
 			if (lib.phase !== 'ready') return;
-			platform.testHook?.({ lib, sync });
+			platform.testHook?.({ lib, sync, backups });
 			if (view === 'folder') reveal(chosenFolder);
 			stopRequests = platform.beside?.watchRequests?.(showRequest) ?? stopRequests;
 			// Saved before sync starts, so the first sync takes it along.
 			await saveShared();
+			stopBackups = backups.start();
+			// Once the folder has been looked at, since what it needs makes the section taller.
+			if (atBackups) void backups.check().then(() => showSettings('backups'));
 			if (sync) stopSync = await sync.start();
 		});
 		return () => {
 			stop();
 			stopSync();
+			stopBackups();
 			stopRequests();
 		};
 	});
@@ -535,12 +544,16 @@
 		(document.querySelector<HTMLElement>(`[data-tag-row="${from}"]`) ?? document.getElementById('list-heading'))?.focus();
 	}
 
-	/** Opens Settings at its Sync section: here, or in the manager when this is the side panel. */
-	async function openSyncSettings() {
-		if (platform.beside && platform.openManager) return platform.openManager('settings');
+	/** Opens Settings, at one of its sections when asked: here, or in the manager when this is the side panel. */
+	async function openSettings(at?: 'sync' | 'backups') {
+		if (platform.beside && platform.openManager) return platform.openManager(at === 'backups' ? 'backups' : 'settings');
 		openPlace('settings');
+		if (at) await showSettings(at);
+	}
+
+	async function showSettings(at: 'sync' | 'backups') {
 		await tick();
-		document.getElementById('sync-settings')?.scrollIntoView({ block: 'nearest' });
+		document.getElementById(`${at}-settings`)?.scrollIntoView({ block: 'nearest' });
 	}
 
 	async function edit(id: string) {
@@ -1084,7 +1097,7 @@
 	/** Asks before deleting for good, saying what goes. `index` is the Trash row to focus afterwards. */
 	function confirmDelete(title: string, label: string, change: (l: Library, now: string) => Change, index = 0) {
 		const goes = whatGoes(change(lib.library, new Date().toISOString()));
-		dialog = { kind: 'delete', title, label, change, index, message: `${goes} will be deleted for good, on every device. ${sync && sync.phase !== 'off' ? 'Only restoring a daily backup made before now can undo this.' : "This can't be undone."}` };
+		dialog = { kind: 'delete', title, label, change, index, message: `${goes} will be deleted for good, on every device. ${(sync && sync.phase !== 'off') || (backups.phase !== 'off' && backups.last) ? 'Only restoring a daily backup made before now can undo this.' : "This can't be undone."}` };
 	}
 
 	function trashMenu(kind: SelectionKind, id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) {
@@ -1470,7 +1483,7 @@
 					{:else if inTrash}
 						<TrashList library={lib.library} sort={trashSort.sort} menuFor={menuTrash} onmenu={trashMenu} />
 					{:else if inSettings}
-						<SettingsView {sync} {imagesAllowed} onallowimages={allowImages} onshowfolder={(id) => {
+						<SettingsView {sync} {backups} {imagesAllowed} onallowimages={allowImages} onshowfolder={(id) => {
 							chooseFolder(id);
 							reveal(id);
 							expanded.add(id);
@@ -1545,17 +1558,19 @@
 
 {#snippet syncAndSettings()}
 	{#if sync}
-		<button type="button" class="sync-button" onclick={openSyncSettings}
+		<button type="button" class="sync-button" onclick={() => openSettings('sync')}
 			><SyncDot badge={sync.badge} /><span class="visually-hidden">, open sync settings</span></button
 		>
 	{/if}
-	<Tip text="Settings"
+	{@const name = backups.mark ? `Settings, ${backups.mark}` : 'Settings'}
+	<Tip text={name}
 		><button
 			type="button"
 			class={['icon-button', 'settings-button', inSettings && 'current']}
-			aria-label="Settings"
+			aria-label={name}
 			aria-current={inSettings ? 'page' : undefined}
-			onclick={() => (platform.beside && platform.openManager ? platform.openManager('settings') : openPlace('settings'))}><SettingsIcon /></button
+			onclick={() => openSettings(backups.mark ? 'backups' : undefined)}
+			><SettingsIcon />{#if backups.mark}<span class="mark" aria-hidden="true"></span>{/if}</button
 		></Tip
 	>
 {/snippet}
@@ -1890,6 +1905,19 @@
 		.sync-button:hover :global(.label) {
 			color: var(--text);
 		}
+	}
+	.settings-button {
+		position: relative;
+	}
+	/* Backups need attention: an amber dot on the gear's corner, whose words are in the button's name and tooltip. */
+	.mark {
+		position: absolute;
+		top: calc(var(--space-1) / 2);
+		right: calc(var(--space-1) / 2);
+		width: var(--space-2);
+		height: var(--space-2);
+		border-radius: 50%;
+		background: var(--warn);
 	}
 	.settings-button.current {
 		background: var(--surface-2);

@@ -4,19 +4,23 @@
 	import SyncPanel from './SyncPanel.svelte';
 	import ThemeSwitch from './ThemeSwitch.svelte';
 	import TransferPanel from './TransferPanel.svelte';
+	import type { BackupState } from '#lib/ui/backup.svelte.ts';
 	import type { SyncState } from '#lib/ui/sync.svelte.ts';
 
 	/**
-	 * Settings, in the main pane under its toolbar: Appearance (the theme), Import and export, Sync with its daily backups where this build has it, and Page images where
-	 * this build can read other sites' pages (`imagesAllowed` is null where it can't).
+	 * Settings, in the main pane under its toolbar: Appearance (the theme), Import and export, Sync where
+	 * this build has it, Backups where there's anywhere to keep them, and Page images where this build can read other
+	 * sites' pages (`imagesAllowed` is null where it can't).
 	 */
 	let {
 		sync,
+		backups,
 		imagesAllowed,
 		onallowimages,
 		onshowfolder
 	}: {
 		sync: SyncState | null;
+		backups: BackupState;
 		imagesAllowed: boolean | null;
 		onallowimages: () => void;
 		onshowfolder: (id: string) => void;
@@ -38,7 +42,12 @@
 		<section id="sync-settings" aria-labelledby="{id}-sync">
 			<h3 id="{id}-sync">Sync</h3>
 			<SyncPanel {sync} />
-			<BackupsPanel {sync} />
+		</section>
+	{/if}
+	{#if sync || backups.offered}
+		<section id="backups-settings" aria-labelledby="{id}-backups">
+			<h3 id="{id}-backups">Backups</h3>
+			<BackupsPanel {sync} {backups} />
 		</section>
 	{/if}
 	{#if imagesAllowed !== null}

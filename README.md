@@ -32,7 +32,7 @@ I built this for anyone who likes tidy folders but would rather not sign up for 
 | **Folders and tags** | Nest folders as deep as you like and drag things around. Add tags to find one bookmark from several angles. Anything not filed yet waits in **Unsorted**. |
 | **Your own touches** | Set your own titles and add notes. Give folders one of 23 colors, or a picture from about 2,600 emoji, icons, flags and logos. |
 | **Search** | Search titles, addresses, notes and tags in every folder at once. |
-| **Trash and backups** | Deleted items stay in Trash for 30 days. With sync on, daily backups go to your Drive too. |
+| **Trash and backups** | Deleted items stay in Trash for 30 days. Daily backups go to your Drive when sync is on, and to a folder you choose, with or without sync (Chrome, Edge and other browsers that let sites save to a folder). |
 | **Offline use** | Everything except sync works without a connection. |
 | **Export** | Export everything as a readable `bookmarks.json`, or as a file any browser can import. |
 

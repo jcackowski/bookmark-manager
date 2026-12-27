@@ -9,7 +9,7 @@ import { STORE_KEY } from './google.ts';
  * Google sign-in for `scripts/fake-drive-server.ts`, with `reset` also forgetting the sign-in.
  */
 export async function installTestHook(app: AppState): Promise<void> {
-	const base = testHook({ lib: app.lib, sync: app.sync, folder: await browserFolder(), storage: localStorage });
+	const base = testHook({ lib: app.lib, sync: app.sync, backups: app.backups, folder: await browserFolder(), storage: localStorage });
 	(window as unknown as { __bm: unknown }).__bm = {
 		...base,
 		/** Stores a sign-in the fake Drive accepts: its token endpoint gives any refresh a new access token. */

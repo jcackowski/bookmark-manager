@@ -38,7 +38,7 @@ export interface TestHook {
 	seed(file: string | object): Promise<{ folders: number; bookmarks: number; keptNewer: number; invalid: number }>;
 	/** The library as Settings → Export writes it. */
 	dump(): ExportFile;
-	/** Deletes every stored record and this device's settings. Reload the page afterwards. */
+	/** Deletes every stored record and this device's settings, and forgets the backup folder. Reload the page afterwards. */
 	reset(): Promise<void>;
 	/** Waits for any pass under way, then runs one sync pass and reports how it ended. */
 	syncNow(): Promise<SyncReport>;
@@ -51,11 +51,12 @@ const MAX_STEPS = 600;
 export function testHook(deps: {
 	lib: HookLibrary;
 	sync: HookSync | null;
+	backups?: { stop(): Promise<void> };
 	folder: Folder;
 	storage: { clear(): void };
 	wait?: (ms: number) => Promise<void>;
 }): TestHook {
-	const { lib, sync, folder, storage } = deps;
+	const { lib, sync, backups, folder, storage } = deps;
 	const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
 
 	async function settle(s: HookSync): Promise<void> {
@@ -76,6 +77,7 @@ export function testHook(deps: {
 
 		async reset() {
 			for (const entry of await folder.list('')) await folder.remove(entry.name, { recursive: true });
+			await backups?.stop();
 			storage.clear();
 		},
 

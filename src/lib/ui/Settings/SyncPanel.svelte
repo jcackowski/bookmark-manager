@@ -3,9 +3,9 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import Unplug from '@lucide/svelte/icons/unplug';
-	import { tick } from 'svelte';
-	import { createSubscriber } from 'svelte/reactivity';
 	import { ago } from '#lib/core/time.ts';
+	import { clock } from './clock.ts';
+	import { keepingFocus } from './keep-focus.ts';
 	import ServiceLogo from './ServiceLogo.svelte';
 	import SyncDot from '#lib/ui/SyncDot.svelte';
 	import type { SyncConnector } from '#lib/platform.ts';
@@ -18,34 +18,12 @@
 	 */
 	let { sync }: { sync: SyncState } = $props();
 
-	/** The time, read reactively: anything showing it is redone every 30 seconds while it's on screen. */
-	const subscribe = createSubscriber((update) => {
-		const timer = setInterval(update, 30_000);
-		return () => clearInterval(timer);
-	});
-	const clock = {
-		get now() {
-			subscribe();
-			return Date.now();
-		}
-	};
-
 	/** The service on show: the connected one, or the only one there is. None while there are several to choose from. */
 	const connector = $derived(sync.connector ?? (sync.connectors.length === 1 ? sync.connectors[0] : undefined));
 	let panel: HTMLDivElement | undefined = $state();
 
-	/** Runs an action whose button goes away with it, and keeps the focus in this panel when that happens. */
-	async function keepingFocus(run: () => Promise<void>) {
-		const done = run();
-		const refocus = async () => {
-			await tick();
-			if (document.activeElement === document.body) panel?.focus({ preventScroll: true });
-		};
-		await refocus();
-		await done;
-		await refocus();
-	}
-	const connect = (c: SyncConnector) => keepingFocus(() => sync.connect(c));
+	const keeping = (run: () => Promise<void>) => keepingFocus(() => panel, run);
+	const connect = (c: SyncConnector) => keeping(() => sync.connect(c));
 
 	/** When it last synced; what it's doing now is the dot's job. */
 	const when = $derived.by(() => {
@@ -97,7 +75,7 @@
 			{:else}
 				<button type="button" onclick={() => sync.syncNow()} disabled={sync.phase !== 'idle' && sync.phase !== 'error'}><RefreshCw />Sync now</button>
 			{/if}
-			<button type="button" onclick={() => keepingFocus(() => sync.disconnect())} disabled={sync.phase === 'syncing' || sync.phase === 'connecting'}><Unplug />Disconnect</button>
+			<button type="button" onclick={() => keeping(() => sync.disconnect())} disabled={sync.phase === 'syncing' || sync.phase === 'connecting'}><Unplug />Disconnect</button>
 		</div>
 		<p class="hint">Disconnecting keeps your bookmarks on this device and in {connector.places.home}.</p>
 	{/if}

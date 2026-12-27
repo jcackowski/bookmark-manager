@@ -2,6 +2,7 @@ import { createContext } from 'svelte';
 import type { Folder } from '#lib/core/folder.ts';
 import type { SharedPage } from '#lib/core/shared-page.ts';
 import type { RemoteStore } from '#lib/core/sync.ts';
+import type { BackupState } from '#lib/ui/backup.svelte.ts';
 import type { LibraryState } from '#lib/ui/library.svelte.ts';
 import type { SyncState } from '#lib/ui/sync.svelte.ts';
 
@@ -44,8 +45,8 @@ export interface PageReader {
 	readPage(url: string): Promise<PageFound>;
 }
 
-/** Where the full manager can be opened: Settings, or a folder by its id. */
-export type ManagerPlace = 'settings' | { folder: string };
+/** Where the full manager can be opened: Settings, its Backups, or a folder by its id. */
+export type ManagerPlace = 'settings' | 'backups' | { folder: string };
 
 /** Where a sync service keeps things, worded to follow "in". */
 export interface SyncPlaces {
@@ -138,6 +139,7 @@ export interface Platform {
 export interface AppState {
 	lib: LibraryState;
 	sync: SyncState | null;
+	backups: BackupState;
 }
 
 export const [getPlatform, setPlatform] = createContext<Platform>();

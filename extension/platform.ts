@@ -53,7 +53,7 @@ export const sidePanelPlatform: Platform = {
 		watchRequests
 	},
 	openManager(at) {
-		const hash = at === 'settings' ? '#settings' : at ? `#folder=${encodeURIComponent(at.folder)}` : '';
+		const hash = typeof at === 'string' ? `#${at}` : at ? `#folder=${encodeURIComponent(at.folder)}` : '';
 		void browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + hash });
 	}
 };
