@@ -152,3 +152,21 @@ describe('a refused sign-in', () => {
 		expect(sync.phase).toBe('idle');
 	});
 });
+
+describe('the daily backup in the cloud', () => {
+	it('says why it was not made, without failing the sync, until it is', async () => {
+		const { sync, a } = await page();
+		let broken = true;
+		const remote = () => {
+			const r = a.remote();
+			return { ...r, backups: { ...r.backups!, create: async (day: string, text: string) => (broken ? Promise.reject(new Error('Your storage is full.')) : r.backups!.create(day, text)) } };
+		};
+		await sync.connect({ ...a, remote });
+		expect(sync).toMatchObject({ phase: 'idle', backupProblem: 'Your storage is full.', backupDay: null });
+		broken = false;
+		await sync.syncNow();
+		expect(sync).toMatchObject({ phase: 'idle', backupProblem: '', backupDay: '2026-12-23' });
+		await sync.disconnect();
+		expect(sync.backupDay).toBeNull();
+	});
+});

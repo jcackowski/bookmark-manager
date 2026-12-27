@@ -76,6 +76,10 @@ export class SyncState {
 	/** The removal a held sync would make, while the person decides. */
 	held = $state.raw<LargeRemoval | null>(null);
 	readonly badge = $derived(syncBadge(this.phase, this.pending));
+	/** The day of the newest backup this device knows of in the cloud. */
+	backupDay = $state<string | null>(null);
+	/** Why the last daily backup in the cloud wasn't made; '' when it was. */
+	backupProblem = $state('');
 
 	/** The destinations to choose from. */
 	readonly connectors: readonly SyncConnector[];
@@ -92,6 +96,7 @@ export class SyncState {
 		this.#lib = lib;
 		this.connectors = connectors;
 		this.last = localStorage.getItem(LAST_KEY);
+		this.backupDay = localStorage.getItem(BACKUP_KEY);
 	}
 
 	/** Starts syncing if a sign-in is stored; returns a function that stops the triggers. */
@@ -182,6 +187,8 @@ export class SyncState {
 		this.message = '';
 		this.pending = false;
 		this.held = null;
+		this.backupDay = null;
+		this.backupProblem = '';
 		this.#seen = null;
 	}
 
@@ -197,6 +204,7 @@ export class SyncState {
 		if (connection !== this.#connection || this.phase !== 'off') return;
 		this.connector = connector;
 		this.last = localStorage.getItem(LAST_KEY);
+		this.backupDay = localStorage.getItem(BACKUP_KEY);
 		this.phase = 'idle';
 		await this.syncNow();
 	}
@@ -271,7 +279,7 @@ export class SyncState {
 		}
 	}
 
-	/** Makes today's backup if no device has yet. A failure leaves sync as it is and is tried again on the next sync. */
+	/** Makes today's backup if no device has yet. A failure (`backupProblem`) leaves sync as it is and is tried again on the next sync. */
 	async #backUp(): Promise<void> {
 		const connection = this.#connection;
 		try {
@@ -279,9 +287,11 @@ export class SyncState {
 				const store = c.remote().backups;
 				return store && backUpDaily(store, this.#lib.library, new Date().toISOString(), localStorage.getItem(BACKUP_KEY));
 			});
-			if (day && connection === this.#connection) localStorage.setItem(BACKUP_KEY, day);
+			if (connection !== this.#connection) return;
+			if (day) localStorage.setItem(BACKUP_KEY, (this.backupDay = day));
+			this.backupProblem = '';
 		} catch (e) {
-			console.warn('The daily backup was not made:', e);
+			if (connection === this.#connection) this.backupProblem = (e as Error).message;
 		}
 	}
 
