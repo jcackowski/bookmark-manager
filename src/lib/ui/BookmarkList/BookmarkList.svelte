@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import Tip from '#lib/ui/Tip.svelte';
+	import CornerDownLeft from '@lucide/svelte/icons/corner-down-left';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import SquarePen from '@lucide/svelte/icons/square-pen';
@@ -49,8 +50,10 @@
 	 * changes (another folder, tag, search or sort). `show` makes sure given rows are shown, before focus goes to one.
 	 *
 	 * `simple` is for a list to find a page in, under a search box (the side panel): nothing can be chosen, dragged or
-	 * reordered. Up and Down move between the links, and Up from the first, Escape or typing goes back to the search
-	 * (`onsearch`). `top` shades the result that Enter in the search would open.
+	 * reordered. Up and Down move between the links, and Up from the first, Escape, Backspace or typing goes back to the
+	 * search (`onsearch`). `top` is a search's top result, which Enter in the search opens. It's marked while the search
+	 * has focus (`atSearch`), so it counts as the first stop: Down from the search goes to the one after it, and Up from
+	 * there goes back to the search.
 	 *
 	 * `after` is what follows the list, such as the lists of the folders inside: it shows once every row does, so
 	 * nothing is pushed down as rows are added. `pageOrder` then has the ids of every list on the page, in order, for
@@ -67,6 +70,7 @@
 		showFolder = false,
 		simple = false,
 		top = null,
+		atSearch = false,
 		menuFor,
 		selection,
 		drag,
@@ -92,6 +96,7 @@
 		showFolder?: boolean;
 		simple?: boolean;
 		top?: string | null;
+		atSearch?: boolean;
 		/** The bookmark whose menu is open, if any. */
 		menuFor: string | null;
 		selection: SelectionState;
@@ -103,8 +108,8 @@
 		onreorder: (id: string, delta: -1 | 1) => void;
 		/** Moves a bookmark to Trash, from the row's quick button. */
 		ontrash: (id: string) => void;
-		/** From a simple list back to the search box, with what was typed there ('' for nothing). */
-		onsearch?: (typed: string) => void;
+		/** From a simple list back to the search box, with the key that did it when it edits the search: a character, 'Backspace', or '' for none. */
+		onsearch?: (key: string) => void;
 		/** Opens a bookmark's menu; focus goes back to `trigger` (the row's "…" button) when it closes. */
 		onmenu: (id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
 		/** Shown when there are no bookmarks and nothing comes `after`. */
@@ -193,9 +198,11 @@
 
 	let listEl: HTMLUListElement | undefined = $state();
 
-	/** Puts focus on the first bookmark's link, if there is one. */
-	export function focusFirst() {
-		if (listEl?.firstElementChild) focusLink(listEl.firstElementChild);
+	/** Puts focus on the link Down goes to from the search: the first, or the one after the top result, if there is one. */
+	export function focusFromSearch() {
+		const first = listEl?.firstElementChild;
+		const row = (top && first?.nextElementSibling) || first;
+		if (row) focusLink(row);
 	}
 
 	/** Keeps a bookmark in view as the edit panel opens or closes beside the list, which can change how many columns fit. */
@@ -269,9 +276,11 @@
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			const row = rowOf(e.target);
 			const next = e.key === 'ArrowDown' ? row?.nextElementSibling : row?.previousElementSibling;
-			if (next) focusLink(next);
-			else if (e.key === 'ArrowUp') onsearch?.('');
+			const toSearch = e.key === 'ArrowUp' && (!next || (next as HTMLElement).dataset.dropId === top);
+			if (toSearch) onsearch?.('');
+			else if (next) focusLink(next);
 		} else if (e.key === 'Escape') onsearch?.('');
+		else if (e.key === 'Backspace') onsearch?.(e.key);
 		// Space scrolls or presses a button, and "/" goes to the search from anywhere.
 		else if (e.key.length === 1 && e.key !== ' ' && e.key !== '/') onsearch?.(e.key);
 		else return;
@@ -326,7 +335,7 @@
 				class={{
 					selected: b.id === selected,
 					picked,
-					top: b.id === top,
+					top: atSearch && b.id === top,
 					'by-icon': byIcon,
 					'will-choose': preview?.choose && preview.ids.has(b.id),
 					'will-let-go': preview && !preview.choose && preview.ids.has(b.id),
@@ -410,6 +419,7 @@
 					onclick={(e) => onmenu(b.id, { kind: 'below', rect: e.currentTarget.getBoundingClientRect() }, e.currentTarget, e.detail === 0)}><Ellipsis /></button
 				></Tip>
 				<!-- Touch's way to drag, in select mode; a mouse drags the row itself. Keyboard users have Alt+Up and Down. -->
+				{#if atSearch && b.id === top}<span class="enter" aria-hidden="true"><CornerDownLeft /></span>{/if}
 				{#if !simple}<span class="grip" aria-hidden="true" data-drag-handle><GripVertical /></span>{/if}
 			</li>
 		{/each}
@@ -453,6 +463,35 @@
 	li.top,
 	.simple > li:has(:focus-visible) {
 		background: var(--surface-2);
+	}
+	/* The top result while typing a search: ringed as well as shaded, so it reads apart from a hovered row, with the
+	   key that opens it where "…" shows on hover. The ring is neutral, since focus is still in the search. */
+	li.top {
+		position: relative;
+		outline: 2px solid var(--control);
+		outline-offset: -2px;
+	}
+	.enter {
+		position: absolute;
+		top: var(--space-3);
+		right: var(--space-3);
+		display: grid;
+		place-items: center;
+		width: var(--space-6);
+		height: var(--space-6);
+		border: 1px solid var(--control);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: var(--text-2);
+	}
+	.enter :global(svg) {
+		width: 0.875rem;
+		height: 0.875rem;
+	}
+	@media (hover: hover) {
+		li:hover .enter {
+			display: none;
+		}
 	}
 	li.dragged {
 		opacity: 0.5;

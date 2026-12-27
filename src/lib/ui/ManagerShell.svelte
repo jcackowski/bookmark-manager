@@ -508,16 +508,17 @@
 		searchInput?.focus();
 	}
 
-	/** From the side panel's list back to the search box, going on with what was typed. */
-	function backToSearch(typed: string) {
+	/** From the side panel's list back to the search box, going on with the key pressed there: a character, or Backspace. */
+	function backToSearch(key: string) {
 		searchInput?.focus();
-		if (typed) setQuery(query + typed);
+		if (key === 'Backspace') setQuery([...query].slice(0, -1).join(''));
+		else if (key) setQuery(query + key);
 	}
 
-	/** In the side panel, Down goes from the search box to the first link, and Enter opens the top result. */
+	/** In the side panel, Down goes from the search box to the links, and Enter opens the top result. */
 	function onPanelSearchKey(e: KeyboardEvent) {
 		if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-		if (e.key === 'ArrowDown') list?.focusFirst();
+		if (e.key === 'ArrowDown') list?.focusFromSearch();
 		else if (e.key === 'Enter' && searching && bookmarks[0]) bookmarkHandlers.open(bookmarks[0]);
 		else return;
 		e.preventDefault();
@@ -1126,7 +1127,8 @@
 		pageOrder,
 		display: inSidePanel ? PANEL_DISPLAY : display.current,
 		simple: inSidePanel,
-		top: inSidePanel && searching && searchFocused ? (bookmarks[0]?.id ?? null) : null,
+		top: inSidePanel && searching ? (bookmarks[0]?.id ?? null) : null,
+		atSearch: searchFocused,
 		imageShapes,
 		selected: edited?.id ?? null,
 		menuFor: menuBookmark,
