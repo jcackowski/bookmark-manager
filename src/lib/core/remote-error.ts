@@ -2,11 +2,11 @@
 
 /** The service answered a request with an error status. */
 export class RemoteError extends Error {
-	constructor(
-		readonly status: number,
-		message: string
-	) {
+	readonly status: number;
+
+	constructor(status: number, message: string) {
 		super(message);
+		this.status = status;
 		this.name = 'RemoteError';
 	}
 }
