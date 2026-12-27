@@ -1,5 +1,5 @@
 import { readText, type Folder } from '#lib/core/folder.ts';
-import type { Change, Library } from '#lib/core/library.ts';
+import { applyChange, type Change, type Library } from '#lib/core/library.ts';
 import { withMergedTags } from '#lib/core/tags.ts';
 import { FORMAT, RECORD_DIRS, recordPath, type BookmarkRecord, type FolderRecord, type RecordKind, type SettingsRecord, type TagRecord } from '#lib/core/types.ts';
 import { upgradeBookmark, upgradeFolder, upgradeSettings, upgradeTag } from '#lib/core/upgrade.ts';
@@ -121,6 +121,25 @@ export async function rewriteOutdated(folder: Folder, coordinator: Coordinator, 
 	});
 }
 
+/** One record from the copy held and one coming in: the later, the one coming in on a tie, with a bookmark's tags merged tag by tag. */
+function later<R extends StoredRecord>(held: R, incoming: R): R {
+	const [keep, other] = held.updated > incoming.updated ? [held, incoming] : [incoming, held];
+	return ('url' in keep ? withMergedTags(keep, other as BookmarkRecord) : keep) as R;
+}
+
+/**
+ * The library with records read from the folder taken in. A record changed here since it was read stays as it is here,
+ * and so does one saved since.
+ */
+export function takeIn(lib: Library, read: Change): Library {
+	const against = <R extends StoredRecord>(held: ReadonlyMap<string, R>, records: readonly R[] = []) =>
+		records.map((r) => {
+			const mine = held.get(r.id);
+			return mine ? later(mine, r) : r;
+		});
+	return applyChange(lib, { folders: against(lib.folders, read.folders), bookmarks: against(lib.bookmarks, read.bookmarks), tags: against(lib.tags, read.tags), settings: against(lib.settings, read.settings) });
+}
+
 /**
  * Saves a change and tells the other pages. A record already in the folder with a newer `updated` (another page
  * saved it meanwhile) is kept instead; either way a bookmark keeps both copies' tags, merged tag by tag. Returns the
@@ -136,8 +155,7 @@ export async function saveChange(folder: Folder, coordinator: Coordinator, chang
 				await folder.write(recordPath(kind, r.id), JSON.stringify(valid, null, 2));
 				return valid;
 			}
-			const [keep, other] = existing.updated > valid.updated ? [existing, valid] : [valid, existing];
-			const result = (kind === 'bookmark' ? withMergedTags(keep as BookmarkRecord, other as BookmarkRecord) : keep) as R;
+			const result = later(existing, valid);
 			if (JSON.stringify(result) === JSON.stringify(existing)) return existing;
 			await folder.write(recordPath(kind, r.id), JSON.stringify(result, null, 2));
 			return result;

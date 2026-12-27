@@ -2,7 +2,7 @@ import { createContext } from 'svelte';
 import { browserCoordinator } from '#lib/core/coordinate.ts';
 import type { Folder } from '#lib/core/folder.ts';
 import { applyChange, emptyLibrary, ensureUnsorted, expireTrash, liftFromUnsorted, type Change, type Library } from '#lib/core/library.ts';
-import { loadLibrary, readRecord, rewriteOutdated, saveChange, type Coordinator, type RecordRef, type Unreadable } from '#lib/core/store.ts';
+import { loadLibrary, readRecord, rewriteOutdated, saveChange, takeIn, type Coordinator, type RecordRef, type Unreadable } from '#lib/core/store.ts';
 import { syncOnce, type RemoteStore, type SyncOptions, type SyncResult } from '#lib/core/sync.ts';
 import type { BookmarkRecord, FolderRecord, SettingsRecord, TagRecord } from '#lib/core/types.ts';
 import type { Platform } from '#lib/platform.ts';
@@ -79,11 +79,14 @@ export class LibraryState {
 		return () => this.#onSave.delete(fn);
 	}
 
-	/** One sync pass with a cloud file, then the library as it now is on disk. */
+	/** One sync pass with a cloud file, then takes in what's on disk, keeping edits made here meanwhile. */
 	async sync(remote: RemoteStore, options?: SyncOptions): Promise<SyncResult> {
 		if (!this.#folder || !this.#coordinator) throw new Error('The bookmarks are not open yet.');
 		const result = await syncOnce(this.#folder, this.#coordinator, remote, () => new Date().toISOString(), options);
-		if (result.pulled) this.library = (await loadLibrary(this.#folder)).library;
+		if (result.pulled) {
+			const { folders, bookmarks, tags, settings } = (await loadLibrary(this.#folder)).library;
+			this.library = takeIn(this.library, { folders: [...folders.values()], bookmarks: [...bookmarks.values()], tags: [...tags.values()], settings: [...settings.values()] });
+		}
 		return result;
 	}
 
@@ -108,7 +111,7 @@ export class LibraryState {
 			else if (ref.kind === 'tag') change.tags.push(r as TagRecord);
 			else change.settings.push(r as SettingsRecord);
 		}
-		this.library = applyChange(this.library, change);
+		this.library = takeIn(this.library, change);
 	}
 }
 
