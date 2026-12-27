@@ -56,6 +56,10 @@ export default defineConfig({
 			'save-page': {
 				suggested_key: { default: 'Alt+Shift+S' },
 				description: 'Save the current page to Unsorted, or open the manager on a page that can’t be saved'
+			},
+			'open-library': {
+				suggested_key: { default: 'Alt+Shift+L' },
+				description: 'Open the library in the side panel'
 			}
 		}
 	}

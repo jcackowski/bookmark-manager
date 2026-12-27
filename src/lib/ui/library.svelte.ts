@@ -31,20 +31,31 @@ export class LibraryState {
 
 	/** Loads the bookmarks and starts listening to other pages; returns a function that stops listening. */
 	async open(): Promise<() => void> {
+		let stop = () => {};
 		try {
 			this.#folder = await this.#platform.folder();
 			this.#coordinator = browserCoordinator('bookmark-manager');
+			// Listening starts before loading: a save made meanwhile (the shortcut saves as it opens the side panel) may be
+			// missing from what's loaded, so those records are read again once it is.
+			const missed: RecordRef[] = [];
+			let loaded = false;
+			stop = this.#coordinator.listen((refs) => {
+				if (loaded) void this.#reload(refs);
+				else missed.push(...refs);
+			});
 			const { library, unreadable, outdated } = await loadLibrary(this.#folder);
 			this.library = library;
+			loaded = true;
+			await this.#reload(missed);
 			this.unreadable = unreadable;
 			await rewriteOutdated(this.#folder, this.#coordinator, outdated);
 			await this.apply((lib) => ensureUnsorted(lib));
 			await this.apply((lib, now) => expireTrash(lib, now));
 			await this.apply((lib, now) => liftFromUnsorted(lib, now));
-			const stop = this.#coordinator.listen((refs) => void this.#reload(refs));
 			this.phase = 'ready';
 			return stop;
 		} catch (e) {
+			stop();
 			this.failure = e instanceof Error ? e.message : String(e);
 			this.phase = 'failed';
 			return () => {};
@@ -74,6 +85,15 @@ export class LibraryState {
 		const result = await syncOnce(this.#folder, this.#coordinator, remote, () => new Date().toISOString(), options);
 		if (result.pulled) this.library = (await loadLibrary(this.#folder)).library;
 		return result;
+	}
+
+	/**
+	 * A bookmark by its id, read from the folder when this page hasn't heard of it yet: another page's save can be
+	 * pointed out here before its announcement has been taken in.
+	 */
+	async bookmark(id: string): Promise<BookmarkRecord | undefined> {
+		if (!this.library.bookmarks.has(id)) await this.#reload([{ kind: 'bookmark', id }]);
+		return this.library.bookmarks.get(id);
 	}
 
 	async #reload(refs: RecordRef[]): Promise<void> {

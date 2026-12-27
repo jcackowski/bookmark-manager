@@ -57,7 +57,6 @@
 		liveTags,
 		tagsMatching,
 		unusedTags,
-		sameUrlKey,
 		savePage,
 		trashBookmark,
 		trashContents,
@@ -69,7 +68,7 @@
 	} from '#lib/core/library.ts';
 	import { search } from '#lib/core/search.ts';
 	import { shownTitle, UNSORTED_ID, type BookmarkRecord, type FolderSort, type Sort, type TagRecord } from '#lib/core/types.ts';
-	import { getPlatform, type BrowserSave } from '#lib/platform.ts';
+	import { getPlatform, type PanelRequest } from '#lib/platform.ts';
 	import {
 		batchActions,
 		bookmarkActions,
@@ -177,6 +176,9 @@
 	let view = $state<'all' | 'folder' | 'tags' | 'tag' | 'trash' | 'settings'>('all');
 	/** The side panel's tab: Save, for the page in view, or Library, for browsing. It opens on Save. */
 	let tab = $state<'save' | 'library'>('save');
+	let quickSave: QuickSave | undefined = $state();
+	/** The bookmark just made for the page in view, which the Save tab words as saved rather than already saved. */
+	let justSaved = $state<string | null>(null);
 	/** How All bookmarks, a tag's bookmarks and Trash are sorted on this device. */
 	const allSort = new DeviceSortState('all-bookmarks-sort');
 	const tagSort = new DeviceSortState('tag-sort');
@@ -314,7 +316,7 @@
 		void platform.pages?.allowed().then((v) => (imagesAllowed = v));
 		let stop = () => {};
 		let stopSync = () => {};
-		let stopSaves = () => {};
+		let stopRequests = () => {};
 		lib.open().then(async (s) => {
 			stop = s;
 			// The page's own loader (boot-loader.css) has shown since the first paint; the app takes over here.
@@ -322,7 +324,7 @@
 			if (lib.phase !== 'ready') return;
 			platform.testHook?.({ lib, sync });
 			if (view === 'folder') reveal(chosenFolder);
-			stopSaves = platform.beside?.watchSaves?.(showSave) ?? stopSaves;
+			stopRequests = platform.beside?.watchRequests?.(showRequest) ?? stopRequests;
 			// Saved before sync starts, so the first sync takes it along.
 			await saveShared();
 			if (sync) stopSync = await sync.start();
@@ -330,7 +332,7 @@
 		return () => {
 			stop();
 			stopSync();
-			stopSaves();
+			stopRequests();
 		};
 	});
 
@@ -395,19 +397,24 @@
 	}
 
 	/**
-	 * Shows a page just saved from the browser's menu or shortcut, which opened this side panel, so it can be filed
-	 * straight away: the page in view in the Save tab, which edits it there; a link in the Library tab, in its folder
-	 * (Unsorted for a new one) with the bookmark in the edit pane.
+	 * Shows what the browser's menu or a shortcut asked this side panel for. A save is shown so it can be filed straight
+	 * away: the page in view in the Save tab, which edits it there; a link in the Library tab, in its folder (Unsorted
+	 * for a new one) with the bookmark in the edit pane.
 	 */
-	async function showSave(save: BrowserSave) {
-		if (save.kind === 'failed') {
+	async function showRequest(request: PanelRequest) {
+		if (request.kind === 'library') {
+			await openLibrarySearch();
+			return;
+		}
+		if (request.of === 'page') tab = 'save';
+		if (request.kind === 'failed') {
 			toasts.show({ kind: 'problem', label: 'Page not saved', text: 'Try again, or use Save page in the Save tab.' });
 			return;
 		}
-		const b = lib.library.bookmarks.get(save.id);
-		const inView = await platform.beside?.currentPage();
-		if (b && inView && sameUrlKey(inView.url) === sameUrlKey(b.url)) {
-			tab = 'save';
+		const b = await lib.bookmark(request.id);
+		if (request.of === 'page') {
+			justSaved = request.kind === 'saved' ? request.id : null;
+			await quickSave?.refresh();
 			await tick();
 			// The bookmark's title, ready to be changed (the side panel has no on-screen keyboard), or the unsaved page's first field.
 			const panel = document.getElementById('save-panel');
@@ -415,12 +422,12 @@
 			return;
 		}
 		tab = 'library';
-		const folder = save.kind === 'exists' && b ? homeOf(lib.library, b) : UNSORTED_ID;
+		const folder = request.kind === 'exists' && b ? homeOf(lib.library, b) : UNSORTED_ID;
 		chooseFolder(folder);
 		reveal(folder);
 		hideDrawer();
-		tellSaved(b, save.kind === 'exists');
-		void edit(save.id);
+		tellSaved(b, request.kind === 'exists');
+		void edit(request.id);
 	}
 
 	/** Asks for leave to read saved pages for their images. It must be the first thing the click does. */
@@ -644,7 +651,11 @@
 		const t = e.target as HTMLElement;
 		if (e.key !== '/' || dialog || t.closest('input, textarea, select, [contenteditable]')) return;
 		e.preventDefault();
-		// The search is in the side panel's Library tab.
+		await openLibrarySearch();
+	}
+
+	/** Puts focus in the search, which in the side panel is in its Library tab. */
+	async function openLibrarySearch() {
 		if (tab !== 'library') {
 			tab = 'library';
 			await tick();
@@ -1182,7 +1193,7 @@
 				</div>
 			</div>
 			<div class="tab-panel" id="save-panel" role="tabpanel" aria-labelledby="save-tab" hidden={tab !== 'save'}>
-				<QuickSave ontrash={trashBookmarkAndTell} />
+				<QuickSave bind:this={quickSave} bind:justSaved ontrash={trashBookmarkAndTell} />
 			</div>
 		{/if}
 		<div

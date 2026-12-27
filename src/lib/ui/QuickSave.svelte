@@ -11,10 +11,11 @@
 	/**
 	 * The page in view (the extension side panel's Save tab). Unsaved, it can be saved with its title, which can be
 	 * changed: Save page opens the folder chooser, with the last folder saved to ticked, and choosing a folder saves it
-	 * there. Saved, it says where, with a link to that folder in the manager, and its bookmark is edited right here. It
+	 * there. Saved, it says where, with a link to that folder in the manager, and its bookmark is edited right here:
+	 * "Saved in" for `justSaved`, the bookmark just made for the page in view, "Already saved in" for any other. It
 	 * follows the page: another tab or address shows that page.
 	 */
-	let { ontrash }: { ontrash: (id: string) => Promise<void> } = $props();
+	let { justSaved = $bindable(), ontrash }: { justSaved: string | null; ontrash: (id: string) => Promise<void> } = $props();
 
 	const FOLDER_KEY = 'quick-save-folder';
 	const platform = getPlatform();
@@ -34,11 +35,14 @@
 	const existing = $derived(page && onWeb ? findByUrl(lib.library, page.url) : undefined);
 	const home = $derived(existing ? homeOf(lib.library, existing) : UNSORTED_ID);
 
-	async function refresh() {
+	/** Looks at the page in view again. */
+	export async function refresh() {
 		const next = (await platform.beside?.currentPage()) ?? null;
 		if (next?.url !== page?.url || next?.title !== page?.title) {
 			page = next;
 			title = next?.title ?? '';
+			// Back on that page later, it's a page saved before.
+			if (justSaved && existing?.id !== justSaved) justSaved = null;
 		}
 		// A preview image or icon can turn up after the page has loaded; it doesn't touch a title being typed.
 		else if (page && next && (next.image !== page.image || next.icon !== page.icon)) page = { ...page, image: next.image, icon: next.icon };
@@ -54,7 +58,8 @@
 	async function save(folderId: string | null) {
 		if (!page || !folderId) return;
 		const p = page;
-		await lib.apply((l, now, newId) => savePage(l, p, folderId, now, newId(), title).change);
+		const { bookmarks } = await lib.apply((l, now, newId) => savePage(l, p, folderId, now, newId(), title).change);
+		justSaved = bookmarks[0]?.id ?? null;
 		localStorage.setItem(FOLDER_KEY, folderId);
 		last = folderId;
 	}
@@ -79,7 +84,7 @@
 		{#snippet heading(headingId)}
 			<h2 id={headingId} class="status saved">
 				<span id="{id}-status" class="status-text" tabindex="-1"
-					><Check />Saved in {#if platform.openManager}<button type="button" class="folder-link" onclick={() => platform.openManager?.({ folder: home })}
+					><Check />{existing.id === justSaved ? 'Saved in' : 'Already saved in'} {#if platform.openManager}<button type="button" class="folder-link" onclick={() => platform.openManager?.({ folder: home })}
 							>{folderPath(lib.library, home)}</button
 						>{:else}{folderPath(lib.library, home)}{/if}</span
 				>

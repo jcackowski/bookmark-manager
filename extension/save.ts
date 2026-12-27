@@ -4,8 +4,8 @@ import { browserCoordinator } from '#lib/core/coordinate.ts';
 import { savePage } from '#lib/core/library.ts';
 import { loadLibrary, saveChange } from '#lib/core/store.ts';
 import { UNSORTED_ID } from '#lib/core/types.ts';
-import type { Page } from '#lib/platform.ts';
-import { noteSave } from './saved.ts';
+import type { Page, SaveSource } from '#lib/platform.ts';
+import { requestPanel } from './panel-requests.ts';
 
 /*
  * Saving from the background (the right-click menu and the shortcut): straight to Unsorted, with a mark on the
@@ -20,8 +20,20 @@ export type SaveResult = 'saved' | 'exists' | 'not-a-web-page';
 /** Whether a page can be saved: only web pages can. */
 export const isWebPage = (url: string | undefined): url is string => !!url && /^https?:/i.test(url);
 
-/** Saves a page to Unsorted; `id` is the new bookmark, or the one that already had the address. */
-export async function saveToUnsorted(page: Page): Promise<{ result: SaveResult; id?: string }> {
+/** The save under way, which the next one waits for. */
+let saving: Promise<unknown> = Promise.resolve();
+
+/**
+ * Saves a page to Unsorted; `id` is the new bookmark, or the one that already had the address. Saves run one at a
+ * time, so pressing the shortcut twice finds the first press's bookmark rather than making another.
+ */
+export function saveToUnsorted(page: Page): Promise<{ result: SaveResult; id?: string }> {
+	const run = saving.then(() => saveOne(page));
+	saving = run.catch(() => {});
+	return run;
+}
+
+async function saveOne(page: Page): Promise<{ result: SaveResult; id?: string }> {
 	if (!isWebPage(page.url)) return { result: 'not-a-web-page' };
 	const folder = await browserFolder();
 	const { library } = await loadLibrary(folder);
@@ -51,15 +63,15 @@ export async function showResult(tabId: number | undefined, result: SaveResult |
 	}, 4000);
 }
 
-/** Saves a page and shows how it went, on the toolbar button and, given its window, in the side panel. */
-export async function saveAndShow(page: Page, tabId: number | undefined, windowId: number | undefined): Promise<void> {
+/** Saves a page or a link and shows how it went, on the toolbar button and, given its window, in the side panel. */
+export async function saveAndShow(page: Page, of: SaveSource, tabId: number | undefined, windowId: number | undefined): Promise<void> {
 	try {
 		const { result, id } = await saveToUnsorted(page);
 		await showResult(tabId, result);
-		if (windowId !== undefined && id && result !== 'not-a-web-page') await noteSave(windowId, { kind: result, id });
+		if (windowId !== undefined && id && result !== 'not-a-web-page') await requestPanel(windowId, { kind: result, id, of });
 	} catch (e) {
 		console.error('Saving from the background failed.', e);
 		await showResult(tabId, 'failed');
-		if (windowId !== undefined) await noteSave(windowId, { kind: 'failed' });
+		if (windowId !== undefined) await requestPanel(windowId, { kind: 'failed', of });
 	}
 }

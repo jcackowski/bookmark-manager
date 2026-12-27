@@ -15,11 +15,14 @@ export interface Page {
 	icon?: string;
 }
 
+/** What a save from the browser's own controls was of: the page in view, or a link on it. */
+export type SaveSource = 'page' | 'link';
+
 /**
- * A save made from the browser's own controls (the extension's right-click menu or shortcut), for the side panel to
- * show: the bookmark it saved, the one that already had that address, or that it failed.
+ * What the browser's own controls (the extension's right-click menu and shortcuts) ask the side panel to show: a save,
+ * by the bookmark it made or the one that already had that address, or that it failed; or the Library tab.
  */
-export type BrowserSave = { kind: 'saved' | 'exists'; id: string } | { kind: 'failed' };
+export type PanelRequest = { kind: 'saved' | 'exists'; id: string; of: SaveSource } | { kind: 'failed'; of: SaveSource } | { kind: 'library' };
 
 /** What reading a page found: its preview image, its site's icon and its title, each '' when there's none. */
 export interface PageFound {
@@ -98,10 +101,10 @@ export interface Platform {
 		/** Calls `onChange` when another page comes into view or the one in view changes; returns a function that stops. */
 		watch(onChange: () => void): () => void;
 		/**
-		 * Calls `onSave` for each save made from the browser's controls in this window, including one made just before
-		 * the panel opened; returns a function that stops.
+		 * Calls `onRequest` for each request made from the browser's controls in this window, including one made just
+		 * before the panel opened; returns a function that stops.
 		 */
-		watchSaves?(onSave: (save: BrowserSave) => void): () => void;
+		watchRequests?(onRequest: (request: PanelRequest) => void): () => void;
 	};
 	/**
 	 * Opens the full manager in a tab, on Settings or a folder when asked; absent where the app already is the full

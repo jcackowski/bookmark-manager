@@ -48,7 +48,7 @@ I built this for anyone who likes tidy folders but would rather not sign up for 
 
 | Where you are | How to save |
 |---|---|
-| **Desktop, with the extension** (Chrome, Edge) | Use the side panel, right-click and pick **Save page to Bookmarks**, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> |
+| **Desktop, with the extension** (Chrome, Edge) | Use the side panel, right-click and pick **Save page to Bookmarks**, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> opens your library in the side panel |
 | **Android, with the app installed** | Share a page from any app and pick **Bookmarks**. It lands in Unsorted. |
 | **Anywhere else** | Open the app and click **Add** |
 

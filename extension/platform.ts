@@ -3,7 +3,7 @@ import { browserFolder } from '#lib/core/browser-storage.ts';
 import type { Platform } from '#lib/platform.ts';
 import { testDestinations } from '#lib/ui/test-destinations.ts';
 import { pageReader, tabPictures } from './page-image.ts';
-import { watchSaves } from './saved.ts';
+import { watchRequests } from './panel-requests.ts';
 import { googleDriveSync } from './sync.ts';
 
 const sync = [googleDriveSync() ?? [], import.meta.env.MODE === 'e2e' ? testDestinations(localStorage) : []].flat();
@@ -50,7 +50,7 @@ export const sidePanelPlatform: Platform = {
 				browser.tabs.onUpdated.removeListener(updated);
 			};
 		},
-		watchSaves
+		watchRequests
 	},
 	openManager(at) {
 		const hash = at === 'settings' ? '#settings' : at ? `#folder=${encodeURIComponent(at.folder)}` : '';
