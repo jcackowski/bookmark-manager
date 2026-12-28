@@ -126,3 +126,7 @@ In **Settings → Sync**, connect **WebDAV** with the address of a folder that a
 - Saving from the share sheet on iPhone ([#2](https://github.com/jcackowski/bookmark-manager/issues/2))
 
 No dates: I build this in my spare time. If one matters to you, say so on its issue.
+
+## License
+
+Copyright (C) 2026 Jay Cackowski. Licensed under the [GNU Affero General Public License v3.0](LICENSE): if you share a modified version, or let people use one over a network, you have to offer them its source code. The fonts and icons keep their own licenses.

@@ -9,8 +9,8 @@
 
 	/**
 	 * Settings, in the main pane under its toolbar: Appearance (the theme), Import and export, Sync where
-	 * this build has it, Backups where there's anywhere to keep them, and Page images where this build can read other
-	 * sites' pages (`imagesAllowed` is null where it can't).
+	 * this build has it, Backups where there's anywhere to keep them, Page images where this build can read other
+	 * sites' pages (`imagesAllowed` is null where it can't), and a link to the source code.
 	 */
 	let {
 		sync,
@@ -61,6 +61,10 @@
 			{/if}
 		</section>
 	{/if}
+	<section aria-labelledby="{id}-source">
+		<h3 id="{id}-source">Source code</h3>
+		<p class="hint">Bookmark Manager is open source, under the AGPL-3.0 license. <a href="https://github.com/jcackowski/bookmark-manager" target="_blank" rel="noopener noreferrer">View the code on GitHub</a></p>
+	</section>
 </div>
 
 <style>
