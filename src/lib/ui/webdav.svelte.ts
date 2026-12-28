@@ -1,8 +1,8 @@
 import type { Fetch } from '#lib/core/drive.ts';
-import type { KeyValue } from '#lib/core/web-sign-in.ts';
 import { checkFolder, webdavPlaces, webdavStore } from '#lib/core/webdav-store.ts';
 import { folderAddress, webdav, type WebDavAccount } from '#lib/core/webdav.ts';
-import type { SyncConnector } from '#lib/platform.ts';
+import type { ServerWords, SyncConnector } from '#lib/platform.ts';
+import type { AccountStore } from '#lib/ui/account-store.ts';
 
 /** Sync with a folder on a WebDAV server, joined with its address, a username and a password. */
 
@@ -10,16 +10,9 @@ export const WEBDAV_KEY = 'webdav-account';
 /** How long connecting waits for each answer: someone is watching, and the address may be wrong. */
 const CONNECT_MS = 20_000;
 
-/** Where this build keeps the account on the device. */
-export interface AccountStore {
-	load(): Promise<WebDavAccount | null>;
-	save(account: WebDavAccount): Promise<void>;
-	clear(): Promise<void>;
-}
-
 export interface WebDavDeps {
 	fetch: Fetch;
-	store: AccountStore;
+	store: AccountStore<WebDavAccount>;
 	/** What to say when the server can't be reached. */
 	unreachable: string;
 	/** A note for the form on what this build can connect to. */
@@ -30,14 +23,15 @@ export interface WebDavDeps {
 	release?(url: string): Promise<void>;
 }
 
-/** The account in `localStorage`, for the web app. */
-export function localAccount(storage: KeyValue): AccountStore {
-	return {
-		load: async () => JSON.parse(storage.getItem(WEBDAV_KEY) ?? 'null') as WebDavAccount | null,
-		save: async (account) => storage.setItem(WEBDAV_KEY, JSON.stringify(account)),
-		clear: async () => storage.removeItem(WEBDAV_KEY)
-	};
-}
+const WORDS: ServerWords = {
+	address: 'Folder address',
+	addressHint: 'A folder that already exists on the server, such as https://cloud.example.com/remote.php/dav/files/ann/Bookmarks/. In Nextcloud, the start of it is in Files, under Files settings.',
+	addressKept: 'To use another folder, go back and disconnect first.',
+	user: true,
+	secret: 'Password',
+	secretHint: "Use an app password if your server offers them: you can cancel it there without changing your own. It's kept on this device, unencrypted, until you disconnect.",
+	expired: "The server didn't accept the saved username or password. Sign in again to keep syncing."
+};
 
 export function webdavSync({ fetch, store, unreachable, note, allow, release }: WebDavDeps): SyncConnector {
 	/** Who's connected and where, for wording and the form; requests read the store, which other pages share. */
@@ -58,6 +52,7 @@ export function webdavSync({ fetch, store, unreachable, note, allow, release }: 
 			return webdavPlaces(known?.address ?? null);
 		},
 		server: {
+			words: WORDS,
 			note,
 			get known() {
 				return known;

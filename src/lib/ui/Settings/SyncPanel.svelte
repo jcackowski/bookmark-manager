@@ -16,7 +16,7 @@
 	/**
 	 * Sync's part of Settings: the service with its logo and status dot, when it last synced, connect, Sync now and
 	 * disconnect. While sync is off and there are several services, it lists them, each with its Connect button. A
-	 * service on the person's own server is connected through a form that takes the panel's place. A sync held back
+	 * service without a sign-in window of its own is connected through a form that takes the panel's place. A sync held back
 	 * because it would take away many bookmarks offers Keep them and Accept the removal in place of Sync now. The section heading is Settings'.
 	 */
 	let { sync }: { sync: SyncState } = $props();

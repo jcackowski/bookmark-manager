@@ -5,8 +5,9 @@
 	import ServiceLogo from './ServiceLogo.svelte';
 
 	/**
-	 * Connects a service on the person's own server: the folder's address, a username and a password. While signing in
-	 * again the address stays as it is, since another folder is another connection. `problem` is why the last try failed.
+	 * Connects a service that has no sign-in window of its own: an address, a username where it has them, and a password
+	 * or token, worded by the service (`server.words`). While signing in again the address stays as it is, since another
+	 * one is another connection. `problem` is why the last try failed.
 	 */
 	let {
 		connector,
@@ -20,6 +21,7 @@
 	const id = $props.id();
 	// The form starts from what's stored as it opens.
 	const known = untrack(() => connector.server?.known);
+	const words = $derived(connector.server?.words);
 	let address = $state(known?.address ?? '');
 	let user = $state(known?.user ?? '');
 	let password = $state('');
@@ -43,20 +45,25 @@
 	</div>
 	{#if connector.server?.note && !again}<p class="note">{connector.server.note}</p>{/if}
 	<div class="field">
-		<label for="{id}-address">Folder address</label>
+		<label for="{id}-address">{words?.address}</label>
 		<input id="{id}-address" type="url" bind:value={address} readonly={again} required autocomplete="url" autocapitalize="none" spellcheck="false" aria-describedby="{id}-address-hint" />
 		<p id="{id}-address-hint" class="hint">
-			{again ? 'To use another folder, go back and disconnect first.' : 'A folder that already exists on the server, such as https://cloud.example.com/remote.php/dav/files/ann/Bookmarks/. In Nextcloud, the start of it is in Files, under Files settings.'}
+			{again ? words?.addressKept : words?.addressHint}
 		</p>
 	</div>
+	{#if words?.user}
+		<div class="field">
+			<label for="{id}-user">Username</label>
+			<input id="{id}-user" bind:value={user} required autocomplete="username" autocapitalize="none" spellcheck="false" />
+		</div>
+	{/if}
 	<div class="field">
-		<label for="{id}-user">Username</label>
-		<input id="{id}-user" bind:value={user} required autocomplete="username" autocapitalize="none" spellcheck="false" />
-	</div>
-	<div class="field">
-		<label for="{id}-password">Password</label>
+		<label for="{id}-password">{words?.secret}</label>
 		<input id="{id}-password" type="password" bind:value={password} required autocomplete="current-password" aria-describedby="{id}-password-hint" />
-		<p id="{id}-password-hint" class="hint">Use an app password if your server offers them: you can cancel it there without changing your own. It's kept on this device, unencrypted, until you disconnect.</p>
+		<p id="{id}-password-hint" class="hint">
+			{words?.secretHint}
+			{#if words?.secretLink}<a href={words.secretLink.url} target="_blank" rel="noreferrer">{words.secretLink.text}</a>{/if}
+		</p>
 	</div>
 	<p class="error" role="alert">{busy ? '' : problem}</p>
 	<div class="actions">

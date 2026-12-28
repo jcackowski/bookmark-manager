@@ -22,7 +22,7 @@ export default defineConfig({
 			},
 			// A single-page app whose shell is index.html, so a static host serves it at /. Nothing is prerendered.
 			adapter: adapter({ fallback: 'index.html' }),
-			// Scripts only from this site. Data from this site (including the token-swap function), Google Drive
+			// Scripts only from this site. Data from this site (including the token-swap function), Google Drive, GitHub
 			// and the person's own sync server, which can be at any https address.
 			csp: {
 				mode: 'hash',

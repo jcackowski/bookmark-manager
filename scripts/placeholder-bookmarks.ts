@@ -7,7 +7,7 @@
  * It writes .playwright-cli/placeholder-bookmarks.json, then imports it through Settings in a second tab, which it
  * closes, so the open page stays where it is. Any build works: the web app or the extension's manager or side panel.
  * It adds to what's there, and a record changed since keeps its change. It refuses when the app is signed in to sync,
- * since the made-up bookmarks would reach every device; the fake Drive's sign-in and the fake WebDAV server on localhost are fine, and --allow-sync goes ahead
+ * since the made-up bookmarks would reach every device; the fake Drive's sign-in and a WebDAV or Gitea server on localhost are fine, and --allow-sync goes ahead
  * anyway. With --file-only it only writes the file, to import some other way.
  */
 import { execFileSync } from 'node:child_process';
@@ -16,8 +16,8 @@ import { parseArgs } from 'node:util';
 import { DEFAULT_COUNT, placeholderExport } from '../src/lib/core/placeholder.ts';
 import { SIGNED_IN_KEY } from '../src/lib/core/web-sign-in.ts';
 
-/** Where the app keeps its WebDAV account (src/lib/ui/webdav.svelte.ts, which Node can't load for its runes). */
-const WEBDAV_KEY = 'webdav-account';
+/** Where the app keeps its WebDAV and Git accounts (webdav.svelte.ts and git.svelte.ts in src/lib/ui, which Node can't load for their runes). */
+const ACCOUNT_KEYS = JSON.stringify(['webdav-account', 'github-account', 'gitea-account']);
 
 const FILE = '.playwright-cli/placeholder-bookmarks.json';
 
@@ -40,10 +40,10 @@ if (!values['file-only']) {
 		const signedIn = await page.evaluate(async () => {
 			if (localStorage.getItem('${SIGNED_IN_KEY}') !== null) return true;
 			const realServer = (account) => !!account && new URL(account.url).hostname !== 'localhost';
-			if (realServer(JSON.parse(localStorage.getItem('${WEBDAV_KEY}') ?? 'null'))) return true;
+			if (${ACCOUNT_KEYS}.some((key) => realServer(JSON.parse(localStorage.getItem(key) ?? 'null')))) return true;
 			if (location.protocol !== 'chrome-extension:') return false;
 			const all = await chrome.storage.local.get(null);
-			if (realServer(all['${WEBDAV_KEY}'])) return true;
+			if (${ACCOUNT_KEYS}.some((key) => realServer(all[key]))) return true;
 			const stored = Object.values(all);
 			return stored.some((v) => v?.refreshToken && v.refreshToken !== 'fake-refresh');
 		});

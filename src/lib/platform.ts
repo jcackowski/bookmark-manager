@@ -58,12 +58,32 @@ export interface SyncPlaces {
 	readonly backups: string;
 }
 
-/** What someone enters to connect a service on their own server. */
+/** What someone enters to connect a service that has no sign-in window of its own. */
 export interface ServerLogin {
-	/** The folder's address, as typed. */
+	/** The folder's or repository's address, as typed. */
 	address: string;
+	/** '' where the service asks for none. */
 	user: string;
+	/** The password, or the token that stands for one. */
 	password: string;
+}
+
+/** The wording of the form that asks for a `ServerLogin`. */
+export interface ServerWords {
+	/** What the address is of, as its label, and what to enter. */
+	readonly address: string;
+	readonly addressHint: string;
+	/** What to do to use another address, while signing in again to this one. */
+	readonly addressKept: string;
+	/** Whether it asks for a username. */
+	readonly user: boolean;
+	/** The password's or token's label, and what to know about it. */
+	readonly secret: string;
+	readonly secretHint: string;
+	/** Where to get a token, when that's one known page. */
+	readonly secretLink?: { readonly text: string; readonly url: string };
+	/** Said when the saved sign-in stops working. */
+	readonly expired: string;
 }
 
 /** A sync destination this build offers, and the sign-in it needs. */
@@ -73,11 +93,12 @@ export interface SyncConnector {
 	/** Which service it is: the device's stored choice, and its logo. Never changed once released. */
 	readonly id: string;
 	readonly places: SyncPlaces;
-	/** Set for a service on the person's own server: connecting takes a `ServerLogin`, asked for in a form. */
+	/** Set for a service without a sign-in window of its own: connecting takes a `ServerLogin`, asked for in a form. */
 	readonly server?: {
+		readonly words: ServerWords;
 		/** What to know before connecting from this build. */
 		readonly note?: string;
-		/** The folder and username connected, to sign in again with. */
+		/** The address and username connected, to sign in again with. */
 		readonly known: { readonly address: string; readonly user: string } | null;
 	};
 	/** Whether a sign-in is stored. */

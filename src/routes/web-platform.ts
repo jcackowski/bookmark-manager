@@ -3,23 +3,41 @@ import { updated } from '$app/state';
 import { browserFolder } from '#lib/core/browser-storage.ts';
 import { sharedPage } from '#lib/core/shared-page.ts';
 import type { Platform } from '#lib/platform.ts';
+import { localAccount } from '#lib/ui/account-store.ts';
+import { GIT_KEYS, gitSync } from '#lib/ui/git.svelte.ts';
 import { testDestinations } from '#lib/ui/test-destinations.ts';
-import { localAccount, webdavSync } from '#lib/ui/webdav.svelte.ts';
+import { WEBDAV_KEY, webdavSync } from '#lib/ui/webdav.svelte.ts';
 import { googleDriveSync } from './web-google.ts';
 
 const webdav = webdavSync({
 	fetch: fetch.bind(globalThis),
-	store: localAccount(localStorage),
+	store: localAccount(WEBDAV_KEY, localStorage),
 	unreachable: "The server couldn't be reached. Check the address and your connection. If both are right, the server may not allow web apps to connect (a setting called CORS). The browser extension can connect to those servers.",
 	note: "Many servers don't let web apps connect, including Nextcloud as it's usually set up. On a computer, the browser extension can connect to those. On a phone, the server has to be set to allow it."
 });
 
-/** The web app (PWA): bookmarks in this site's browser storage, synced to Google Drive when the build has a client, or to a WebDAV server. */
+const github = gitSync('github', {
+	fetch: fetch.bind(globalThis),
+	store: localAccount(GIT_KEYS.github, localStorage),
+	unreachable: "GitHub couldn't be reached. Check your connection and try again."
+});
+
+const gitea = gitSync('gitea', {
+	fetch: fetch.bind(globalThis),
+	store: localAccount(GIT_KEYS.gitea, localStorage),
+	unreachable: "The server couldn't be reached. Check the address and your connection. If both are right, the server may not allow web apps to connect (a setting called CORS). The browser extension can connect to those servers.",
+	note: 'gitea.com and codeberg.org let web apps connect. Your own server does once CORS is turned on in its settings file ([cors] ENABLED = true). On a computer, the browser extension can connect without that.'
+});
+
+/**
+ * The web app (PWA): bookmarks in this site's browser storage, synced to Google Drive when the build has a client, to a
+ * Git repository, or to a WebDAV server.
+ */
 export const webPlatform: Platform = {
 	kind: 'web',
 	folder: browserFolder,
 	pushHistory: () => void goto(location.href, { shallow: true, state: {} }),
-	sync: [googleDriveSync() ?? [], webdav, import.meta.env.DEV ? testDestinations(localStorage) : []].flat(),
+	sync: [googleDriveSync() ?? [], github, gitea, webdav, import.meta.env.DEV ? testDestinations(localStorage) : []].flat(),
 	// SvelteKit compares its version with the site's every hour and when the page comes back into view.
 	update: {
 		get ready() {

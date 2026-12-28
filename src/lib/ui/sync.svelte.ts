@@ -149,7 +149,7 @@ export class SyncState {
 		this.phase = 'idle';
 	}
 
-	/** Connects a destination, or signs in again to the one connected; `login` is for one on the person's own server. */
+	/** Connects a destination, or signs in again to the one connected; `login` is for one that asks for it in a form. */
 	async connect(connector: SyncConnector, login?: ServerLogin): Promise<void> {
 		const expired = this.phase === 'expired';
 		this.connector = connector;
@@ -335,7 +335,7 @@ export class SyncState {
 				this.message = `${e.message} Keep them here and on every device, or accept the removal.`;
 			} else if (e instanceof SignInExpired) {
 				this.phase = 'expired';
-				this.message = this.connector?.server ? "The server didn't accept the saved username or password. Sign in again to keep syncing." : `The ${this.connector?.service} sign-in has expired. Sign in again to keep syncing.`;
+				this.message = this.connector?.server?.words.expired ?? `The ${this.connector?.service} sign-in has expired. Sign in again to keep syncing.`;
 			} else {
 				this.phase = 'error';
 				this.message = `Sync didn't finish: ${(e as Error).message}`;

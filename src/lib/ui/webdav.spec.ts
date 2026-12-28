@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { fakeWebdav } from '#lib/core/fake-webdav.ts';
-import { localAccount, WEBDAV_KEY, webdavSync, type WebDavDeps } from '#lib/ui/webdav.svelte.ts';
+import type { WebDavAccount } from '#lib/core/webdav.ts';
+import { localAccount } from '#lib/ui/account-store.ts';
+import { WEBDAV_KEY, webdavSync, type WebDavDeps } from '#lib/ui/webdav.svelte.ts';
 
 const LOGIN = { address: 'dav.test/dav', user: ' ann ', password: 'pässword' };
 
 function setUp(deps: Partial<WebDavDeps> = {}) {
 	const server = fakeWebdav();
 	const kept = new Map<string, string>();
-	const store = localAccount({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) });
+	const store = localAccount<WebDavAccount>(WEBDAV_KEY, { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) });
 	return { server, kept, connector: webdavSync({ fetch: server.fetch, store, unreachable: 'No answer.', ...deps }) };
 }
 
