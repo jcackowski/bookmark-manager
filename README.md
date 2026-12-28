@@ -82,11 +82,11 @@ The extension and the web app keep separate copies of your bookmarks, even in th
 
 ## How sync works
 
-```mermaid
-flowchart LR
-    A["Desktop<br>browser extension"] <--> D[("bookmarks.json<br>in your Google Drive,<br>Git repository or server")]
-    B["Phone<br>installed web app"] <--> D
-```
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/sync-dark.svg"><img src=".github/readme/sync-light.svg" width="840" alt="The desktop's browser extension and the phone's installed web app each hold the same three bookmarks. Both send changes to, and get them from, bookmarks.json: one file, in the place you choose, which can be Google Drive, a Git repository or your own server."></picture>
+
+</div>
 
 - **Each device keeps its own full copy** and merges changes one bookmark at a time. The newest edit wins, and a deleted bookmark doesn't come back.
 - **You can see the file.** It's in a "Bookmark Manager" folder in your Drive, or in the repository or server folder you chose. Delete it if you ever stop using the app.
