@@ -129,4 +129,4 @@ No dates: I build this in my spare time. If one matters to you, say so on its is
 
 ## License
 
-Copyright (C) 2026 Jay Cackowski. Licensed under the [GNU Affero General Public License v3.0](LICENSE): if you share a modified version, or let people use one over a network, you have to offer them its source code. The fonts and icons keep their own licenses.
+Bookmark Manager is licensed under [AGPL-3.0](LICENSE). © Jay Cackowski. The fonts and icons keep their own licenses.
