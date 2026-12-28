@@ -16,8 +16,22 @@ folder('design', 'Design', pic('artist-palette')); folder('type', 'Typography', 
 folder('recipes', 'Recipes', pic('cooking')); folder('baking', 'Baking', col('brown'), 'recipes');
 folder('travel', 'Travel', pic('airplane')); folder('japan', 'Japan', pic('jp', 'flags'), 'travel');
 folder('reading', 'Reading', pic('books')); folder('home', 'Home', pic('house'));
+/** Each page's own preview image (its og:image), as the extension would find it. */
+const images: Record<string, string> = {
+	'https://every-layout.dev/': 'https://every-layout.dev/images/card.png',
+	'https://github.com/microsoft/fluentui-emoji': 'https://repository-images.githubusercontent.com/390896426/4a084ff4-1c7d-41d8-82fa-135cf9d6584e',
+	'https://lawsofux.com/': 'https://lawsofux.com/home/social.en.png',
+	'https://lucide.dev/icons/': 'https://lucide.dev/og.png',
+	'https://www.nasa.gov/image-of-the-day/': 'https://www.nasa.gov/wp-content/uploads/2019/08/589552main_as11-40-5875_full.jpg',
+	'https://practicaltypography.com/': 'https://practicaltypography.com/images/og-image.jpg',
+	'https://svelte.dev/docs/svelte/overview': 'https://svelte.dev/docs/svelte/overview/card.png',
+	'https://web.dev/learn/css': 'https://web.dev/learn/css/card.png',
+	'https://www.kingarthurbaking.com/recipes/no-knead-sourdough-bread-recipe': 'https://www.kingarthurbaking.com/sites/default/files/2026-04/2025_No-Knead-Sourdough-Bread_BOTW_Lifestyle_ALT_H_070_0.jpg',
+	'https://www.nps.gov/olym/index.htm': 'https://www.nps.gov/common/uploads/banner_image/pwr/homepage/24B35902-92B6-77CA-0C35FCF526C94819.jpg',
+	'https://openlibrary.org/': 'https://openlibrary.org/static/images/ol-banner.png'
+};
 const tag = (n: string) => (tags[n] ??= { ...base.tags[0]!, id: 't-sample' + Object.keys(tags).length, name: n, updated: old }).id;
-const add = (folderId: string, days: number, url: string, pageTitle: string, icon: string, names: string[] = [], title = '', notes = '') => bookmarks.push({ ...base.bookmarks[20]!, id: 'sample-b' + bookmarks.length, url, pageTitle, title, notes, folderId, icon: icon ? new URL(icon, url).href : '', image: '', tags: Object.fromEntries(names.map((n) => [tag(n), { on: true, at: iso(days) }])), order: -(now - days * DAY), created: iso(days), updated: iso(days) });
+const add = (folderId: string, days: number, url: string, pageTitle: string, icon: string, names: string[] = [], title = '', notes = '') => bookmarks.push({ ...base.bookmarks[20]!, id: 'sample-b' + bookmarks.length, url, pageTitle, title, notes, folderId, icon: icon ? new URL(icon, url).href : '', image: images[url] ?? '', tags: Object.fromEntries(names.map((n) => [tag(n), { on: true, at: iso(days) }])), order: -(now - days * DAY), created: iso(days), updated: iso(days) });
 add('design', 1, 'https://every-layout.dev/', 'Relearn CSS layout: Every Layout', '/images/favicon.png', ['css', 'reference'], '', 'The Switcher and the Sidebar cover most of what I need.');
 add('design', 3, 'https://github.com/microsoft/fluentui-emoji', 'microsoft/fluentui-emoji: A collection of familiar, friendly, and modern emoji from Microsoft', 'https://github.githubassets.com/favicons/favicon.png', ['icons', 'free'], 'Fluent Emoji');
 add('design', 6, 'https://lawsofux.com/', 'Home | Laws of UX', '', ['reference'], 'Laws of UX');

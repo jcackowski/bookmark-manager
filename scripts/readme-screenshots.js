@@ -27,6 +27,13 @@ async (page) => {
 			await p.mouse.move(1100, 650);
 			await snap('desktop');
 		}),
+		shoot('layout' + colorScheme, { colorScheme, viewport: { width: 1280, height: 720 } }, async (p, snap) => {
+			await p.evaluate(() => localStorage.setItem('bookmark-display', JSON.stringify({ layout: 'masonry', notes: false, tags: true, columns: 4 })));
+			await p.reload();
+			await p.getByText('Laws of UX').first().waitFor();
+			await p.waitForLoadState('networkidle');
+			await snap('desktop-masonry');
+		}),
 		shoot('phone' + colorScheme, { colorScheme, ...phone }, async (p, snap) => {
 			await snap('phone-list');
 			await p.getByRole('button', { name: /folders/i }).first().click();

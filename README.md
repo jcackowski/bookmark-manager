@@ -11,7 +11,7 @@ There's no account to create. Your bookmarks live in your browser and your own G
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-dark.png">
-  <img src=".github/readme/desktop-light.png" width="900" alt="The app on a desktop: folders and tags on the left, the bookmarks in the Design folder in the middle, and one bookmark's folder, tags and notes open on the right.">
+  <img src=".github/readme/desktop-light.png" width="900" alt="The app on a desktop: folders on the left, the bookmarks in the Design folder in the middle, and one bookmark's title, folder, tags and notes open on the right.">
 </picture>
 
 </div>
@@ -29,17 +29,21 @@ I built this for anyone who likes tidy folders but would rather not sign up for 
 
 | Feature | What it does |
 |---|---|
-| **Folders and tags** | Nest folders as deep as you like and drag things around. Add tags to find one bookmark from several angles. Anything not filed yet waits in **Unsorted**. |
+| **Folders and tags** | Nest folders as deep as you like and drag things around. Add tags to find one bookmark from several angles, and rename, merge or clear out tags on their own page. Anything not filed yet waits in **Unsorted**. |
 | **Your own touches** | Set your own titles and add notes. Give folders one of 23 colors, or a picture from about 2,600 emoji, icons, flags and logos. |
+| **Layouts** | Show bookmarks as a list, a compact list, a grid or a masonry wall of preview images. Choose light or dark, or follow your system. |
 | **Search** | Search titles, addresses, notes and tags in every folder at once. |
+| **No duplicates** | Save a page you already have and the app shows you where it is instead of adding it twice. |
 | **Trash and backups** | Deleted items stay in Trash for 30 days. Daily backups go to your Drive, repository or server when sync is on, and to a folder you choose, with or without sync (Chrome, Edge and other browsers that let sites save to a folder). |
 | **Offline use** | Everything except sync works without a connection. |
-| **Export** | Export everything as a readable `bookmarks.json`, or as a file any browser can import. |
+| **Import and export** | Bring in the bookmarks file any browser exports. Export everything as a readable `bookmarks.json`, or as a file any browser can import. |
 
 <div align="center">
 
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-masonry-dark.png"><img src=".github/readme/desktop-masonry-light.png" width="900" alt="All bookmarks in the masonry layout: cards in four columns, with each page's preview image, title, site, folder and tags."></picture>
+
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/phone-list-dark.png"><img src=".github/readme/phone-list-light.png" width="32%" alt="All bookmarks on a phone, newest first, each with its site, date, folder and tags."></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/phone-folders-dark.png"><img src=".github/readme/phone-folders-light.png" width="32%" alt="The folder drawer on a phone, with a picture on each folder and the tags below."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/phone-folders-dark.png"><img src=".github/readme/phone-folders-light.png" width="32%" alt="The folder drawer on a phone, with a picture on each folder."></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/phone-icons-dark.png"><img src=".github/readme/phone-icons-light.png" width="32%" alt="Choosing a color or picture for a folder on a phone."></picture>
 
 </div>
@@ -48,11 +52,33 @@ I built this for anyone who likes tidy folders but would rather not sign up for 
 
 | Where you are | How to save |
 |---|---|
-| **Desktop, with the extension** (Chrome, Edge) | Use the side panel, right-click and pick **Save page to Bookmarks**, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> opens your library in the side panel |
+| **Desktop, with the [extension](#installing-the-extension)** (Chrome, Edge) | Use the side panel, right-click and pick **Save page to Bookmarks**, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> opens your library in the side panel. |
 | **Android, with the app installed** | Share a page from any app and pick **Bookmarks**. It lands in Unsorted. |
 | **Anywhere else** | Open the app and click **Add** |
 
 On Android, install from Chrome, Samsung Internet, Edge or Opera to get the share option. Firefox doesn't support it yet, but it can stay your default browser.
+
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/panel-save-dark.png"><img src=".github/readme/panel-save-light.png" width="32%" alt="The extension's side panel on its Save tab: the page in view is already saved in Design, with its title, folder, tags and notes to edit."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/panel-library-dark.png"><img src=".github/readme/panel-library-light.png" width="32%" alt="The side panel's Library tab: a search box above all bookmarks, newest first."></picture>
+
+</div>
+
+### Installing the extension
+
+It isn't in the Chrome Web Store yet, so for now you build it yourself. You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org).
+
+1. **Build it:**
+   ```sh
+   git clone https://github.com/jcackowski/bookmark-manager.git
+   cd bookmark-manager
+   npm install
+   npm run build:ext
+   ```
+2. **Load it.** Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, choose **Load unpacked** and pick the `extension/.output/chrome-mv3` folder.
+
+The extension and the web app keep separate copies of your bookmarks, even in the same browser. Sync brings them together. Your own build syncs with a Git repository or a WebDAV server; Google Drive also needs a Google client of your own, described in [`extension/.env.example`](extension/.env.example).
 
 ## How sync works
 
@@ -63,7 +89,7 @@ flowchart LR
 ```
 
 - **Each device keeps its own full copy** and merges changes one bookmark at a time. The newest edit wins, and a deleted bookmark doesn't come back.
-- **You can see the file.** It's in a "Bookmark Manager" folder in your Drive. Delete it if you ever stop using the app.
+- **You can see the file.** It's in a "Bookmark Manager" folder in your Drive, or in the repository or server folder you chose. Delete it if you ever stop using the app.
 
 ### Syncing with a Git repository
 
