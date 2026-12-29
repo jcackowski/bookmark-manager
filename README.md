@@ -14,6 +14,8 @@ There's no account to create. Your bookmarks live in your browser and your own G
   <img src=".github/readme/desktop-light.png" width="900" alt="The app on a desktop: folders on the left, the bookmarks in the Design folder in the middle, and one bookmark's title, folder, tags and notes open on the right.">
 </picture>
 
+https://github.com/user-attachments/assets/c4046772-edf5-4933-a201-11781aa9748a
+
 </div>
 
 I built this for anyone who likes tidy folders but would rather not sign up for another bookmarking service. It's free, with no paid tier, because there's no server storing your bookmarks to pay for.
