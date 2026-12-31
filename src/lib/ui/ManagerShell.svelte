@@ -184,8 +184,6 @@
 	/** The side panel's tab: Save, for the page in view, or Library, for browsing. It opens on Save. */
 	let tab = $state<'save' | 'library'>('save');
 	let quickSave: QuickSave | undefined = $state();
-	/** The bookmark just made for the page in view, which the Save tab words as saved rather than already saved. */
-	let justSaved = $state<string | null>(null);
 	/** How All bookmarks, a tag's bookmarks and Trash are sorted on this device. */
 	const allSort = new DeviceSortState('all-bookmarks-sort');
 	const tagSort = new DeviceSortState('tag-sort');
@@ -416,8 +414,8 @@
 	}
 
 	/**
-	 * Shows what the browser's menu or a shortcut asked this side panel for. A save is shown so it can be filed straight
-	 * away: the page in view in the Save tab, which edits it there; a link in the Library tab with the bookmark in the edit
+	 * Shows what the browser's menu or a shortcut asked this side panel for: the page in view in the Save tab, to choose a
+	 * folder for; or a link just saved, so it can be filed straight away, in the Library tab with the bookmark in the edit
 	 * pane, over Unsorted for a new one and All bookmarks for one saved before.
 	 */
 	async function showRequest(request: PanelRequest) {
@@ -425,21 +423,21 @@
 			await openLibrarySearch();
 			return;
 		}
-		if (request.of === 'page') tab = 'save';
+		if (request.kind === 'choose') {
+			tab = 'save';
+			await tick();
+			await quickSave?.choose(request.page);
+			return;
+		}
+		if (request.kind === 'pictures') {
+			await quickSave?.takePictures(request.page);
+			return;
+		}
 		if (request.kind === 'failed') {
-			toasts.show({ kind: 'problem', label: 'Page not saved', text: 'Try again, or choose a folder in the Save tab.' });
+			toasts.show({ kind: 'problem', label: 'Link not saved', text: 'Right-click the link and try again.' });
 			return;
 		}
 		const b = await lib.bookmark(request.id);
-		if (request.of === 'page') {
-			justSaved = request.kind === 'saved' ? request.id : null;
-			await quickSave?.refresh();
-			await tick();
-			// The bookmark's title, ready to be changed (the side panel has no on-screen keyboard), or the unsaved page's first field.
-			const panel = document.getElementById('save-panel');
-			(panel?.querySelector<HTMLElement>('[data-title-input]') ?? panel?.querySelector<HTMLElement>('input'))?.focus();
-			return;
-		}
 		tab = 'library';
 		openPlace(request.kind === 'exists' ? 'all' : 'unsorted');
 		tellSaved(b, request.kind === 'exists');
@@ -1250,7 +1248,7 @@
 				</div>
 			</div>
 			<div class="tab-panel" id="save-panel" role="tabpanel" aria-labelledby="save-tab" hidden={tab !== 'save'}>
-				<QuickSave bind:this={quickSave} bind:justSaved ontrash={trashBookmarkAndTell} />
+				<QuickSave bind:this={quickSave} ontrash={trashBookmarkAndTell} />
 			</div>
 		{/if}
 		<div

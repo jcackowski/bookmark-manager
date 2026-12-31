@@ -4,13 +4,13 @@ import { browserCoordinator } from '#lib/core/coordinate.ts';
 import { savePage } from '#lib/core/library.ts';
 import { loadLibrary, saveChange } from '#lib/core/store.ts';
 import { UNSORTED_ID } from '#lib/core/types.ts';
-import type { Page, SaveSource } from '#lib/platform.ts';
+import type { Page } from '#lib/platform.ts';
 import { requestPanel } from './panel-requests.ts';
 
 /*
- * Saving from the background (the right-click menu and the shortcut): straight to Unsorted, with a mark on the
- * toolbar button for feedback, and a note for the side panel (opened by the same click), which shows the bookmark
- * to edit. The manager tab hears about the save like any other.
+ * Saving a link from the background (the right-click menu): straight to Unsorted, with a mark on the toolbar button for
+ * feedback, and a note for the side panel (opened by the same click), which shows the bookmark to edit. The manager tab
+ * hears about the save like any other. The page in view is saved in the side panel, once a folder is chosen.
  */
 
 const coordinator = browserCoordinator('bookmark-manager');
@@ -24,8 +24,8 @@ export const isWebPage = (url: string | undefined): url is string => !!url && /^
 let saving: Promise<unknown> = Promise.resolve();
 
 /**
- * Saves a page to Unsorted; `id` is the new bookmark, or the one that already had the address. Saves run one at a
- * time, so pressing the shortcut twice finds the first press's bookmark rather than making another.
+ * Saves a linked page to Unsorted; `id` is the new bookmark, or the one that already had the address. Saves run one at a
+ * time, so saving a link twice finds the first save's bookmark rather than making another.
  */
 export function saveToUnsorted(page: Page): Promise<{ result: SaveResult; id?: string }> {
 	const run = saving.then(() => saveOne(page));
@@ -63,15 +63,15 @@ export async function showResult(tabId: number | undefined, result: SaveResult |
 	}, 4000);
 }
 
-/** Saves a page or a link and shows how it went, on the toolbar button and, given its window, in the side panel. */
-export async function saveAndShow(page: Page, of: SaveSource, tabId: number | undefined, windowId: number | undefined): Promise<void> {
+/** Saves a linked page and shows how it went, on the toolbar button and, given its window, in the side panel. */
+export async function saveAndShow(page: Page, tabId: number | undefined, windowId: number | undefined): Promise<void> {
 	try {
 		const { result, id } = await saveToUnsorted(page);
 		await showResult(tabId, result);
-		if (windowId !== undefined && id && result !== 'not-a-web-page') await requestPanel(windowId, { kind: result, id, of });
+		if (windowId !== undefined && id && result !== 'not-a-web-page') await requestPanel(windowId, { kind: result, id });
 	} catch (e) {
 		console.error('Saving from the background failed.', e);
 		await showResult(tabId, 'failed');
-		if (windowId !== undefined) await requestPanel(windowId, { kind: 'failed', of });
+		if (windowId !== undefined) await requestPanel(windowId, { kind: 'failed' });
 	}
 }

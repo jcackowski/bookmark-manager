@@ -16,14 +16,12 @@ export interface Page {
 	icon?: string;
 }
 
-/** What a save from the browser's own controls was of: the page in view, or a link on it. */
-export type SaveSource = 'page' | 'link';
-
 /**
- * What the browser's own controls (the extension's right-click menu and shortcuts) ask the side panel to show: a save,
- * by the bookmark it made or the one that already had that address, or that it failed; or the Library tab.
+ * What the browser's own controls (the extension's right-click menu and shortcuts) ask the side panel to show: the page
+ * in view, to choose a folder for (`choose`, and `pictures` when its preview image and icon took longer to read); a
+ * link's save, by the bookmark it made or the one that already had that address, or that it failed; or the Library tab.
  */
-export type PanelRequest = { kind: 'saved' | 'exists'; id: string; of: SaveSource } | { kind: 'failed'; of: SaveSource } | { kind: 'library' };
+export type PanelRequest = { kind: 'choose'; page: Page } | { kind: 'pictures'; page: Page } | { kind: 'saved' | 'exists'; id: string } | { kind: 'failed' } | { kind: 'library' };
 
 /** What reading a page found: its preview image, its site's icon and its title, each '' when there's none. */
 export interface PageFound {

@@ -2,13 +2,20 @@ import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { pageReader, tabPictures } from '../page-image.ts';
 import { requestPanel } from '../panel-requests.ts';
-import { isWebPage, saveAndShow } from '../save.ts';
+import { isWebPage, saveAndShow, showResult } from '../save.ts';
 import { openSidePanel, openSidePanelOnToolbarClick } from '../side-panel.ts';
 
+/** An open tab, as far as saving its page needs it. */
+type Tab = { id?: number; url?: string; title?: string; favIconUrl?: string; windowId?: number };
+
+/** How long the side panel waits for a page's pictures before it's asked to show the page, in ms. */
+const PICTURES_WAIT = 300;
+
 /**
- * The toolbar button opens the side panel. The right-click menu and the save shortcut save straight to Unsorted and
- * open the side panel on the saved bookmark, ready to edit and file. On a page that can't be saved, the shortcut shows the
- * manager instead. The library shortcut opens the side panel on its Library tab.
+ * The toolbar button opens the side panel. For the page in view, the right-click menu and the save shortcut open it on
+ * the Save tab, where choosing a folder saves the page. A link is saved straight to Unsorted, and the side panel opens on
+ * its bookmark. On a page that can't be saved, the shortcut shows the manager instead. The library shortcut opens the
+ * side panel on its Library tab.
  */
 export default defineBackground(() => {
 	openSidePanelOnToolbarClick().catch((e) => console.error('Could not set the side panel to open from the toolbar.', e));
@@ -19,31 +26,34 @@ export default defineBackground(() => {
 	});
 
 	/**
-	 * Opens the side panel for a save of `url`, when it can be saved. It must run straight from the click or shortcut,
+	 * Opens the side panel on the tab's page, to choose a folder for it. It must run straight from the click or shortcut,
 	 * before anything is awaited, or the browser refuses.
 	 */
-	function openFor(url: string | undefined, windowId: number | undefined) {
-		if (!isWebPage(url) || windowId === undefined) return;
-		openSidePanel(windowId).catch((e) => console.error('Could not open the side panel.', e));
-	}
-
-	/** Saves the tab's page with its preview image and icon, read while the menu's or shortcut's activeTab grant holds. */
-	async function saveTab(t: { id?: number; url?: string; title?: string; favIconUrl?: string; windowId?: number } | undefined) {
-		if (!t?.url) return;
-		await saveAndShow({ url: t.url, title: t.title ?? '', ...(await tabPictures(t)) }, 'page', t.id, t.windowId);
+	async function choosePageFolder(t: Tab) {
+		if (!isWebPage(t.url) || t.windowId === undefined) return;
+		const { id, url, windowId } = t;
+		try {
+			await openSidePanel(windowId);
+			const page = { url, title: t.title ?? '' };
+			// Read here, while the menu's or shortcut's activeTab grant holds. A page still loading can keep them waiting.
+			const pictures = tabPictures(t);
+			const early = await Promise.race([pictures, new Promise<undefined>((done) => setTimeout(done, PICTURES_WAIT))]);
+			await requestPanel(windowId, { kind: 'choose', page: { ...page, ...early } });
+			if (!early) await requestPanel(windowId, { kind: 'pictures', page: { ...page, ...(await pictures) } });
+		} catch (e) {
+			console.error('Could not open the side panel to save the page.', e);
+			await showResult(id, 'failed');
+		}
 	}
 
 	browser.contextMenus.onClicked.addListener((info, tab) => {
-		if (info.menuItemId === 'save-page') {
-			openFor(tab?.url, tab?.windowId);
-			void saveTab(tab);
-		}
+		if (info.menuItemId === 'save-page' && tab) void choosePageFolder(tab);
 		// Chrome doesn't give a link's text, so the linked page is read for its title and pictures when the optional leave
 		// to read every site is given; otherwise the bookmark shows its address until it gets a title.
 		if (info.menuItemId === 'save-link' && info.linkUrl) {
 			const url = info.linkUrl;
-			openFor(url, tab?.windowId);
-			void pageReader.readPage(url).then(({ image, icon, title }) => saveAndShow({ url, title, image, icon }, 'link', tab?.id, tab?.windowId));
+			if (isWebPage(url) && tab?.windowId !== undefined) openSidePanel(tab.windowId).catch((e) => console.error('Could not open the side panel.', e));
+			void pageReader.readPage(url).then(({ image, icon, title }) => saveAndShow({ url, title, image, icon }, tab?.id, tab?.windowId));
 		}
 	});
 
@@ -59,13 +69,13 @@ export default defineBackground(() => {
 		await browser.windows.update(open.windowId, { focused: true });
 	}
 
-	/** Saves the tab's page, or, on a page that can't be saved (a new tab, a browser page, the manager), shows the manager. */
-	function saveOrShowManager(t: Parameters<typeof saveTab>[0]) {
-		if (isWebPage(t?.url)) void saveTab(t);
+	/** Asks for a folder for the tab's page, or, on one that can't be saved (a new tab, a browser page, the manager), shows the manager. */
+	function saveOrShowManager(t: Tab | undefined) {
+		if (t && isWebPage(t.url)) void choosePageFolder(t);
 		else showManager().catch((e) => console.error('Could not open the manager.', e));
 	}
 
-	/** Opens the side panel on its Library tab. Like `openFor`, it must run straight from the shortcut. */
+	/** Opens the side panel on its Library tab. Like `choosePageFolder`, it must run straight from the shortcut. */
 	function openLibrary(windowId: number) {
 		openSidePanel(windowId).catch((e) => console.error('Could not open the side panel.', e));
 		requestPanel(windowId, { kind: 'library' }).catch((e) => console.error('Could not show the library.', e));
@@ -74,9 +84,7 @@ export default defineBackground(() => {
 	browser.commands.onCommand.addListener((command, tab) => {
 		if (command === 'open-library' && tab?.windowId !== undefined) openLibrary(tab.windowId);
 		if (command !== 'save-page') return;
-		if (tab) {
-			openFor(tab.url, tab.windowId);
-			saveOrShowManager(tab);
-		} else void browser.tabs.query({ active: true, lastFocusedWindow: true }).then(([t]) => saveOrShowManager(t));
+		if (tab) saveOrShowManager(tab);
+		else void browser.tabs.query({ active: true, lastFocusedWindow: true }).then(([t]) => saveOrShowManager(t));
 	});
 });

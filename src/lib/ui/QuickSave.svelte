@@ -16,7 +16,7 @@
 	 * edited right here: "Saved" for `justSaved`, the bookmark just made for the page in view, "Already saved" for any
 	 * other. It follows the page: another tab or address shows that page.
 	 */
-	let { justSaved = $bindable(), ontrash }: { justSaved: string | null; ontrash: (id: string) => Promise<void> } = $props();
+	let { ontrash }: { ontrash: (id: string) => Promise<void> } = $props();
 
 	const platform = getPlatform();
 	const lib = getLibrary();
@@ -24,6 +24,10 @@
 
 	let page = $state.raw<Page | null>(null);
 	let checked = $state(false);
+	/** The bookmark just made for the page in view. */
+	let justSaved = $state<string | null>(null);
+	/** The page as the browser's own controls last read it, with pictures the panel may not be able to read itself. */
+	let read: Page | null = null;
 	let folders: FolderList | undefined = $state();
 	let editPanel: EditPanel | undefined = $state();
 
@@ -33,8 +37,9 @@
 	const title = $derived(page ? page.title.trim() || shownUrl(page.url) : '');
 
 	/** Looks at the page in view again. */
-	export async function refresh() {
-		const next = (await platform.beside?.currentPage()) ?? null;
+	async function refresh() {
+		let next = (await platform.beside?.currentPage()) ?? null;
+		if (next && next.url === read?.url) next = { ...next, image: next.image || read.image, icon: read.icon || next.icon };
 		if (next?.url !== page?.url || next?.title !== page?.title) {
 			page = next;
 			// Back on that page later, it's a page saved before.
@@ -49,6 +54,23 @@
 		void refresh().then(focusFirst);
 		return platform.beside?.watch(() => void refresh());
 	});
+
+	/** Takes the pictures of a page read by the browser's own controls. */
+	export async function takePictures(from: Page) {
+		read = from;
+		await refresh();
+	}
+
+	/**
+	 * Shows the page the shortcut or the right-click menu was used on, ready to choose a folder: focus goes to the filter
+	 * box, or for a page saved before to its bookmark's title.
+	 */
+	export async function choose(from: Page) {
+		await takePictures(from);
+		await tick();
+		if (existing) document.querySelector<HTMLElement>(`#${CSS.escape(id)}-saved [data-title-input]`)?.focus();
+		else folders?.focusFilter();
+	}
 
 	/**
 	 * As the panel opens, puts focus on the filter box, ready for a folder's name, unless something has it already. Not
@@ -94,16 +116,18 @@
 </script>
 
 {#if existing}
-	<EditPanel bind:this={editPanel} bookmark={existing} openLink={false} ontrash={() => void trash(existing.id)}>
-		{#snippet heading(headingId)}
-			<div class="saved">
-				<h2 id={headingId} class="status"><span id="{id}-status" class="status-text" tabindex="-1"><Check />{existing.id === justSaved ? 'Saved' : 'Already saved'}</span></h2>
-				{#if platform.openManager}
-					<button type="button" class="show" onclick={() => platform.openManager?.({ folder: home })}>Show in library<ExternalLink /></button>
-				{/if}
-			</div>
-		{/snippet}
-	</EditPanel>
+	<div id="{id}-saved">
+		<EditPanel bind:this={editPanel} bookmark={existing} openLink={false} ontrash={() => void trash(existing.id)}>
+			{#snippet heading(headingId)}
+				<div class="saved">
+					<h2 id={headingId} class="status"><span id="{id}-status" class="status-text" tabindex="-1"><Check />{existing.id === justSaved ? 'Saved' : 'Already saved'}</span></h2>
+					{#if platform.openManager}
+						<button type="button" class="show" onclick={() => platform.openManager?.({ folder: home })}>Show in library<ExternalLink /></button>
+					{/if}
+				</div>
+			{/snippet}
+		</EditPanel>
+	</div>
 {:else}
 	<section class="quick" aria-labelledby="{id}-status">
 		{#if checked && page && onWeb}
