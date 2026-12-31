@@ -2275,10 +2275,8 @@
 	.float :global(.chosen) {
 		margin-right: var(--space-3);
 	}
-	/* The scrollbar's room is kept here and in the panels that cover it, so their headers line up. */
 	.edit-pane {
 		background: var(--surface);
-		scrollbar-gutter: stable;
 	}
 	/* The right-hand frame: the edit pane, with whatever is opened over it covering it exactly. */
 	.frame {

@@ -264,10 +264,6 @@
 		margin-inline: calc(-1 * var(--space-4));
 		padding: var(--space-4) var(--space-4) var(--space-2);
 	}
-	/* The scrollbar's room is kept while the list fits, so opening folders doesn't shift the rows sideways. */
-	dialog.panel {
-		scrollbar-gutter: stable;
-	}
 	/* Two lines of a long title at most: it can hold a bookmark's title. */
 	dialog.panel h2 {
 		display: -webkit-box;

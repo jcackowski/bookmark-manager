@@ -15,14 +15,6 @@ html {
 * {
 	scrollbar-width: thin;
 }
-/*
- * The extension's side panel scrolls as a window: the scrollbar's room is kept, in the content's colour, so opening
- * folders or changing tabs doesn't shift anything sideways.
- */
-html.side-panel {
-	scrollbar-gutter: stable;
-	background: var(--surface);
-}
 /* Safari has no scrollbar-color; it takes the WebKit pseudo-elements instead. */
 @supports not (scrollbar-color: auto) {
 	::-webkit-scrollbar {
