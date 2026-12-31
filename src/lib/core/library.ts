@@ -156,15 +156,34 @@ export function allBookmarks(lib: Library, sort: Sort): BookmarkRecord[] {
 	);
 }
 
-/** The folder's name with the names of the folders it is inside: "Work / Clients". */
-export function folderPath(lib: Library, id: string): string {
+/** The names of the folders a folder is inside, outermost first, then its own. */
+export function folderNames(lib: Library, id: string): string[] {
 	const names: string[] = [];
 	const seen = new Set<string>();
 	for (let f = existingFolder(lib, id); f && !seen.has(f.id); f = f.parentId ? existingFolder(lib, f.parentId) : undefined) {
 		seen.add(f.id);
 		names.unshift(f.name);
 	}
-	return names.join(' / ');
+	return names;
+}
+
+/** The folder's name with the names of the folders it is inside: "Work / Clients". */
+export function folderPath(lib: Library, id: string): string {
+	return folderNames(lib, id).join(' / ');
+}
+
+/**
+ * A folder's path (from `folderNames`) short enough for `fits`: outer folders give way to "…" first, since the last
+ * name says which folder it is. That name always stays, even when it's too long by itself.
+ */
+export function fitPath(names: readonly string[], fits: (text: string) => boolean): string {
+	const full = names.join(' / ');
+	if (names.length < 2 || fits(full)) return full;
+	for (let from = 1; from < names.length - 1; from++) {
+		const text = `… / ${names.slice(from).join(' / ')}`;
+		if (fits(text)) return text;
+	}
+	return `… / ${names[names.length - 1]}`;
 }
 
 /**
@@ -650,15 +669,12 @@ export function savePage(
 	page: { url: string; title: string; image?: string; icon?: string },
 	folderId: string,
 	now: string,
-	id: string,
-	ownTitle = ''
+	id: string
 ): { change: Change; existing?: BookmarkRecord } {
 	const existing = findByUrl(lib, page.url);
 	if (existing) return { change: NO_CHANGE, existing };
 	const unsorted = folderId === UNSORTED_ID ? ensureUnsorted(lib) : NO_CHANGE;
-	// A title typed to match the page's own is no title of yours.
-	const title = ownTitle.trim() === page.title.trim() ? '' : ownTitle;
-	const added = addBookmark(applyChange(lib, unsorted), { url: page.url, pageTitle: page.title, title, folderId, image: page.image ?? '', icon: page.icon ?? '' }, now, id);
+	const added = addBookmark(applyChange(lib, unsorted), { url: page.url, pageTitle: page.title, folderId, image: page.image ?? '', icon: page.icon ?? '' }, now, id);
 	return { change: { folders: unsorted.folders, bookmarks: added.bookmarks } };
 }
 

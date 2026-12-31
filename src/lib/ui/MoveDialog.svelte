@@ -4,6 +4,7 @@
 	import { shownTitle } from '#lib/core/types.ts';
 	import FolderChooser from '#lib/ui/FolderChooser.svelte';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
+	import { rememberFolder } from '#lib/ui/recent-folders.ts';
 
 	/**
 	 * Moves folders (into another folder or the top level) or bookmarks (into another folder): the way to move things
@@ -35,7 +36,10 @@
 
 	async function move(into: string | null) {
 		if (kind === 'folder') await lib.apply((l, now) => moveFolders(l, ids, into, now));
-		else await lib.apply((l, now) => moveBookmarks(l, ids, into!, now));
+		else {
+			await lib.apply((l, now) => moveBookmarks(l, ids, into!, now));
+			rememberFolder(into!);
+		}
 		ondone(into);
 	}
 </script>

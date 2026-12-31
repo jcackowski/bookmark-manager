@@ -59,6 +59,7 @@
 	/** Why the address couldn't be saved, shown under it until it can be. */
 	let urlError = $state('');
 	let saved = $state(false);
+	let folderPicker: FolderPicker | undefined = $state();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let savedTimer: ReturnType<typeof setTimeout> | undefined;
 	/** The draft being added, and the id it was added as. */
@@ -178,6 +179,11 @@
 		return false;
 	}
 
+	/** Tints the Folder field for a moment, after its folder was chosen outside the panel. */
+	export function tintFolder() {
+		folderPicker?.tint();
+	}
+
 	/** Closes the panel once everything is saved; with an address that can't be, stays on it. */
 	export async function close(): Promise<void> {
 		if (await finish()) onclose?.();
@@ -218,7 +224,7 @@
 			{/if}
 		</div>
 		<!-- In the header, which is always the close button's height, so it comes and goes without moving anything. -->
-		<span class={['saved', saved && 'shown']} aria-hidden="true"><Check />Saved</span>
+		<span class={['saved', saved && 'shown', heading && 'beside-heading']} aria-hidden="true"><Check /><span class="word">Saved</span></span>
 		<span class="visually-hidden" role="status">{saved ? 'Saved' : ''}</span>
 		{#if onclose}
 			<Tip text="Close"><button type="button" class="icon-button close" aria-label="Close" onclick={close}><X /></button></Tip>
@@ -242,6 +248,7 @@
 		<div class="field">
 			<label for="{id}-folder" id="{id}-folder-label">Folder</label>
 			<FolderPicker
+				bind:this={folderPicker}
 				id="{id}-folder"
 				library={lib.library}
 				value={fields.folderId}
@@ -323,6 +330,12 @@
 	.saved.shown {
 		opacity: 1;
 		transition-duration: 150ms;
+	}
+	/* In a very narrow window, the side panel's own heading needs the room: the tick is enough. */
+	@media (max-width: 339px) {
+		.beside-heading .word {
+			display: none;
+		}
 	}
 	.url-error {
 		margin: var(--space-1) 0 0;

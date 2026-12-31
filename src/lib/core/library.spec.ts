@@ -46,6 +46,7 @@ import {
 	ensureUnsorted,
 	folderContents,
 	folderOptions,
+	fitPath,
 	folderPath,
 	normalizeUrl,
 	findByUrl,
@@ -88,6 +89,26 @@ const base = () =>
 		(l) => addBookmark(l, { url: 'https://a.test/', pageTitle: 'A', folderId: 'clients' }, T1, 'a'),
 		(l) => addBookmark(l, { url: 'b.test', folderId: 'work' }, T2, 'b')
 	);
+
+describe('fitPath', () => {
+	const names = ['Development', 'Frontend', 'Svelte'];
+	const upTo = (n: number) => (text: string) => text.length <= n;
+
+	it('shows the whole path when it fits', () => {
+		expect(fitPath(names, upTo(40))).toBe('Development / Frontend / Svelte');
+		expect(fitPath(['Recipes'], upTo(3))).toBe('Recipes');
+		expect(fitPath([], upTo(3))).toBe('');
+	});
+
+	it('drops the outer folders first, and only as many as it must', () => {
+		expect(fitPath(names, upTo(25))).toBe('… / Frontend / Svelte');
+		expect(fitPath(names, upTo(15))).toBe('… / Svelte');
+	});
+
+	it('keeps the folder itself even when it is too long', () => {
+		expect(fitPath(names, upTo(2))).toBe('… / Svelte');
+	});
+});
 
 describe('Unsorted holds bookmarks only', () => {
 	it('refuses folders inside it', () => {
@@ -226,11 +247,6 @@ describe('savePage', () => {
 		const lib = applyChange(base(), deleteBookmark(base(), 'a', T2));
 		expect(findByUrl(lib, 'https://a.test/')).toBeUndefined();
 		expect(savePage(lib, { url: 'https://a.test/', title: '' }, 'home', T2, 'z').change.bookmarks).toHaveLength(1);
-	});
-
-	it('keeps a title you typed, but not one that only repeats the page title', () => {
-		expect(savePage(base(), { url: 'https://n.test/', title: 'Page' }, 'home', T2, 'n', 'Mine').change.bookmarks[0]?.title).toBe('Mine');
-		expect(savePage(base(), { url: 'https://n.test/', title: 'Page' }, 'home', T2, 'n', ' Page ').change.bookmarks[0]?.title).toBe('');
 	});
 
 	it('refuses pages that are not on the web', () => {

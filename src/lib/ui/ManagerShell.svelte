@@ -13,7 +13,7 @@
 	import BookmarkIcon from '@lucide/svelte/icons/bookmark';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
-	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import LibraryIcon from '@lucide/svelte/icons/library';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import TagIcon from '@lucide/svelte/icons/tag';
 	import '#lib/styles/tokens.css';
@@ -427,7 +427,7 @@
 		}
 		if (request.of === 'page') tab = 'save';
 		if (request.kind === 'failed') {
-			toasts.show({ kind: 'problem', label: 'Page not saved', text: 'Try again, or use Save page in the Save tab.' });
+			toasts.show({ kind: 'problem', label: 'Page not saved', text: 'Try again, or choose a folder in the Save tab.' });
 			return;
 		}
 		const b = await lib.bookmark(request.id);
@@ -1243,8 +1243,8 @@
 				<div class="tab-end">
 					{@render syncAndSettings()}
 					{#if platform.openManager}
-						<Tip text="Open manager"
-							><button type="button" class="icon-button" aria-label="Open manager" onclick={() => platform.openManager?.()}><ExternalLink /></button></Tip
+						<Tip text="Open full library"
+							><button type="button" class="icon-button" aria-label="Open full library" onclick={() => platform.openManager?.()}><LibraryIcon /></button></Tip
 						>
 					{/if}
 				</div>
