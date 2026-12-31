@@ -37,6 +37,7 @@
 		drawer,
 		searching,
 		menuFor,
+		moving,
 		selection,
 		drag,
 		onselect,
@@ -55,6 +56,8 @@
 		onselect: (id: string) => void;
 		/** The folder whose menu is open, if any. */
 		menuFor: string | null;
+		/** The folder whose Move to… is open beside the tree, if any. */
+		moving: string | null;
 		selection: SelectionState;
 		drag: DragState;
 		/** Moves a folder up (-1) or down (1) one place among its siblings. */
@@ -227,7 +230,7 @@
 			aria-haspopup="menu"
 			aria-keyshortcuts="Shift+F10"
 			tabindex={row.folder.id === focusable ? 0 : -1}
-			class={{ 'menu-open': row.folder.id === menuFor, picked: selection.has('folder', row.folder.id), dragged: dragged.has(row.folder.id) }}
+			class={{ 'menu-open': row.folder.id === menuFor, moving: row.folder.id === moving, picked: selection.has('folder', row.folder.id), dragged: dragged.has(row.folder.id) }}
 			data-drop-kind="folder"
 			data-drop-id={row.folder.id}
 			style:--depth={row.depth - 1}
@@ -318,8 +321,12 @@
 		}
 	}
 	li[aria-selected='true'],
+	li.moving,
 	li.picked {
 		background: var(--surface-2);
+	}
+	li.moving {
+		box-shadow: inset 3px 0 0 var(--accent);
 	}
 	.box {
 		display: inline-grid;

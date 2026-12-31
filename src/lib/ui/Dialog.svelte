@@ -6,30 +6,36 @@
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import X from '@lucide/svelte/icons/x';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { getBackStack } from '#lib/ui/back-stack.ts';
+	import { getFrame } from '#lib/ui/frame.ts';
+	import { getMenu } from '#lib/ui/menu.svelte.ts';
 	import { swipe } from '#lib/ui/swipe.ts';
 	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
 	 * A modal dialog, open while it is shown. The browser keeps focus inside it, closes it on Escape and returns
 	 * focus to where it was. `children` gets a `close` function; closing in any way calls `onclose`. A `large` dialog is
-	 * wider, and in narrow windows fills the window, sliding in from the right and back out unless opened from the
-	 * keyboard; there a swipe right moves it with the finger and closes it, and Back closes it. With `panel`, a large
-	 * dialog slides and swipes the same way in wider windows, as a panel down the right edge, `--panel-width` wide (the
-	 * edit pane sets it to its own width, so the panel covers it). A large dialog scrolls
-	 * as a whole under a header that stays put: the title and `top`, such as a filter box. `closeButton` puts a close
-	 * × beside the title, and `icon` a decorative picture before it; a panel filling a narrow window
-	 * has a ← Back at the start of its title row in place of ×, since it slid in like a screen of its own. A large dialog
-	 * that doesn't fill the window also closes on a click outside it. Inside a large dialog, `--dialog-top` is the header's
-	 * height, for anything that sticks under it. Opened by touch, no text box takes focus (so the on-screen keyboard stays down): the element
-	 * marked `data-touch-focus` does, else the title, and closing gives focus back without a focus ring.
+	 * wider, scrolls as a whole under a header that stays put (the title and `top`, such as a filter box), and closes on
+	 * a click outside it. In narrow windows it fills the window, sliding in from the right and back out unless opened
+	 * from the keyboard; there a swipe right moves it with the finger and closes it, and Back closes it.
+	 *
+	 * A `panel` is a large dialog that opens in the app's right-hand frame. Where the frame has a place beside the list it
+	 * isn't modal: it covers the frame at once, and Escape closes it from anywhere in the window. Where the frame fills
+	 * the window (phones, the side panel) it fills it too, as above, with ← Back at the start of its title row in place
+	 * of ×, since it slid in like a screen of its own.
+	 *
+	 * `closeButton` puts a close × beside the title, and `icon` a decorative picture before it. Inside a large dialog,
+	 * `--dialog-top` is the header's height, for anything that sticks under it. Opened by touch, no text box takes focus
+	 * (so the on-screen keyboard stays down): the element marked `data-touch-focus` does, else the title, and closing
+	 * gives focus back without a focus ring.
 	 */
 	interface Props {
 		title: string;
 		large?: boolean;
 		closeButton?: boolean;
-		/** A panel down the right edge in wide windows, with ← Back in place of × in narrow ones; needs `large` and `closeButton`. */
+		/** Opens in the app's right-hand frame; needs `large` and `closeButton`. */
 		panel?: boolean;
 		/** A decorative picture before the title; needs `closeButton`. */
 		icon?: Snippet;
@@ -47,6 +53,13 @@
 	let headerHeight = $state(0);
 
 	const back = getBackStack();
+	const menu = getMenu();
+	const frame = getFrame();
+	const narrowWindow = new MediaQuery('max-width: 679px');
+	/** Whether this dialog fills the window. */
+	const fills = $derived(large && (panel ? frame.fills : narrowWindow.current));
+	/** Whether it takes the frame's place beside the list, not modal: settled as it opens. */
+	const inFrame = untrack(() => panel && !frame.fills);
 	/** How long the slide in or out takes over the whole width, in ms. */
 	const SLIDE_MS = 300;
 
@@ -70,14 +83,9 @@
 		return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 	}
 
-	/** Whether this dialog fills a narrow window: large, below 680px. */
-	function fillsWindow() {
-		return large && isNarrowWindow();
-	}
-
-	/** Whether this dialog slides: a panel or filling a narrow window, not opened from the keyboard, motion not reduced. */
+	/** Whether this dialog slides: filling the window, not opened from the keyboard, motion not reduced. */
 	function slides(d: HTMLDialogElement) {
-		return (panel || fillsWindow()) && !('instant' in d.dataset) && matchMedia('(prefers-reduced-motion: no-preference)').matches;
+		return fills && !inFrame && !('instant' in d.dataset) && matchMedia('(prefers-reduced-motion: no-preference)').matches;
 	}
 
 	/** Slides the dialog and its backdrop from `from` to `to` (0 to 1 of its width), over the share of the slide left. */
@@ -104,7 +112,16 @@
 		d.inert = true;
 		void slide(d, from, 1).then(() => d.close());
 	}
+
+	/** Escape closes a panel in the frame from anywhere in the window, unless something nearer takes it. */
+	function onWindowKey(e: KeyboardEvent) {
+		if (!inFrame || e.key !== 'Escape' || e.defaultPrevented || e.isComposing || menu.current || document.querySelector('dialog:modal')) return;
+		e.preventDefault();
+		close();
+	}
 </script>
+
+<svelte:window onkeydown={onWindowKey} />
 
 <dialog
 	{@attach (d) => {
@@ -119,13 +136,14 @@
 			for (const el of d.querySelectorAll('[autofocus]')) el.removeAttribute('autofocus');
 			(d.querySelector('[data-touch-focus]') ?? d.querySelector(`#${CSS.escape(id)}-title`))?.setAttribute('autofocus', '');
 		}
-		d.showModal();
-		if (fillsWindow()) takeBackEntry = back.open(close);
+		if (inFrame) d.show();
+		else d.showModal();
+		if (untrack(() => fills) && !inFrame) takeBackEntry = back.open(close);
 		return () => takeBackEntry();
 	}}
 	{@attach swipe(() => ({
 		direction: 'right',
-		enabled: () => (panel || fillsWindow()) && !leaving,
+		enabled: () => fills && !inFrame && !leaving,
 		onmove: (x) => (pulled = Math.max(0, x)),
 		onend: (commit) => {
 			if (!dialog) return;
@@ -135,13 +153,13 @@
 			if (slides(dialog)) void slide(dialog, from, 0);
 		}
 	}))}
-	class={{ large, panel }}
+	class={{ large, panel, fills: fills && !inFrame, 'in-frame': inFrame }}
 	style:scroll-padding-top={large ? `${headerHeight}px` : undefined}
 	style:--dialog-top={large ? `${headerHeight}px` : undefined}
 	style:translate={pulled === null ? undefined : `${pulled}px 0`}
 	style:--backdrop-opacity={pulled === null || !dialog ? undefined : 1 - pulled / dialog.offsetWidth}
 	aria-labelledby="{id}-title"
-	onpointerdown={(e) => (pressedOutside = large && !fillsWindow() && outside(e))}
+	onpointerdown={(e) => (pressedOutside = large && !fills && !inFrame && outside(e))}
 	onclick={(e) => {
 		// A press that began inside (selecting text, say) and let go outside doesn't close it.
 		if (pressedOutside && outside(e)) close();
@@ -166,12 +184,14 @@
 	<div class="top" bind:offsetHeight={headerHeight}>
 		{#if closeButton}
 			<div class="head">
-				{#if panel}
+				{#if panel && !inFrame}
 					<Tip text="Back"><button type="button" class="icon-button back" aria-label="Back" onclick={close}><ArrowLeft /></button></Tip>
 				{/if}
 				{@render icon?.()}
-				<h2 id="{id}-title" tabindex="-1">{title}</h2>
-				<Tip text="Close"><button type="button" class={['icon-button', 'close', panel && 'has-back']} aria-label="Close" onclick={close}><X /></button></Tip>
+				<h2 id="{id}-title" tabindex="-1" title={panel ? title : undefined}>{title}</h2>
+				{#if !panel || inFrame}
+					<Tip text="Close"><button type="button" class="icon-button close" aria-label="Close" onclick={close}><X /></button></Tip>
+				{/if}
 			</div>
 		{:else}
 			<h2 id="{id}-title" tabindex="-1">{title}</h2>
@@ -206,67 +226,60 @@
 		padding: var(--space-6) var(--space-6) var(--space-2);
 		background: var(--surface);
 	}
+	/* Filling the window (phones, the side panel), so a long list gets all the room. */
+	dialog.fills {
+		width: 100%;
+		max-width: none;
+		height: 100dvh;
+		max-height: none;
+		margin: 0;
+		padding: 0 var(--space-3) var(--space-4);
+		border: none;
+		border-radius: 0;
+	}
+	dialog.fills .top {
+		margin-inline: calc(-1 * var(--space-3));
+		padding: var(--space-4) var(--space-3) var(--space-2);
+	}
+	dialog.fills[open] {
+		animation: slide-in 300ms var(--ease-drawer);
+	}
+	dialog.fills:global([data-instant]) {
+		animation: none;
+	}
+	/* Over the whole of the right-hand frame, which it is positioned against. */
+	dialog.in-frame {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		max-width: none;
+		height: 100%;
+		max-height: none;
+		margin: 0;
+		padding: 0 var(--space-4) var(--space-4);
+		border: none;
+		border-radius: 0;
+	}
+	dialog.in-frame .top {
+		margin-inline: calc(-1 * var(--space-4));
+		padding: var(--space-4) var(--space-4) var(--space-2);
+	}
 	/* The scrollbar's room is kept while the list fits, so opening folders doesn't shift the rows sideways. */
 	dialog.panel {
 		scrollbar-gutter: stable;
 	}
-	@media (min-width: 680px) {
-		dialog.panel {
-			width: min(var(--panel-width, 27.5rem), 100vw);
-			max-width: none;
-			height: 100dvh;
-			max-height: none;
-			margin: 0 0 0 auto;
-			padding: 0 var(--space-4) var(--space-4);
-			border-width: 0 0 0 1px;
-			border-radius: 0;
-		}
-		dialog.panel .top {
-			margin-inline: calc(-1 * var(--space-4));
-			padding: var(--space-4) var(--space-4) var(--space-2);
-		}
-		dialog.panel[open] {
-			animation: slide-in 300ms var(--ease-drawer);
-		}
-		dialog.panel[open]::backdrop {
-			animation: fade-in 300ms var(--ease-drawer);
-		}
-		dialog.panel:global([data-instant]),
-		dialog.panel:global([data-instant])::backdrop {
-			animation: none;
-		}
-	}
-	/* Narrow (phones, the side panel): a large dialog is a full-window panel, so a long list gets all the room. */
-	@media (max-width: 679px) {
-		dialog.large {
-			width: 100%;
-			max-width: none;
-			height: 100dvh;
-			max-height: none;
-			margin: 0;
-			padding: 0 var(--space-3) var(--space-4);
-			border: none;
-			border-radius: 0;
-		}
-		dialog.large .top {
-			margin-inline: calc(-1 * var(--space-3));
-			padding: var(--space-4) var(--space-3) var(--space-2);
-		}
-		dialog.large[open] {
-			animation: slide-in 300ms var(--ease-drawer);
-		}
-		dialog.large:global([data-instant]) {
-			animation: none;
-		}
+	/* Two lines of a long title at most: it can hold a bookmark's title. */
+	dialog.panel h2 {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
 	}
 	@keyframes slide-in {
 		from {
 			translate: 100% 0;
-		}
-	}
-	@keyframes fade-in {
-		from {
-			opacity: 0;
 		}
 	}
 	/* Inherits from the dialog (Chrome 122, Safari 17.4), so a swipe can lift it as the dialog moves. */
@@ -295,22 +308,18 @@
 	.head button {
 		margin-block: calc(-1 * var(--space-2));
 	}
+	/* A panel's header is the edit pane's: as tall as its button, and as far from the top. */
+	dialog.panel .top {
+		padding-top: var(--space-2);
+	}
+	dialog.panel .head {
+		min-height: var(--target);
+		margin-bottom: var(--space-3);
+	}
 	.head .close {
 		margin-right: calc(-1 * var(--space-2));
 	}
 	.head .back {
 		margin-left: calc(-1 * var(--space-2));
-	}
-	/* Back only where a panel fills the window; there it takes ×'s place. */
-	.back {
-		display: none;
-	}
-	@media (max-width: 679px) {
-		dialog.large .back {
-			display: inline-flex;
-		}
-		dialog.large .close.has-back {
-			display: none;
-		}
 	}
 </style>

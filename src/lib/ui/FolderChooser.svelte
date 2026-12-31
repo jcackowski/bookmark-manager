@@ -6,7 +6,7 @@
 	import { recentFolders } from '#lib/ui/recent-folders.ts';
 
 	/**
-	 * Chooses a folder in a modal panel, from `FolderList`: where a bookmark goes, or where folders move to. The folders
+	 * Chooses a folder in a panel, from `FolderList`: where a bookmark goes, or where folders move to. The folders
 	 * used last come first, without the one things are in now or any the moving folders can't go into. The filter
 	 * box is in the dialog's header, which stays put while the folders scroll. The dialog closes once `onchoose` has
 	 * worked; Escape or the close × closes it without choosing.

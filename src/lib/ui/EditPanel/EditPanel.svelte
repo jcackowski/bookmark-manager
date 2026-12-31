@@ -7,6 +7,7 @@
 	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { addBookmark, editBookmark } from '#lib/core/library.ts';
 	import type { BookmarkRecord } from '#lib/core/types.ts';
+	import { getFrame } from '#lib/ui/frame.ts';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 	import FolderPicker from './FolderPicker.svelte';
 	import TagPicker from './TagPicker.svelte';
@@ -42,6 +43,7 @@
 
 	const lib = getLibrary();
 	const toasts = getToast();
+	const frame = getFrame();
 	const id = $props.id();
 	/** How long typing must pause before the title and notes save. */
 	const PAUSE = 500;
@@ -210,9 +212,9 @@
 {/snippet}
 
 <section class="panel" aria-labelledby="{id}-heading">
-	<!-- Back at the start where the pane fills a narrow window (it slid in like a screen of its own), else × at the end. -->
-	<div class="head">
-		{#if onclose}
+	<!-- Back at the start where the pane fills the window (it slid in like a screen of its own), else × at the end. -->
+	<div class={['head', frame.fills && 'fills']}>
+		{#if onclose && frame.fills}
 			<Tip text="Back"><button type="button" class="icon-button back" aria-label="Back" onclick={close}><ArrowLeft /></button></Tip>
 		{/if}
 		<div class="heading-at">
@@ -226,8 +228,8 @@
 		<!-- In the header, which is always the close button's height, so it comes and goes without moving anything. -->
 		<span class={['saved', saved && 'shown', heading && 'beside-heading']} aria-hidden="true"><Check /><span class="word">Saved</span></span>
 		<span class="visually-hidden" role="status">{saved ? 'Saved' : ''}</span>
-		{#if onclose}
-			<Tip text="Close"><button type="button" class="icon-button close" aria-label="Close" onclick={close}><X /></button></Tip>
+		{#if onclose && !frame.fills}
+			<Tip text="Close"><button type="button" class="icon-button" aria-label="Close" onclick={close}><X /></button></Tip>
 		{/if}
 	</div>
 	<form onsubmit={(e) => e.preventDefault()} novalidate>
@@ -301,20 +303,11 @@
 		font-weight: 700;
 	}
 	.back {
-		display: none;
 		margin-left: calc(-1 * var(--space-2));
 	}
-	/* A narrow window: the pane fills it, with Back at the start in place of ×. */
-	@media (max-width: 679px) {
-		.back {
-			display: inline-flex;
-		}
-		.close {
-			display: none;
-		}
-		.head {
-			margin-right: 0;
-		}
+	/* With no × at the end, "Saved" keeps to the padding. */
+	.head.fills {
+		margin-right: 0;
 	}
 	.saved {
 		display: inline-flex;

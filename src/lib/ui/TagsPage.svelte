@@ -19,6 +19,7 @@
 		query,
 		sort,
 		menuFor,
+		merging,
 		onselect,
 		onmenu,
 		ondeleteunused
@@ -28,6 +29,8 @@
 		sort: TagSort;
 		/** The tag whose menu is open, if any. */
 		menuFor: string | null;
+		/** The tag whose Merge into… is open beside the list, if any. */
+		merging: string | null;
 		onselect: (id: string) => void;
 		onmenu: (id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) => void;
 		/** Asks to delete every unused tag, whatever the search shows. */
@@ -53,7 +56,7 @@
 	<ul class="list">
 		{#each tags as t (t.id)}
 			{@const count = counts.get(t.id) ?? 0}
-			<li class={{ 'menu-open': t.id === menuFor }} {@attach menuTrigger((at, keyboard, row) => onmenu(t.id, at, menuButton(row), keyboard))}>
+			<li class={{ 'menu-open': t.id === menuFor, merging: t.id === merging }} {@attach menuTrigger((at, keyboard, row) => onmenu(t.id, at, menuButton(row), keyboard))}>
 				<button type="button" class="open" data-tag-row={t.id} onclick={() => onselect(t.id)}>
 					<TagIcon class="icon" />
 					<span class="name">{t.name}</span>
@@ -110,6 +113,10 @@
 		li:hover {
 			background: var(--surface-2);
 		}
+	}
+	li.merging {
+		background: var(--surface-2);
+		box-shadow: inset 3px 0 0 var(--accent);
 	}
 	/* The whole row but "…" opens the tag. */
 	.open {

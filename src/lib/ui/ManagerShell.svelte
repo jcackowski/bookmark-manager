@@ -105,6 +105,7 @@
 	import FolderTree from '#lib/ui/FolderTree.svelte';
 	import { LibraryState, setLibrary } from '#lib/ui/library.svelte.ts';
 	import Menu from '#lib/ui/Menu.svelte';
+	import { setFrame } from '#lib/ui/frame.ts';
 	import { MenuState, setMenu } from '#lib/ui/menu.svelte.ts';
 	import MergeTagDialog from '#lib/ui/MergeTagDialog.svelte';
 	import MoveDialog from '#lib/ui/MoveDialog.svelte';
@@ -137,7 +138,8 @@
 	 * sidebar and, with three panes, the edit pane can be resized; their widths stay on the device. Beside a page (the
 	 * side panel) two tabs split saving from browsing: Save, for the page in view, and Library, for finding one: a
 	 * search over All bookmarks or Unsorted in a plain list, always one pane. Folders, tags, Trash and choosing several
-	 * are in the manager.
+	 * are in the manager. The edit pane's place is the right-hand frame: Move to… and Merge into… take it too, over the
+	 * edit pane if one is open, and opening something else lets go of them.
 	 */
 	const platform = getPlatform();
 	/** Whether this is the side panel, whose Library is only for finding a page. */
@@ -158,8 +160,6 @@
 	const imagesOffer = $derived(imagesAllowed === false && !platform.beside && !imagesOfferDismissed);
 	const sidebar = new PaneWidthState('sidebar-width', SIDEBAR);
 	const editPane = new PaneWidthState('edit-pane-width', EDIT_PANE);
-	/** The edit pane's width as laid out. */
-	let editPaneShown = $state(0);
 	const selection = new SelectionState();
 
 	type Pane = 'list' | 'edit';
@@ -167,9 +167,10 @@
 		| { kind: 'new-folder'; parentId: string | null }
 		| { kind: 'rename-folder'; id: string }
 		| { kind: 'folder-icon'; id: string }
-		| { kind: 'move'; what: SelectionKind; ids: string[] }
+		| { kind: 'move'; what: SelectionKind; ids: string[]; chosen: string }
 		| { kind: 'new-tag' }
-		| { kind: 'rename-tag' | 'merge-tag'; id: string; name: string; next: string | null }
+		| { kind: 'merge-tag'; id: string; name: string; next: string | null }
+		| { kind: 'rename-tag'; id: string; name: string; next: string | null }
 		| { kind: 'delete-tag'; id: string; name: string; count: number; next: string | null }
 		| { kind: 'delete-unused'; count: number }
 		| { kind: 'delete'; title: string; message: string; label: string; change: (l: Library, now: string) => Change; index: number }
@@ -298,25 +299,38 @@
 	/** How many folders are ticked: what the bar shows, though a batch acts only on the topmost (the rest go along). */
 	const tickedFolders = $derived(selection.kind === 'folder' ? [...selection.ids].filter((id) => id !== UNSORTED_ID && liveFolder(lib.library, id)).length : 0);
 
+	/** Which folders or bookmarks are chosen, as one value to compare. */
+	const chosenKey = $derived([selection.kind, ...selection.ids].join());
+
 	const narrow = $derived(columns === 1);
 	/** The folders as a pane beside the list; narrow windows have the drawer instead, and the side panel has neither. */
 	const treeInPane = $derived(!narrow);
 	const hasDrawer = $derived(narrow && !inSidePanel);
 	const drawerShown = $derived(hasDrawer && drawerOpen);
+	setFrame({
+		get fills() {
+			return narrow;
+		}
+	});
+	/** Move to… or Merge into… in the frame; where the frame fills the window they open over it as dialogs. */
+	const inFrame = $derived(!narrow && (dialog?.kind === 'move' || dialog?.kind === 'merge-tag') ? dialog : null);
+	/** What the frame is moving, for shading its row: a batch's rows are ticked already. */
+	const movingOne = $derived(inFrame?.kind === 'move' && inFrame.ids.length === 1 ? { what: inFrame.what, id: inFrame.ids[0]! } : null);
 	/** In a narrow window the list stays under the edit panel, which slides over it, so it keeps its place. */
-	const showList = $derived(columns === 3 || (columns === 2 && !inPane) || narrow);
+	const showList = $derived(columns === 3 || (columns === 2 && !inPane && !inFrame) || narrow);
 	const showEdit = $derived(!!inPane && (!narrow || pane === 'edit'));
 	/** The sidebar's width, fitted to this window. */
 	const treeWidth = $derived(fitWidth(sidebar.width, SIDEBAR.min, sidebarMax(width)));
-	/** With the list beside it, the edit pane has a width of its own, which the person can change. */
-	const editBeside = $derived(showEdit && showList && !narrow);
+	const showFrame = $derived(!narrow && (showEdit || !!inFrame));
+	/** With the list beside it, the frame has a width of its own, which the person can change. */
+	const frameBeside = $derived(showFrame && showList);
 	const editWidthMax = $derived(editMax(width, treeInPane ? treeWidth : 0));
 	const editWidth = $derived(fitWidth(editPane.width, EDIT_PANE.min, editWidthMax));
 	/** Whether the list's pane is too narrow for its toolbar's Sort and Display to have words as well as icons. */
-	const iconsOnly = $derived(narrow || width - (treeInPane ? treeWidth : 0) - (editBeside ? editWidth : 0) < 480);
-	/** The panes in view side by side: wide windows show the edit pane only while a bookmark is being edited. */
+	const iconsOnly = $derived(narrow || width - (treeInPane ? treeWidth : 0) - (frameBeside ? editWidth : 0) < 480);
+	/** The panes in view side by side: wide windows show the frame only while something is open in it. */
 	const gridColumns = $derived(
-		[treeInPane && `${treeWidth}px`, showList && 'minmax(0, 1fr)', showEdit && !narrow && (showList ? `${editWidth}px` : 'minmax(0, 1fr)')]
+		[treeInPane && `${treeWidth}px`, showList && 'minmax(0, 1fr)', showFrame && (showList ? `${editWidth}px` : 'minmax(0, 1fr)')]
 			.filter(Boolean)
 			.join(' ')
 	);
@@ -465,7 +479,25 @@
 		}
 	}
 
+	/** Lets go of a Move to… or Merge into… in the frame, changing nothing, as something else is opened. */
+	function dropFrame() {
+		if (inFrame) dialog = null;
+	}
+
+	// A move in the frame is for what it opened with: it goes when what's chosen changes, or any of it is deleted.
+	$effect(() => {
+		if (inFrame?.kind !== 'move') return;
+		const { what, ids, chosen } = inFrame;
+		const live = (id: string) => {
+			if (what === 'folder') return !!liveFolder(lib.library, id);
+			const b = lib.library.bookmarks.get(id);
+			return !!b && !b.deleted && !bookmarkInTrash(lib.library, b);
+		};
+		if (chosen !== chosenKey || !ids.every(live)) dropFrame();
+	});
+
 	function chooseFolder(id: string) {
+		dropFrame();
 		if ((id !== chosenFolder || view !== 'folder') && selection.kind === 'bookmark') selection.clear();
 		chosenFolder = id;
 		view = 'folder';
@@ -484,6 +516,7 @@
 
 	/** Opens a place from the sidebar's top (All bookmarks, Unsorted, Tags, Trash, Settings); in a narrow window the drawer closes. */
 	function openPlace(place: 'all' | 'unsorted' | 'tags' | 'trash' | 'settings') {
+		dropFrame();
 		if (place === 'unsorted') chooseFolder(UNSORTED_ID);
 		else {
 			if (selection.kind === 'bookmark') selection.clear();
@@ -500,6 +533,7 @@
 
 	/** Opens a tag's bookmarks, from every folder; in a narrow window the drawer closes. */
 	function openTag(id: string) {
+		dropFrame();
 		if (selection.kind === 'bookmark') selection.clear();
 		chosenTag = id;
 		view = 'tag';
@@ -535,6 +569,7 @@
 
 	/** From a tag's bookmarks back to the Tags page, with focus on the tag's row. */
 	async function backToTags() {
+		dropFrame();
 		const from = chosenTag;
 		if (selection.kind === 'bookmark') selection.clear();
 		view = 'tags';
@@ -560,12 +595,13 @@
 		// Opened from the keyboard (the trigger shows a focus ring), the heading shows one too; after a click or tap, not.
 		const keyboard = !!document.activeElement?.matches(':focus-visible');
 		editTop = Math.max(0, tabsEl?.getBoundingClientRect().bottom ?? 0);
+		dropFrame();
 		editing = id;
 		adding = null;
 		pane = 'edit';
 		list?.show([id]);
 		await tick();
-		if (editBeside) list?.keepInView(id);
+		if (frameBeside) list?.keepInView(id);
 		// The pane's heading: no field takes focus, so the on-screen keyboard doesn't come up.
 		document.getElementById('edit-panel')?.querySelector<HTMLElement>('[data-pane-focus]')?.focus(keyboard ? undefined : { focusVisible: false });
 	}
@@ -573,6 +609,7 @@
 	/** Opens the edit pane on a new bookmark, in the folder in view (Unsorted from All bookmarks or a tag). */
 	async function add() {
 		editTop = Math.max(0, tabsEl?.getBoundingClientRect().bottom ?? 0);
+		dropFrame();
 		editing = null;
 		adding = inAll || inTag ? UNSORTED_ID : folderId;
 		// From Trash, go to the folder it starts in: the edit pane is only open beside bookmarks.
@@ -596,7 +633,7 @@
 
 	async function closeEdit() {
 		const id = editing;
-		const beside = editBeside;
+		const beside = frameBeside;
 		editing = null;
 		adding = null;
 		pane = 'list';
@@ -618,6 +655,7 @@
 
 	/** Searches; clearing a search made over Trash goes back to it, so the edit pane closes. */
 	function setQuery(value: string) {
+		dropFrame();
 		query = value;
 		if (!inBookmarks) dropEdit();
 	}
@@ -693,7 +731,7 @@
 			return;
 		}
 		const t = e.target as HTMLElement;
-		if (e.key !== '/' || dialog || t.closest('input, textarea, select, [contenteditable]')) return;
+		if (e.key !== '/' || (dialog && !inFrame) || t.closest('input, textarea, select, [contenteditable]')) return;
 		e.preventDefault();
 		await openLibrarySearch();
 	}
@@ -743,11 +781,44 @@
 		(buttons[Math.min(index, buttons.length - 1)] ?? document.getElementById(heading))?.focus();
 	}
 
+	/** Opens Move to…; in the frame beside the list, which narrows, a row it's for that was in view stays in view. */
+	async function openMove(what: SelectionKind, ids: string[]) {
+		const seen = what === 'bookmark' ? ids.find(rowInView) : undefined;
+		dialog = { kind: 'move', what, ids, chosen: chosenKey };
+		await tick();
+		if (seen && frameBeside) list?.keepInView(seen);
+	}
+
+	function rowInView(id: string): boolean {
+		const r = document.querySelector(`li[data-drop-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+		return !!r && r.bottom > toolbarHeight && r.top < innerHeight;
+	}
+
+	/** Move to… closed: focuses what moved, or, when nothing did, what it opened from (its row, if that was taken away). */
+	async function closeMove() {
+		const after = afterMove;
+		afterMove = null;
+		if (after) {
+			// Showing where things went may have closed it already.
+			if (dialog?.kind === 'move') dialog = null;
+			await tick();
+			await after();
+			return;
+		}
+		if (dialog?.kind !== 'move') return;
+		const { what, ids } = dialog;
+		const seen = what === 'bookmark' && frameBeside ? ids.find(rowInView) : undefined;
+		dialog = null;
+		await tick();
+		if (document.activeElement === document.body) await focusMoved(what, ids);
+		if (seen) list?.keepInView(seen);
+	}
+
 	const folderHandlers: FolderHandlers = {
 		newFolder: (parentId) => (dialog = { kind: 'new-folder', parentId }),
 		rename: (id) => (dialog = { kind: 'rename-folder', id }),
 		changeIcon: (id) => (dialog = { kind: 'folder-icon', id }),
-		move: (id) => (dialog = { kind: 'move', what: 'folder', ids: [id] }),
+		move: (id) => openMove('folder', [id]),
 		moveBy: (id, delta) => reorderFolder(id, delta),
 		select: (id) => selection.start('folder', id),
 		sort: (id: string, sort: Sort) => void attempt((l, now) => setSort(l, id, sort, now)),
@@ -782,7 +853,7 @@
 		edit,
 		move: (id) => {
 			moveIndex = pageOrder.indexOf(id);
-			dialog = { kind: 'move', what: 'bookmark', ids: [id] };
+			openMove('bookmark', [id]);
 		},
 		moveBy: (id, delta) => reorderBookmark(id, delta),
 		select: inSidePanel ? undefined : (id) => selection.start('bookmark', id),
@@ -794,7 +865,7 @@
 		const ids = () => (kind === 'folder' ? chosenFolders : chosenBookmarks);
 		const noun = (n: number) => `${n} ${kind === 'folder' ? (n === 1 ? 'folder' : 'folders') : n === 1 ? 'bookmark' : 'bookmarks'}`;
 		return {
-			move: () => (dialog = { kind: 'move', what: kind, ids: ids() }),
+			move: () => openMove(kind, ids()),
 			clear: () => selection.clear(),
 			trash: async () => {
 				const chosen = ids();
@@ -860,10 +931,11 @@
 		toasts.show({ kind: 'tag', label: `Merged into ${into.name}`, item: fromName });
 	}
 
-	/** A tag dialog opened from a row's menu closed: if a merge took the row away, focus what took its place. */
+	/** A tag dialog opened from a row's menu closed: if focus went with it, back to the tag's row, or what took its place. */
 	function closeTagDialog(next: string | null) {
+		const from = dialog?.kind === 'merge-tag' || dialog?.kind === 'rename-tag' ? dialog.id : null;
 		dialog = null;
-		refocusTags(next);
+		refocusTags(from && liveTag(lib.library, from) ? from : next);
 	}
 
 	/** Deletes the tags that are unused now, whatever the search box shows. */
@@ -1155,7 +1227,7 @@
 		top: inSidePanel && searching ? (bookmarks[0]?.id ?? null) : null,
 		atSearch: searchFocused,
 		imageShapes,
-		selected: edited?.id ?? null,
+		selected: inFrame ? (movingOne?.what === 'bookmark' ? movingOne.id : null) : (edited?.id ?? null),
 		menuFor: menuBookmark,
 		selection,
 		drag,
@@ -1306,11 +1378,11 @@
 					/>
 				</div>
 			{/if}
-			{#if editBeside}
+			{#if frameBeside}
 				<div class="handle-at" style:right="{editWidth}px">
 					<ResizeHandle
-						label="Resize edit pane"
-						controls="edit-panel"
+						label="Resize right pane"
+						controls="right-pane"
 						edge="start"
 						value={editWidth}
 						min={EDIT_PANE.min}
@@ -1319,7 +1391,7 @@
 						onchange={(w) => editPane.setWidth(w, editWidthMax)}
 						onreset={() => editPane.reset()}
 						onmenu={(at, trigger, keyboard) =>
-							menu.open({ label: 'Edit pane width', items: widthActions(editWidth, EDIT_PANE, editWidthMax, (w) => editPane.setWidth(w, editWidthMax)), at, trigger, keyboard })}
+							menu.open({ label: 'Right pane width', items: widthActions(editWidth, EDIT_PANE, editWidthMax, (w) => editPane.setWidth(w, editWidthMax)), at, trigger, keyboard })}
 					/>
 				</div>
 			{/if}
@@ -1502,6 +1574,7 @@
 							{query}
 							sort={tagListSort.sort}
 							menuFor={menuTag}
+							merging={inFrame?.kind === 'merge-tag' ? inFrame.id : null}
 							onselect={openTag}
 							onmenu={tagMenu}
 							ondeleteunused={() => (dialog = { kind: 'delete-unused', count: unusedTags(lib.library).length })}
@@ -1539,16 +1612,17 @@
 				</section>
 			{/if}
 
-			{#if showEdit && inPane}
-				{#if narrow}
-					<SlideLayer top={editTop} lockScroll={!platform.beside || tab === 'library'} onclose={closeEdit}>
-						{#snippet children(close)}
-							{@render editPaneView(inPane, close)}
-						{/snippet}
-					</SlideLayer>
-				{:else}
-					{@render editPaneView(inPane, closeEdit)}
-				{/if}
+			{#if narrow && showEdit && inPane}
+				<SlideLayer top={editTop} lockScroll={!platform.beside || tab === 'library'} onclose={closeEdit}>
+					{#snippet children(close)}
+						{@render editPaneView(inPane, close)}
+					{/snippet}
+				</SlideLayer>
+			{:else if showFrame}
+				<div class="frame" id="right-pane">
+					{#if showEdit && inPane}{@render editPaneView(inPane, closeEdit)}{/if}
+					{#if inFrame}{@render framed(inFrame)}{/if}
+				</div>
 			{/if}
 		</div>
 	{/if}
@@ -1563,10 +1637,28 @@
 {/snippet}
 
 {#snippet editPaneView(bookmark: BookmarkRecord, close: () => void)}
-	<!-- The choosers opened from it take its width, so they cover it. -->
-	<div class="pane edit-pane" id="edit-panel" bind:offsetWidth={editPaneShown} style:--panel-width={editPaneShown ? `${editPaneShown}px` : undefined}>
+	<div class="pane edit-pane" id="edit-panel">
 		<EditPanel bind:this={editPanel} {bookmark} onclose={close} ontrash={() => trashBookmarkAndTell(bookmark.id)} oncreated={created} />
 	</div>
+{/snippet}
+
+{#snippet framed(open: Extract<DialogState, { kind: 'move' | 'merge-tag' }>)}
+	{#key open}
+		{#if open.kind === 'move'}
+			<MoveDialog
+				kind={open.what}
+				ids={open.ids}
+				ondone={(into, before) => {
+					moved(open.what, open.ids, into, before);
+					// In the frame nothing slides out: it goes at once.
+					if (!narrow) void closeMove();
+				}}
+				onclose={closeMove}
+			/>
+		{:else}
+			<MergeTagDialog tagId={open.id} onmerged={(into) => tagMerged(open.name, into)} onclose={() => closeTagDialog(open.next)} />
+		{/if}
+	{/key}
 {/snippet}
 
 {#snippet foldersButton()}
@@ -1663,6 +1755,7 @@
 		{selection}
 		{drag}
 		menuFor={menuFolder}
+		moving={movingOne?.what === 'folder' ? movingOne.id : null}
 		onreorder={reorderFolder}
 		onselect={chooseFolder}
 		onactivate={() => {
@@ -1753,9 +1846,6 @@
 {:else if dialog?.kind === 'rename-tag'}
 	{@const renaming = dialog}
 	<TagDialog tagId={renaming.id} onmerged={(into) => tagMerged(renaming.name, into)} onclose={() => closeTagDialog(renaming.next)} />
-{:else if dialog?.kind === 'merge-tag'}
-	{@const merging = dialog}
-	<MergeTagDialog tagId={merging.id} onmerged={(into) => tagMerged(merging.name, into)} onclose={() => closeTagDialog(merging.next)} />
 {:else if dialog?.kind === 'delete-unused'}
 	<ConfirmDialog
 		title="Delete unused tags?"
@@ -1788,19 +1878,8 @@
 			refocusTags(next);
 		}}
 	/>
-{:else if dialog?.kind === 'move'}
-	{@const moving = dialog}
-	<MoveDialog
-		kind={moving.what}
-		ids={moving.ids}
-		ondone={(into, before) => moved(moving.what, moving.ids, into, before)}
-		onclose={async () => {
-			dialog = null;
-			await tick();
-			afterMove?.();
-			afterMove = null;
-		}}
-	/>
+{:else if narrow && (dialog?.kind === 'move' || dialog?.kind === 'merge-tag')}
+	{@render framed(dialog)}
 {/if}
 
 {#if menu.current}
@@ -2196,8 +2275,29 @@
 	.float :global(.chosen) {
 		margin-right: var(--space-3);
 	}
+	/* The scrollbar's room is kept here and in the panels that cover it, so their headers line up. */
 	.edit-pane {
 		background: var(--surface);
+		scrollbar-gutter: stable;
+	}
+	/* The right-hand frame: the edit pane, with whatever is opened over it covering it exactly. */
+	.frame {
+		position: relative;
+		display: grid;
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+		min-width: 0;
+		min-height: 0;
+		overflow: clip;
+		background: var(--surface);
+	}
+	/* Covered, the edit pane keeps its place and its scrolling but can't be seen, used or read out. It lets go of a
+	   chooser opened from its own fields, which is placed against the frame and doesn't scroll with it. */
+	.side-by-side .frame:has(:global(dialog.in-frame[open])) .edit-pane {
+		position: static;
+		visibility: hidden;
+	}
+	.frame :global(dialog.in-frame) {
+		visibility: visible;
 	}
 	/* While a toast stays up, each pane has room after its last row to scroll it clear: the toast's height (three lines
 	   of text at most, and its padding), with the gap below it and one above. */
@@ -2206,7 +2306,8 @@
 		height: calc(4.5 * var(--step-0) + 2 * var(--space-2) + 2 * var(--space-4));
 	}
 	.toasting .list-pane,
-	.toasting .edit-pane {
+	.toasting .edit-pane,
+	.toasting .frame :global(dialog.in-frame) {
 		padding-bottom: calc(4.5 * var(--step-0) + 2 * var(--space-2) + 2 * var(--space-4));
 	}
 	.message,
