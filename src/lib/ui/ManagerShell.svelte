@@ -167,7 +167,7 @@
 		| { kind: 'new-folder'; parentId: string | null }
 		| { kind: 'rename-folder'; id: string }
 		| { kind: 'folder-icon'; id: string }
-		| { kind: 'move'; what: SelectionKind; ids: string[]; chosen: string }
+		| { kind: 'move'; what: SelectionKind; ids: string[]; chosen: string; batch: boolean; keyboard: boolean }
 		| { kind: 'new-tag' }
 		| { kind: 'merge-tag'; id: string; name: string; next: string | null }
 		| { kind: 'rename-tag'; id: string; name: string; next: string | null }
@@ -314,6 +314,8 @@
 	});
 	/** Move to… or Merge into… in the frame; where the frame fills the window they open over it as dialogs. */
 	const inFrame = $derived(!narrow && (dialog?.kind === 'move' || dialog?.kind === 'merge-tag') ? dialog : null);
+	/** While bookmarks are being moved, the panel's folders are the ones to use: the sidebar's are covered and inert. */
+	const sidebarCovered = $derived(treeInPane && inFrame?.kind === 'move' && inFrame.what === 'bookmark');
 	/** What the frame is moving, for shading its row: a batch's rows are ticked already. */
 	const movingOne = $derived(inFrame?.kind === 'move' && inFrame.ids.length === 1 ? { what: inFrame.what, id: inFrame.ids[0]! } : null);
 	/** In a narrow window the list stays under the edit panel, which slides over it, so it keeps its place. */
@@ -484,16 +486,22 @@
 		if (inFrame) dialog = null;
 	}
 
-	// A move in the frame is for what it opened with: it goes when what's chosen changes, or any of it is deleted.
+	// A move of the chosen bookmarks follows them as they're ticked, unticked or deleted, until none are left. Any other
+	// move in the frame is for what it opened with: it goes when what's chosen changes, or any of it is deleted.
 	$effect(() => {
 		if (inFrame?.kind !== 'move') return;
-		const { what, ids, chosen } = inFrame;
+		const { what, ids, chosen, batch } = inFrame;
 		const live = (id: string) => {
 			if (what === 'folder') return !!liveFolder(lib.library, id);
 			const b = lib.library.bookmarks.get(id);
 			return !!b && !b.deleted && !bookmarkInTrash(lib.library, b);
 		};
-		if (chosen !== chosenKey || !ids.every(live)) dropFrame();
+		if (chosen === chosenKey && ids.every(live)) return;
+		const left = batch && what === 'bookmark' ? (chosen === chosenKey ? ids : chosenBookmarks).filter(live) : [];
+		if (!left.length) return dropFrame();
+		// Changed in place, so the panel keeps its filter, scroll and open folders.
+		inFrame.ids = left;
+		inFrame.chosen = chosenKey;
 	});
 
 	function chooseFolder(id: string) {
@@ -784,7 +792,9 @@
 	/** Opens Move to…; in the frame beside the list, which narrows, a row it's for that was in view stays in view. */
 	async function openMove(what: SelectionKind, ids: string[]) {
 		const seen = what === 'bookmark' ? ids.find(rowInView) : undefined;
-		dialog = { kind: 'move', what, ids, chosen: chosenKey };
+		const chosen = what === 'folder' ? chosenFolders : chosenBookmarks;
+		const keyboard = !!document.activeElement?.matches(':focus-visible');
+		dialog = { kind: 'move', what, ids, chosen: chosenKey, batch: ids.join() === chosen.join(), keyboard };
 		await tick();
 		if (seen && frameBeside) list?.keepInView(seen);
 	}
@@ -794,8 +804,11 @@
 		return !!r && r.bottom > toolbarHeight && r.top < innerHeight;
 	}
 
-	/** Move to… closed: focuses what moved, or, when nothing did, what it opened from (its row, if that was taken away). */
-	async function closeMove() {
+	/**
+	 * Move to… closed: focuses what moved, or, when nothing did, what it opened from (its row, if that was taken away).
+	 * Leaving without moving lets go of the chosen items it was for, unless `keep`.
+	 */
+	async function closeMove({ keep = false } = {}) {
 		const after = afterMove;
 		afterMove = null;
 		if (after) {
@@ -806,12 +819,30 @@
 			return;
 		}
 		if (dialog?.kind !== 'move') return;
-		const { what, ids } = dialog;
+		const { what, ids, batch } = dialog;
 		const seen = what === 'bookmark' && frameBeside ? ids.find(rowInView) : undefined;
 		dialog = null;
+		if (batch && !keep) selection.clear();
 		await tick();
-		if (document.activeElement === document.body) await focusMoved(what, ids);
+		await focusChosen(what, ids);
 		if (seen) list?.keepInView(seen);
+	}
+
+	/** Lets go of what's chosen, from the selection bar, which goes with it. */
+	async function clearSelection() {
+		const { kind } = selection;
+		const ids = kind === 'folder' ? chosenFolders : chosenBookmarks;
+		selection.clear();
+		await tick();
+		if (kind) await focusChosen(kind, ids);
+	}
+
+	/** If focus was lost, puts it on one of the items that were chosen: one in view, so the list doesn't jump, else the first. */
+	async function focusChosen(what: SelectionKind, ids: readonly string[]) {
+		if (document.activeElement && document.activeElement !== document.body) return;
+		const id = (what === 'bookmark' && ids.find(rowInView)) || ids[0];
+		if (id) await focusMoved(what, [id]);
+		else await refocus(what === 'folder' ? 'tree' : 'list');
 	}
 
 	const folderHandlers: FolderHandlers = {
@@ -1360,9 +1391,18 @@
 			hidden={!!platform.beside && tab !== 'library'}
 		>
 			{#if treeInPane}
-				<nav class="pane tree-pane" id="folders-pane" aria-labelledby="folders-heading">
+				<nav class="pane tree-pane" id="folders-pane" aria-labelledby="folders-heading" inert={sidebarCovered}>
 					{@render folders()}
 				</nav>
+				{#if sidebarCovered}
+					<!-- A pointer shortcut for closing, keeping what's chosen; keyboard users have Escape and the close button. -->
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+					<div
+						class={['pane-cover', inFrame?.kind === 'move' && inFrame.keyboard && 'at-once']}
+						style:width="{treeWidth}px"
+						onclick={() => closeMove({ keep: true })}
+					></div>
+				{/if}
 				<div class="handle-at" style:left="{treeWidth}px">
 					<ResizeHandle
 						label="Resize folders"
@@ -1527,7 +1567,7 @@
 										onmove={bookmarkBatch.move}
 										ontrash={bookmarkBatch.trash}
 										onall={() => selection.set('bookmark', pageOrder)}
-										ondone={() => selection.clear()}
+										onclear={clearSelection}
 									/>
 								</div>
 							{:else if canSort || inBookmarks}
@@ -1648,12 +1688,12 @@
 			<MoveDialog
 				kind={open.what}
 				ids={open.ids}
-				ondone={(into, before) => {
-					moved(open.what, open.ids, into, before);
+				ondone={(into, ids, before) => {
+					moved(open.what, ids, into, before);
 					// In the frame nothing slides out: it goes at once.
 					if (!narrow) void closeMove();
 				}}
-				onclose={closeMove}
+				onclose={() => closeMove()}
 			/>
 		{:else}
 			<MergeTagDialog tagId={open.id} onmerged={(into) => tagMerged(open.name, into)} onclose={() => closeTagDialog(open.next)} />
@@ -1774,7 +1814,7 @@
 				onmove={folderBatch.move}
 				ontrash={folderBatch.trash}
 				onall={() => selection.set('folder', folderOptions(lib.library).map((o) => o.id).filter((id) => id !== UNSORTED_ID))}
-				ondone={() => selection.clear()}
+				onclear={clearSelection}
 			/>
 		</div>
 	{/if}
@@ -1976,6 +2016,16 @@
 		position: absolute;
 		top: 0;
 		bottom: 0;
+	}
+	/* Over the sidebar, but not its resize handle, while bookmarks are being moved. */
+	.pane-cover {
+		position: absolute;
+		inset: 0 auto 0 0;
+		background: var(--pane-cover);
+		animation: batch-in 150ms var(--ease-out);
+	}
+	.pane-cover.at-once {
+		animation: none;
 	}
 	.pane {
 		min-width: 0;

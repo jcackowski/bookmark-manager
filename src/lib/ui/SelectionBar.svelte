@@ -1,13 +1,13 @@
 <script lang="ts">
 	import Tip from '#lib/ui/Tip.svelte';
-	import Check from '@lucide/svelte/icons/check';
 	import FolderInput from '@lucide/svelte/icons/folder-input';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import X from '@lucide/svelte/icons/x';
 
 	/**
 	 * The batch actions for the chosen folders or bookmarks, shown while any are chosen or select mode is on: how
-	 * many, Move to…, Move to Trash, Select all, and Done. The count is announced as it changes.
+	 * many, Move to…, Move to Trash, Select all, and Clear selection. The count is announced as it changes.
 	 */
 	let {
 		kind,
@@ -15,14 +15,14 @@
 		onmove,
 		ontrash,
 		onall,
-		ondone
+		onclear
 	}: {
 		kind: 'folder' | 'bookmark';
 		count: number;
 		onmove: () => void;
 		ontrash: () => void;
 		onall: () => void;
-		ondone: () => void;
+		onclear: () => void;
 	} = $props();
 
 	const noun = $derived(kind === 'folder' ? (count === 1 ? 'folder' : 'folders') : count === 1 ? 'bookmark' : 'bookmarks');
@@ -36,7 +36,7 @@
 	<Tip text="Move to…"><button type="button" class="icon-button" aria-label="Move to…" disabled={!count} onclick={onmove}><FolderInput /></button></Tip>
 	<Tip text="Move to Trash"><button type="button" class="icon-button danger" aria-label="Move to Trash" disabled={!count} onclick={ontrash}><Trash2 /></button></Tip>
 	<Tip text="Select all"><button type="button" class="icon-button" aria-label="Select all" onclick={onall}><ListChecks /></button></Tip>
-	<Tip text="Done (Escape)"><button type="button" class="icon-button" aria-label="Done choosing" aria-keyshortcuts="Escape" onclick={ondone}><Check /></button></Tip>
+	<Tip text="Clear selection (Escape)"><button type="button" class="icon-button" aria-label="Clear selection" aria-keyshortcuts="Escape" onclick={onclear}><X /></button></Tip>
 </div>
 
 <style>

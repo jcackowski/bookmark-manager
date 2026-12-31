@@ -54,6 +54,8 @@
 	--shadow-float: 0 10px 30px rgb(0 0 0 / 0.15), 0 0 0 1px rgb(0 0 0 / 0.04);
 	/* Dims the page behind the folders drawer. */
 	--scrim: rgb(0 0 0 / 0.4);
+	/* Sets the sidebar aside while bookmarks are being moved: fades it in light mode, dims it in dark. */
+	--pane-cover: light-dark(color-mix(in srgb, var(--bg) 60%, transparent), var(--scrim));
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;
 	--space-3: 0.75rem;
