@@ -14,8 +14,6 @@ There's no account to create. Your bookmarks live in your browser and your own G
   <img src=".github/readme/desktop-light.png" width="900" alt="The app on a desktop: folders on the left, the bookmarks in the Design folder in the middle, and one bookmark's title, folder, tags and notes open on the right.">
 </picture>
 
-https://github.com/user-attachments/assets/c4046772-edf5-4933-a201-11781aa9748a
-
 </div>
 
 I built this for anyone who likes tidy folders but would rather not sign up for another bookmarking service. It's free, with no paid tier, because there's no server storing your bookmarks to pay for.
@@ -29,26 +27,88 @@ I built this for anyone who likes tidy folders but would rather not sign up for 
 
 ## What you can do
 
-| Feature | What it does |
-|---|---|
-| **Folders and tags** | Nest folders as deep as you like and drag things around. Add tags to find one bookmark from several angles, and rename, merge or clear out tags on their own page. Anything not filed yet waits in **Unsorted**. |
-| **Your own touches** | Set your own titles and add notes. Give folders one of 23 colors, or a picture from about 2,600 emoji, icons, flags and logos. |
-| **Layouts** | Show bookmarks as a list, a compact list, a grid or a masonry wall of preview images. Choose light or dark, or follow your system. |
-| **Search** | Search titles, addresses, notes and tags in every folder at once. |
-| **No duplicates** | Save a page you already have and the app shows you where it is instead of adding it twice. |
-| **Trash and backups** | Deleted items stay in Trash for 30 days. Daily backups go to your Drive, repository or server when sync is on, and to a folder you choose, with or without sync (Chrome, Edge and other browsers that let sites save to a folder). |
-| **Offline use** | Everything except sync works without a connection. |
-| **Import and export** | Bring in the bookmarks file any browser exports. Export everything as a readable `bookmarks.json`, or as a file any browser can import. |
+<table>
+<tr>
+<td width="50%" valign="middle">
 
-<div align="center">
+### Save a page
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-masonry-dark.png"><img src=".github/readme/desktop-masonry-light.png" width="900" alt="All bookmarks in the masonry layout: cards in four columns, with each page's preview image, title, site, folder and tags."></picture>
+Paste an address and give it your own title, folder, tags and notes. Save a page you already have and the app shows you where it is instead of adding it twice.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/phone-list-dark.png"><img src=".github/readme/phone-list-light.png" width="32%" alt="All bookmarks on a phone, newest first, each with its site, date, folder and tags."></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/phone-folders-dark.png"><img src=".github/readme/phone-folders-light.png" width="32%" alt="The folder drawer on a phone, with a picture on each folder."></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/phone-icons-dark.png"><img src=".github/readme/phone-icons-light.png" width="32%" alt="Choosing a color or picture for a folder on a phone."></picture>
+[More ways to save →](#saving-a-page)
 
-</div>
+</td>
+<td width="50%">
+<picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset=".github/readme/features/save-dark-still.webp"><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/features/save-light-still.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/readme/features/save-dark.webp"><img src=".github/readme/features/save-light.webp" width="100%" alt="Clicking Add, pasting an address, typing a title, and the new bookmark at the top of the list."></picture>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Folders and tags
+
+Nest folders as deep as you like and drag things around. Anything not filed yet waits in **Unsorted**. Add tags to find one bookmark from several angles, and rename, merge or clear out tags on their own page.
+
+</td>
+<td width="50%">
+<picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset=".github/readme/features/folders-dark-still.webp"><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/features/folders-light-still.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/readme/features/folders-dark.webp"><img src=".github/readme/features/folders-light.webp" width="100%" alt="Dragging a bookmark from Unsorted into the Development folder, then opening the folder to see it there."></picture>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Folder pictures
+
+Give a folder one of 23 colors, or a picture from about 2,600 emoji, icons, flags and logos.
+
+</td>
+<td width="50%">
+<picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset=".github/readme/features/pictures-dark-still.webp"><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/features/pictures-light-still.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/readme/features/pictures-dark.webp"><img src=".github/readme/features/pictures-light.webp" width="100%" alt="Right-clicking a plain folder, choosing Change icon, and picking a stack of books."></picture>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Layouts
+
+Show bookmarks as a list, a compact list, a grid or a masonry wall of preview images. Choose light or dark, or follow your system.
+
+</td>
+<td width="50%">
+<picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset=".github/readme/features/layouts-dark-still.webp"><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/features/layouts-light-still.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/readme/features/layouts-dark.webp"><img src=".github/readme/features/layouts-light.webp" width="100%" alt="Switching the Display menu from List to Masonry, then scrolling through cards with preview images."></picture>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Search
+
+Search titles, addresses, notes and tags in every folder at once. Results narrow as you type.
+
+</td>
+<td width="50%">
+<picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset=".github/readme/features/search-dark-still.webp"><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/features/search-light-still.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/readme/features/search-dark.webp"><img src=".github/readme/features/search-light.webp" width="100%" alt="Typing “reference” in the search box while the list narrows to the seven bookmarks that match."></picture>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### On your phone
+
+Install the web app and it's the same library, laid out for a small screen. [Sync](#how-sync-works) keeps your phone and desktop in step.
+
+</td>
+<td width="50%">
+<picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset=".github/readme/features/phone-dark-still.webp"><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/features/phone-light-still.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/readme/features/phone-dark.webp"><img src=".github/readme/features/phone-light.webp" width="100%" alt="The app on a phone: opening the folder drawer, choosing Design, and scrolling its bookmarks."></picture>
+</td>
+</tr>
+</table>
+
+**Also in the app:**
+
+- **Trash and backups.** Deleted items stay in Trash for 30 days. Daily backups go to your Drive, repository or server when sync is on, and to a folder you choose, with or without sync (Chrome, Edge and other browsers that let sites save to a folder).
+- **Offline use.** Everything except sync works without a connection.
+- **Import and export.** Bring in the bookmarks file any browser exports. Export everything as a readable `bookmarks.json`, or as a file any browser can import.
 
 ## Saving a page
 
