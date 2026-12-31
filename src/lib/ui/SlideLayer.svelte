@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { getBackStack } from '#lib/ui/back-stack.ts';
+	import { lockScroll } from '#lib/ui/scroll-lock.ts';
 	import { swipe } from '#lib/ui/swipe.ts';
 
 	/**
@@ -14,12 +15,12 @@
 		/** Where the layer starts from the window's top, in px: under the side panel's tab bar. */
 		top?: number;
 		/** Whether to stop the window scrolling: false while the layer is out of view (another tab is open). */
-		lockScroll?: boolean;
+		still?: boolean;
 		onclose: () => void;
 		children: Snippet<[close: () => void]>;
 	}
 
-	let { top = 0, lockScroll = true, onclose, children }: Props = $props();
+	let { top = 0, still = true, onclose, children }: Props = $props();
 
 	const back = getBackStack();
 	/** How long the slide in or out takes over the whole width, in ms. */
@@ -52,18 +53,8 @@
 		return a.finished.catch(() => {});
 	}
 
-	// The window stays put under the layer. If its scrollbar's room goes too, padding takes its place so nothing under moves.
 	$effect(() => {
-		if (!lockScroll) return;
-		const root = document.documentElement;
-		const before = root.clientWidth;
-		root.style.overflow = 'hidden';
-		const bar = root.clientWidth - before;
-		if (bar > 0) root.style.paddingRight = `${bar}px`;
-		return () => {
-			root.style.overflow = '';
-			root.style.paddingRight = '';
-		};
+		if (still) return lockScroll();
 	});
 
 	function easing() {

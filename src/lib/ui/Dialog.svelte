@@ -11,6 +11,7 @@
 	import { getBackStack } from '#lib/ui/back-stack.ts';
 	import { getFrame } from '#lib/ui/frame.ts';
 	import { getMenu } from '#lib/ui/menu.svelte.ts';
+	import { lockScroll } from '#lib/ui/scroll-lock.ts';
 	import { swipe } from '#lib/ui/swipe.ts';
 	import Tip from '#lib/ui/Tip.svelte';
 
@@ -19,7 +20,8 @@
 	 * focus to where it was. `children` gets a `close` function; closing in any way calls `onclose`. A `large` dialog is
 	 * wider, scrolls as a whole under a header that stays put (the title and `top`, such as a filter box), and closes on
 	 * a click outside it. In narrow windows it fills the window, sliding in from the right and back out unless opened
-	 * from the keyboard; there a swipe right moves it with the finger and closes it, and Back closes it.
+	 * from the keyboard; there a swipe right moves it with the finger and closes it, Back closes it, and the window
+	 * under it doesn't scroll.
 	 *
 	 * A `panel` is a large dialog that opens in the app's right-hand frame. Where the frame has a place beside the list it
 	 * isn't modal: it covers the frame at once, and Escape closes it from anywhere in the window. Where the frame fills
@@ -82,6 +84,11 @@
 		const r = d.getBoundingClientRect();
 		return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 	}
+
+	// Filling the window, it covers the page's scrollbar too.
+	$effect(() => {
+		if (fills && !inFrame) return lockScroll();
+	});
 
 	/** Whether this dialog slides: filling the window, not opened from the keyboard, motion not reduced. */
 	function slides(d: HTMLDialogElement) {

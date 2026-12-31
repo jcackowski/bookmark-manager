@@ -1613,7 +1613,7 @@
 			{/if}
 
 			{#if narrow && showEdit && inPane}
-				<SlideLayer top={editTop} lockScroll={!platform.beside || tab === 'library'} onclose={closeEdit}>
+				<SlideLayer top={editTop} still={!platform.beside || tab === 'library'} onclose={closeEdit}>
 					{#snippet children(close)}
 						{@render editPaneView(inPane, close)}
 					{/snippet}
