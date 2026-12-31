@@ -1,13 +1,12 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import FolderPlus from '@lucide/svelte/icons/folder-plus';
 	import Folders from '@lucide/svelte/icons/folders';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { addFolder, bookmarksIn, folderNames, folderOptions, folderPath, liveFolder, treeFolders, type Library } from '#lib/core/library.ts';
+	import { addFolder, folderNames, folderOptions, folderPath, liveFolder, treeFolders, type Library } from '#lib/core/library.ts';
 	import { UNSORTED_ID } from '#lib/core/types.ts';
 	import { pickerFolderActions } from '#lib/ui/actions.ts';
 	import FolderDialog from '#lib/ui/FolderDialog.svelte';
@@ -17,15 +16,16 @@
 	import { MenuState } from '#lib/ui/menu.svelte.ts';
 	import { menuTrigger } from '#lib/ui/menu-trigger.ts';
 	import type { Anchor } from '#lib/ui/place.ts';
-	import Tip from '#lib/ui/Tip.svelte';
 
 	/**
 	 * A list to choose a folder from: a filter box and a tree like the sidebar's, for where a bookmark goes (Unsorted
 	 * first) or where folders move to ("Top level" first, without the folders being moved or anything inside them).
-	 * Clicking a folder, or Enter or Space on it, chooses it. The tree is the WAI-ARIA tree pattern: Up and Down, Home and
-	 * End, Right and Left to open and close. Typing in the filter lists the folders whose paths match, flat, then a row
+	 * A click on a closed folder with folders inside opens it, and a click on any other chooses it, except that the
+	 * ticked one closes again. The chevron at a folder's end opens or closes it without choosing, and shows which a click
+	 * does: down opens, up chooses. Enter or Space chooses straight away. The tree is the WAI-ARIA tree pattern: Up and
+	 * Down, Home and End, Right and Left to open and close. Typing in the filter lists the folders whose paths match, flat, then a row
 	 * that makes a top-level folder of that name; Enter there takes the first match, or makes the folder when nothing
-	 * matches. Each folder has a menu (New folder inside…) from its "…", right-click, a long press or Shift+F10. A folder
+	 * matches. Each folder has a menu (New folder inside…) from right-click, a long press or Shift+F10. A folder
 	 * made here is chosen at once. `recent` folders come first, in a list of their own.
 	 * `frame` places the two parts, the filter box (with any error) and the list, so a dialog can keep the box in its
 	 * header. Where the box stays put over the list, `--under-filter` is the room it takes.
@@ -65,7 +65,6 @@
 		depth: number;
 		parentId: string | null;
 		hasChildren: boolean;
-		count: number | null;
 	}
 
 	let filter = $state('');
@@ -84,28 +83,26 @@
 	const chosen = $derived(value === null ? TOP : value);
 	const typed = $derived(filter.trim());
 	const filtering = $derived(typed !== '');
-	const menuFor = $derived(menu.current?.trigger.dataset.id ?? null);
 
 	const placeable = (folderId: string) => !moving.includes(folderId);
 	const children = (parentId: string | null) => treeFolders(library, parentId).filter((f) => placeable(f.id));
 
 	const rows = $derived.by((): Row[] => {
-		const count = (folderId: string) => bookmarksIn(library, folderId).length;
 		if (filtering) {
 			const words = typed.toLowerCase().split(/\s+/);
 			const except = kind === 'folder' ? [UNSORTED_ID, ...moving] : [];
 			return folderOptions(library, except)
 				.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)))
-				.map((o) => ({ id: o.id, name: o.label, depth: 1, parentId: null, hasChildren: false, count: count(o.id) }));
+				.map((o) => ({ id: o.id, name: o.label, depth: 1, parentId: null, hasChildren: false }));
 		}
 		const out: Row[] =
 			kind === 'folder'
-				? [{ id: TOP, name: 'Top level', depth: 1, parentId: null, hasChildren: false, count: null }]
-				: [{ id: UNSORTED_ID, name: 'Unsorted', depth: 1, parentId: null, hasChildren: false, count: count(UNSORTED_ID) }];
+				? [{ id: TOP, name: 'Top level', depth: 1, parentId: null, hasChildren: false }]
+				: [{ id: UNSORTED_ID, name: 'Unsorted', depth: 1, parentId: null, hasChildren: false }];
 		const visit = (parentId: string | null, depth: number) => {
 			for (const f of children(parentId)) {
 				const hasChildren = children(f.id).length > 0;
-				out.push({ id: f.id, name: f.name, depth, parentId, hasChildren, count: count(f.id) });
+				out.push({ id: f.id, name: f.name, depth, parentId, hasChildren });
 				if (hasChildren && expanded.has(f.id)) visit(f.id, depth + 1);
 			}
 		};
@@ -114,7 +111,7 @@
 	});
 
 	/** The recent folders, each with the name of the folder it's in: two folders can have the same name. */
-	const recentRows = $derived(filtering ? [] : recent.map((folderId) => ({ id: folderId, name: library.folders.get(folderId)?.name ?? '', inside: folderNames(library, folderId).at(-2) })));
+	const recentRows = $derived(filtering ? [] : recent.filter((folderId) => liveFolder(library, folderId)).map((folderId) => ({ id: folderId, name: library.folders.get(folderId)?.name ?? '', inside: folderNames(library, folderId).at(-2) })));
 
 	/** The row with the tab stop: the active one while it's in the list, else the ticked one, else the first. */
 	const focusable = $derived(rows.find((r) => r.id === active)?.id ?? rows.find((r) => r.id === chosen)?.id ?? rows[0]?.id);
@@ -238,10 +235,22 @@
 		e.preventDefault();
 	}
 
-	function toggle(e: MouseEvent, folderId: string) {
-		e.stopPropagation();
+	function toggle(folderId: string) {
+		active = folderId;
 		if (expanded.has(folderId)) expanded.delete(folderId);
 		else expanded.add(folderId);
+	}
+
+	/** The folder the last click on a row opened or closed: the second click of a double-click on it does nothing more. */
+	let justToggled: string | null = null;
+
+	function onRowClick(e: MouseEvent, row: Row) {
+		if (e.detail === 2 && justToggled === row.id) return;
+		justToggled = null;
+		if (row.hasChildren && (!expanded.has(row.id) || row.id === chosen)) {
+			justToggled = row.id;
+			toggle(row.id);
+		} else void choose(row.id);
 	}
 </script>
 
@@ -291,40 +300,31 @@
 							aria-expanded={row.hasChildren ? expanded.has(row.id) : undefined}
 							tabindex={row.id === focusable ? 0 : -1}
 							data-touch-focus={row.id === focusable ? '' : undefined}
-							class={{ 'menu-open': row.id === menuFor }}
 							aria-haspopup={menuable ? 'menu' : undefined}
 							aria-keyshortcuts={menuable ? 'Shift+F10' : undefined}
 							style:--depth={row.depth - 1}
-							onclick={() => void choose(row.id)}
+							onclick={(e) => onRowClick(e, row)}
 							onkeydown={(e) => onRowKey(e, row, i)}
 							{@attach menuable && menuTrigger((at, keyboard, el) => folderMenu(row.id, at, el, keyboard))}
 						>
-							{#if row.hasChildren}
-								<!-- Clicking the arrow opens or closes the folder; keyboard users use Right and Left. -->
-								<span class="twisty" aria-hidden="true" onclick={(e) => toggle(e, row.id)}><ChevronRight /></span>
-							{:else if !filtering}
-								<span class="twisty" aria-hidden="true"></span>
-							{/if}
 							{#if row.id === UNSORTED_ID}<Inbox class="icon" />{:else if row.id === TOP}<Folders class="icon" />{:else}<FolderMark icon={library.folders.get(row.id)?.icon ?? null} />{/if}
 							<span class="name" title={row.name}>{row.name}</span>
 							{#if row.id === chosen}
 								<Check class="check" />
-							{:else if row.count}
-								<span class="count"><span class="visually-hidden">, </span>{row.count}<span class="visually-hidden"> {row.count === 1 ? 'bookmark' : 'bookmarks'}</span></span>
 							{/if}
-							{#if menuable}
-								<!-- A pointer route to the menu; keyboard users open it with Shift+F10 or the menu key on the folder. -->
-								<Tip text="More actions (Shift+F10)"
-									><span
-										class="more"
-										aria-hidden="true"
-										data-menu-button
-										onclick={(e) => {
-											e.stopPropagation();
-											folderMenu(row.id, { kind: 'below', rect: e.currentTarget.getBoundingClientRect() }, e.currentTarget.closest('li')!, false);
-										}}><Ellipsis /></span
-									></Tip
+							{#if row.hasChildren}
+								<!-- Clicking the chevron opens or closes the folder; keyboard users use Right and Left. -->
+								<span
+									class="chevron"
+									aria-hidden="true"
+									onclick={(e) => {
+										e.stopPropagation();
+										justToggled = null;
+										toggle(row.id);
+									}}><ChevronDown /></span
 								>
+							{:else if !filtering}
+								<span class="chevron" aria-hidden="true"></span>
 							{/if}
 						</li>
 					{/each}
@@ -380,16 +380,33 @@
 		padding: 0;
 	}
 	li[role='treeitem'] {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
 		min-height: var(--target);
-		padding: 0 var(--space-3) 0 calc(var(--space-1) + var(--depth) * var(--icon));
+		padding: 0 var(--space-3) 0 calc(var(--space-2) + var(--depth) * var(--icon));
 		border-radius: var(--radius);
 		cursor: pointer;
 		scroll-margin-top: var(--under-filter, 0px);
 		outline-offset: -2px;
 		user-select: none;
+	}
+	/* A faint line down from each folder around this one, from the middle of its icon, over the 1px between rows. */
+	li[role='treeitem']::before {
+		content: '';
+		position: absolute;
+		top: -1px;
+		bottom: 0;
+		left: calc(var(--space-2) + var(--icon) / 2);
+		width: calc(var(--depth) * var(--icon));
+		background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--icon));
+		pointer-events: none;
+	}
+	/* Inside the focus ring, not across it. */
+	li[role='treeitem']:focus-visible::before {
+		top: 2px;
+		bottom: 2px;
 	}
 	@media (hover: hover) {
 		li[role='treeitem']:hover {
@@ -398,23 +415,6 @@
 	}
 	li[aria-selected='true'] {
 		background: var(--surface-2);
-	}
-	.twisty {
-		display: inline-grid;
-		place-items: center;
-		width: var(--icon);
-		height: var(--target);
-		margin-right: calc(-1 * var(--space-1));
-		flex: none;
-		color: var(--text-2);
-	}
-	.twisty :global(svg) {
-		width: 1rem;
-		height: 1rem;
-		transition: transform 120ms var(--ease-out);
-	}
-	li[aria-expanded='true'] > .twisty :global(svg) {
-		transform: rotate(90deg);
 	}
 	li :global(.icon) {
 		flex: none;
@@ -430,43 +430,29 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.count {
-		color: var(--text-2);
-		font-size: var(--step--1);
-		font-variant-numeric: tabular-nums;
-	}
 	li :global(.check) {
 		flex: none;
-		color: var(--accent);
+		color: var(--ok);
 	}
-	.more {
+	/* At the row's end, a full target wide and away from the name, since a click elsewhere can choose the folder. */
+	.chevron {
 		display: inline-grid;
 		place-items: center;
 		width: var(--target);
 		height: var(--target);
 		margin-right: calc(-1 * var(--space-3));
 		flex: none;
-		border-radius: var(--radius);
 		color: var(--text-2);
 	}
-	.more:hover {
-		color: var(--text);
+	.chevron :global(svg) {
+		transition: transform 120ms var(--ease-out);
 	}
-	/* With a mouse, "…" takes the count's or tick's place while the folder is hovered, focused or has its menu open,
-	   as in the sidebar. */
-	@media (hover: hover) and (pointer: fine) {
-		.more {
-			display: none;
-		}
-		li:hover .more,
-		li:focus-visible .more,
-		li.menu-open .more {
-			display: inline-grid;
-		}
-		li:has(.more):hover :is(.count, :global(.check)),
-		li:has(.more):focus-visible :is(.count, :global(.check)),
-		li.menu-open :is(.count, :global(.check)) {
-			display: none;
+	li[aria-expanded='true'] > .chevron :global(svg) {
+		transform: rotate(180deg);
+	}
+	@media (hover: hover) {
+		.chevron:hover {
+			color: var(--text);
 		}
 	}
 	/* As in the tag chooser: a quiet heading with a faint line from it to the list's edge. */
@@ -499,7 +485,7 @@
 		gap: var(--space-2);
 		justify-content: flex-start;
 		min-height: var(--target);
-		padding: 0 var(--space-3) 0 var(--space-1);
+		padding: 0 var(--space-3) 0 var(--space-2);
 		border: none;
 		background: transparent;
 		color: var(--text);
@@ -508,10 +494,8 @@
 		outline-offset: -2px;
 		scroll-margin-top: var(--under-filter, 0px);
 	}
-	/* Its icon lines up with the tree's, past the room for their arrows. */
 	.recent {
 		width: 100%;
-		padding-left: calc(2 * var(--space-1) + var(--icon));
 	}
 	.recent > :global(svg),
 	.create :global(svg) {

@@ -1,14 +1,14 @@
 <script lang="ts">
 	import TagIcon from '@lucide/svelte/icons/tag';
 	import { tick, untrack } from 'svelte';
-	import { bookmarkInTrash, liveTag, liveTags, mergeTags, tagCounts, tagsMatching } from '#lib/core/library.ts';
+	import { bookmarkInTrash, liveTag, mergeTagGroups, mergeTags, tagCounts, tagsMatching } from '#lib/core/library.ts';
 	import { cleanTagName } from '#lib/core/tags.ts';
 	import type { TagRecord } from '#lib/core/types.ts';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import { getLibrary } from '#lib/ui/library.svelte.ts';
 
 	/**
-	 * Merges the tag `tagId` into another, in two steps: find and choose the other tag, then see how many bookmarks
+	 * Merges the tag `tagId` into another, in two steps: find and choose the other tag (recent ones first), then see how many bookmarks
 	 * will change and confirm. Merging puts the chosen tag on every bookmark that had this one and deletes this one.
 	 * If either tag goes meanwhile (deleted on another device), merging says so and changes nothing.
 	 */
@@ -27,7 +27,11 @@
 
 	const typed = $derived(cleanTagName(query));
 	const counts = $derived(tagCounts(lib.library));
-	const others = $derived((typed ? tagsMatching(lib.library, typed) : liveTags(lib.library)).filter((t) => t.id !== tagId));
+	const groups = $derived.by(() => {
+		if (!typed) return mergeTagGroups(lib.library, tagId);
+		const tags = tagsMatching(lib.library, typed).filter((t) => t.id !== tagId);
+		return tags.length ? [{ heading: null, tags }] : [];
+	});
 	/** How many bookmarks the merge changes (those with this tag), and how many of them are in Trash; null when it can't be done now. */
 	const changing = $derived.by(() => {
 		if (!chosen) return null;
@@ -83,7 +87,7 @@
 	}
 </script>
 
-<Dialog title="Merge “{fromName}” into…" large closeButton back {onclose}>
+<Dialog title="Merge “{fromName}” into…" large closeButton panel {onclose}>
 	{#snippet top()}
 		{#if !chosen}
 			<!-- svelte-ignore a11y_autofocus -->
@@ -120,20 +124,23 @@
 					<button type="button" class="primary" disabled={busy} onclick={() => merge(close)}>Merge into “{chosen.name}”</button>
 					<button type="button" onclick={chooseAgain}>Choose another tag</button>
 				</div>
-			{:else if others.length}
-				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-				<ul class="choices" aria-label="Tags" onkeydown={onListKey}>
-					{#each others as t (t.id)}
-						{@const count = counts.get(t.id) ?? 0}
-						<li>
-							<button type="button" class="choice" data-choice onclick={() => choose(t)}>
-								<TagIcon class="icon" />
-								<span class="name">{t.name}</span>
-								{#if count}<span class="count"><span class="visually-hidden">, </span>{noun(count)}</span>{/if}
-							</button>
-						</li>
-					{/each}
-				</ul>
+			{:else if groups.length}
+				{#each groups as group, g (group.heading ?? 'found')}
+					{#if group.heading}<h3 id="{id}-group-{g}" class="heading">{group.heading}</h3>{/if}
+					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+					<ul class="choices" aria-labelledby={group.heading ? `${id}-group-${g}` : undefined} aria-label={group.heading ? undefined : 'Tags found'} onkeydown={onListKey}>
+						{#each group.tags as t (t.id)}
+							{@const count = counts.get(t.id) ?? 0}
+							<li>
+								<button type="button" class="choice" data-choice onclick={() => choose(t)}>
+									<TagIcon class="icon" />
+									<span class="name">{t.name}</span>
+									{#if count}<span class="count"><span class="visually-hidden">, </span>{noun(count)}</span>{/if}
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/each}
 			{:else}
 				<p class="hint">No other tags match “{typed}”.</p>
 			{/if}
@@ -142,6 +149,24 @@
 </Dialog>
 
 <style>
+	/* As in the tag chooser: a quiet heading with a faint line from it to the list's edge. */
+	.heading {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: var(--target);
+		margin: 0;
+		padding: 0 0 0 var(--space-2);
+		font: inherit;
+		font-size: var(--step--1);
+		color: var(--text-2);
+	}
+	.heading::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: var(--line);
+	}
 	.choices {
 		list-style: none;
 		margin: 0;

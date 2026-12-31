@@ -1,5 +1,6 @@
 /**
- * The folders last chosen for a bookmark on this device, kept in localStorage, for the Save tab's "Recently used".
+ * The folders last chosen on this device, for a bookmark or to move folders into, kept in localStorage, for "Recently used"
+ * in the Save tab and the folder chooser.
  */
 
 import { liveFolder, type Library } from '#lib/core/library.ts';
@@ -21,14 +22,14 @@ function kept(): string[] {
 	}
 }
 
-/** The ids of the last folders chosen, newest first, without Unsorted or any that are gone or in Trash. */
-export function recentFolders(lib: Library): string[] {
+/** The ids of the last folders chosen that `fits` allows, newest first, without Unsorted or any that are gone or in Trash. */
+export function recentFolders(lib: Library, fits: (id: string) => boolean = () => true): string[] {
 	return kept()
-		.filter((id) => liveFolder(lib, id))
+		.filter((id) => liveFolder(lib, id) && fits(id))
 		.slice(0, LISTED);
 }
 
-/** Puts a folder just chosen for a bookmark first. Unsorted isn't kept: it always has its own row. */
+/** Puts a folder just chosen first. Unsorted isn't kept: it always has its own row. */
 export function rememberFolder(id: string): void {
 	if (id === UNSORTED_ID) return;
 	try {

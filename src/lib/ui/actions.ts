@@ -3,6 +3,8 @@ import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
 import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
+import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 import Columns3 from '@lucide/svelte/icons/columns-3';
 import Copy from '@lucide/svelte/icons/copy';
 import Flame from '@lucide/svelte/icons/flame';
@@ -74,18 +76,25 @@ export interface FolderHandlers {
 	moveBy(id: string, delta: -1 | 1): void;
 	select(id: string): void;
 	trash(id: string): void;
+	/** Shows or hides the folders inside it. */
+	toggle(id: string): void;
 }
 
 function newFolderInside(f: FolderRecord, h: Pick<FolderHandlers, 'newFolder'>): MenuEntry {
 	return { label: 'New folder inside…', icon: FolderPlus, run: () => h.newFolder(f.id) };
 }
 
-/** A folder's menu. `place` is where it sits among its sibling folders. */
-export function folderActions(f: FolderRecord, place: Place | null, h: FolderHandlers): MenuEntry[] {
+/**
+ * A folder's menu. `place` is where it sits among its sibling folders, and `open` whether the folders inside it show
+ * (null when it has none).
+ */
+export function folderActions(f: FolderRecord, place: Place | null, open: boolean | null, h: FolderHandlers): MenuEntry[] {
 	const sort: MenuEntry = { label: 'Sort', icon: ArrowUpDown, items: sortItems(f.sort, (s) => h.sort(f.id, s)) };
 	// Unsorted is a fixed place: it holds bookmarks only, keeps its name and stays put, since new bookmarks go there.
 	if (f.id === UNSORTED_ID) return [sort];
+	const toggle: MenuEntry[] = open === null ? [] : [{ label: open ? 'Collapse' : 'Expand', icon: open ? ChevronsDownUp : ChevronsUpDown, run: () => h.toggle(f.id) }];
 	return [
+		...toggle,
 		newFolderInside(f, h),
 		{ label: 'Rename…', icon: Pencil, run: () => h.rename(f.id) },
 		{ label: 'Change icon…', icon: Palette, run: () => h.changeIcon(f.id) },

@@ -52,12 +52,13 @@
 		return a.finished.catch(() => {});
 	}
 
-	// The window stays put under the layer. Its scrollbar goes too, with padding in its place so nothing under moves.
+	// The window stays put under the layer. If its scrollbar's room goes too, padding takes its place so nothing under moves.
 	$effect(() => {
 		if (!lockScroll) return;
 		const root = document.documentElement;
-		const bar = innerWidth - root.clientWidth;
+		const before = root.clientWidth;
 		root.style.overflow = 'hidden';
+		const bar = root.clientWidth - before;
 		if (bar > 0) root.style.paddingRight = `${bar}px`;
 		return () => {
 			root.style.overflow = '';

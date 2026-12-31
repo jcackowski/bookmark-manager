@@ -6,23 +6,30 @@ import { SIDEBAR, sidebarMax } from '#lib/ui/pane-width.svelte.ts';
 import type { MenuEntry, MenuGroup, MenuItem } from '#lib/ui/menu.svelte.ts';
 
 const folder = (id: string): FolderRecord => ({ format: FORMAT, id, name: id, parentId: null, order: 0, sort: 'name-asc', icon: null, updated: '2026-12-01T00:00:00.000Z', trashed: null, deleted: null });
-const handlers = (): FolderHandlers => ({ newFolder: vi.fn(), rename: vi.fn(), changeIcon: vi.fn(), move: vi.fn(), sort: vi.fn(), moveBy: vi.fn(), select: vi.fn(), trash: vi.fn() });
+const handlers = (): FolderHandlers => ({ newFolder: vi.fn(), rename: vi.fn(), changeIcon: vi.fn(), move: vi.fn(), sort: vi.fn(), moveBy: vi.fn(), select: vi.fn(), trash: vi.fn(), toggle: vi.fn() });
 const labels = (entries: MenuEntry[]) => entries.map((e) => (e === 'separator' ? '—' : 'group' in e ? e.group : e.label));
 const item = (entries: MenuEntry[], label: string) => entries.find((e): e is MenuItem => e !== 'separator' && 'label' in e && e.label === label)!;
 const group = (entries: MenuEntry[], name: string) => entries.find((e): e is MenuGroup => e !== 'separator' && 'group' in e && e.group === name)!.items;
 
 describe('folderActions', () => {
 	it('offers every action on an ordinary folder', () => {
-		expect(labels(folderActions(folder('recipes'), null, handlers()))).toEqual(['New folder inside…', 'Rename…', 'Change icon…', 'Sort', 'Move to…', 'Select', '—', 'Move to Trash']);
+		expect(labels(folderActions(folder('recipes'), null, null, handlers()))).toEqual(['New folder inside…', 'Rename…', 'Change icon…', 'Sort', 'Move to…', 'Select', '—', 'Move to Trash']);
+	});
+
+	it('expands or collapses a folder with folders inside', () => {
+		const h = handlers();
+		expect(labels(folderActions(folder('recipes'), null, false, h))[0]).toBe('Expand');
+		item(folderActions(folder('recipes'), null, true, h), 'Collapse').run!();
+		expect(h.toggle).toHaveBeenCalledWith('recipes');
 	});
 
 	it("offers only Sort on Unsorted: no renaming, moving, folders inside it, or putting it in Trash", () => {
-		expect(labels(folderActions(folder(UNSORTED_ID), null, handlers()))).toEqual(['Sort']);
+		expect(labels(folderActions(folder(UNSORTED_ID), null, null, handlers()))).toEqual(['Sort']);
 	});
 
 	it("checks the folder's sort and sets another", () => {
 		const h = handlers();
-		const sort = item(folderActions(folder('recipes'), null, h), 'Sort').items!;
+		const sort = item(folderActions(folder('recipes'), null, null, h), 'Sort').items!;
 		expect(sort.filter((e) => e !== 'separator' && 'checked' in e && e.checked).map((e) => (e as MenuItem).label)).toEqual(['Name, A to Z']);
 		item(sort, 'Newest first').run!();
 		expect(h.sort).toHaveBeenCalledWith('recipes', 'date-desc');
@@ -89,7 +96,7 @@ describe('pickerFolderActions', () => {
 
 describe('Move up and Move down', () => {
 	it('offers only the directions there is room for', () => {
-		const at = (index: number, count: number) => labels(folderActions(folder('recipes'), { index, count }, handlers())).filter((l) => l.startsWith('Move ') && !l.includes('to'));
+		const at = (index: number, count: number) => labels(folderActions(folder('recipes'), { index, count }, null, handlers())).filter((l) => l.startsWith('Move ') && !l.includes('to'));
 		expect(at(0, 3)).toEqual(['Move down']);
 		expect(at(1, 3)).toEqual(['Move up', 'Move down']);
 		expect(at(2, 3)).toEqual(['Move up']);
@@ -98,7 +105,7 @@ describe('Move up and Move down', () => {
 
 	it('moves the folder by one', () => {
 		const h = handlers();
-		item(folderActions(folder('recipes'), { index: 1, count: 3 }, h), 'Move up').run!();
+		item(folderActions(folder('recipes'), { index: 1, count: 3 }, null, h), 'Move up').run!();
 		expect(h.moveBy).toHaveBeenCalledWith('recipes', -1);
 	});
 });

@@ -751,6 +751,32 @@ export function moveBookmarks(lib: Library, ids: readonly string[], folderId: st
 }
 
 /**
+ * Undoes a move: puts the folders or bookmarks `ids` back where `before`, the library as it was, had them, in their old
+ * order. Other edits made since are kept, and what has left `into` (null for the top level) since stays where it is.
+ */
+export function moveBack(lib: Library, before: Library, ids: readonly string[], into: string | null, now: string): Change {
+	const gone = 'The folder they were in no longer exists.';
+	return each(lib, ids, (l, id) => {
+		const folder = liveFolder(l, id);
+		const oldFolder = before.folders.get(id);
+		if (folder && oldFolder) {
+			const parentId = parentOf(before, oldFolder);
+			if (parentOf(l, folder) !== into || parentId === into) return NO_CHANGE;
+			if (parentId !== null && !liveFolder(l, parentId)) throw new Error(gone);
+			checkNewParent(l, id, parentId);
+			return { folders: [checkFolder({ ...folder, parentId, order: oldFolder.order, updated: now })], bookmarks: [] };
+		}
+		const bookmark = l.bookmarks.get(id);
+		const oldBookmark = before.bookmarks.get(id);
+		if (!bookmark || !oldBookmark || bookmark.deleted || bookmarkInTrash(l, bookmark)) return NO_CHANGE;
+		const folderId = homeOf(before, oldBookmark);
+		if (homeOf(l, bookmark) !== into || folderId === into) return NO_CHANGE;
+		if (!liveFolder(l, folderId)) throw new Error(gone);
+		return { folders: [], bookmarks: [checkBookmark({ ...bookmark, folderId, order: oldBookmark.order, updated: now })] };
+	});
+}
+
+/**
  * What was read from bookmarks' pages, as one change: an image or icon where the bookmark has none, and the page's title where
  * it has none. What a bookmark already has is kept, and a bookmark that went is left alone.
  */
@@ -828,14 +854,22 @@ export interface TagGroup {
 export function tagChooserGroups(lib: Library, b: BookmarkRecord): TagGroup[] {
 	const own = tagsOf(lib, b);
 	const free = recentTags(lib).filter((t) => !b.tags[t.id]?.on);
-	const recent = free.length <= SHORT_TAG_LIST ? free : free.slice(0, RECENT_TAGS);
-	const listed = new Set(recent.map((t) => t.id));
-	const groups: TagGroup[] = [
-		{ heading: 'On this bookmark', tags: own },
-		{ heading: 'Recent tags', tags: recent },
-		{ heading: 'All tags', tags: free.filter((t) => !listed.has(t.id)).sort(byTagName) }
-	];
+	const groups: TagGroup[] = [{ heading: 'On this bookmark', tags: own }, ...recentThenAll(free)];
 	return groups.filter((g) => g.tags.length > 0);
+}
+
+/** The tags `tagId` can merge into, grouped as the tag chooser groups those not on the bookmark. */
+export function mergeTagGroups(lib: Library, tagId: string): TagGroup[] {
+	return recentThenAll(recentTags(lib).filter((t) => t.id !== tagId)).filter((g) => g.tags.length > 0);
+}
+
+/** Tags given by last use: all of them as recent when they make a short list, else the last few and then the rest by name. */
+function recentThenAll(tags: TagRecord[]): TagGroup[] {
+	const recent = tags.length <= SHORT_TAG_LIST ? tags : tags.slice(0, RECENT_TAGS);
+	return [
+		{ heading: 'Recent tags', tags: recent },
+		{ heading: 'All tags', tags: tags.slice(recent.length).sort(byTagName) }
+	];
 }
 
 /** Every tag whose name contains the text (ignoring case), by name. */

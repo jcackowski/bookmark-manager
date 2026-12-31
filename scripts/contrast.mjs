@@ -46,6 +46,7 @@ const PAIRS = [
 	['danger', 'surface-2', 4.5, 'Move to Trash on a highlighted menu item'],
 	['surface', 'text', 4.5, 'toast text and focus ring'],
 	['ok', 'bg', 3, 'synced dot in the sidebar'],
+	['ok', 'surface-2', 3, 'tick on the current folder in the folder chooser'],
 	['warn', 'surface', 3, 'sign-in expired dot on panels'],
 	['warn', 'bg', 3, 'sign-in expired dot in the sidebar'],
 	['warn', 'surface-2', 3, 'sign-in expired dot on a hovered sync button'],

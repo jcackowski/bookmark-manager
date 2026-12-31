@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Tip from '#lib/ui/Tip.svelte';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import Square from '@lucide/svelte/icons/square';
@@ -17,8 +16,9 @@
 	/**
 	 * The folders as a tree (the WAI-ARIA tree pattern): one tab stop, arrow keys to move, Right and Left to open and
 	 * close, Home and End. Moving selects the folder (`onselect`); Enter or a click also opens it (`onactivate`), which
-	 * the one-pane layout uses to show the folder's bookmarks. A double-click opens or closes the folders inside, as the
-	 * arrow does. Each folder's menu (`onmenu`) opens from right-click,
+	 * the one-pane layout uses to show the folder's bookmarks. A click also opens the folders inside, and a click on the
+	 * folder already selected closes or opens them. In the drawer (`drawer`), a click on a closed folder opens the
+	 * folders inside and stays; the next click activates it. Each folder's menu (`onmenu`) opens from right-click,
 	 * Shift+F10 or the menu key, a long press, or the "…" shown on hover (always shown on touch).
 	 *
 	 * Folders are chosen for batch actions in `selection` (marked with aria-checked, since aria-selected is the open
@@ -34,6 +34,8 @@
 		library,
 		selected,
 		expanded,
+		drawer,
+		searching,
 		menuFor,
 		selection,
 		drag,
@@ -46,6 +48,10 @@
 		selected: string;
 		/** The open folders. Owned by the caller, so they stay open while the tree is hidden in the one-pane layout. */
 		expanded: SvelteSet<string>;
+		/** The tree is in the drawer, which activating a folder closes. */
+		drawer: boolean;
+		/** Search results show in place of the selected folder's bookmarks, so a click on it goes back to them. */
+		searching: boolean;
 		onselect: (id: string) => void;
 		/** The folder whose menu is open, if any. */
 		menuFor: string | null;
@@ -95,7 +101,11 @@
 		else selection.toggle('folder', id, current);
 	}
 
-	function onRowClick(e: MouseEvent, id: string) {
+	/** The folder the last click selected: the second click of a double-click on it doesn't close it again. */
+	let justSelected: string | null = null;
+
+	function onRowClick(e: MouseEvent, row: Row) {
+		const id = row.folder.id;
 		if (selection.mode && selection.kind === 'folder') {
 			pick(id, e.shiftKey);
 			return;
@@ -105,8 +115,23 @@
 			return;
 		}
 		if (selection.kind === 'folder') selection.clear();
-		onselect(id);
-		onactivate(id);
+		if (drawer) {
+			const opens = row.hasChildren && !expanded.has(id);
+			if (opens) expanded.add(id);
+			onselect(id);
+			if (!opens) onactivate(id);
+			return;
+		}
+		if (id !== selected || searching) {
+			justSelected = id;
+			if (row.hasChildren) expanded.add(id);
+			onselect(id);
+			onactivate(id);
+			return;
+		}
+		if (e.detail === 2 && justSelected === id) return;
+		justSelected = null;
+		if (row.hasChildren) toggle(id);
 	}
 
 	/** What dragging a folder moves: every chosen folder when it's one of them, else the folder alone. */
@@ -184,13 +209,6 @@
 		if (target) focusRow(target);
 	}
 
-	/** Opens or closes a folder. The arrow, the box and "…" act on each click, so a double-click on them does no more. */
-	function onRowDoubleClick(e: MouseEvent, row: Row) {
-		if (!row.hasChildren || (selection.mode && selection.kind === 'folder')) return;
-		if (e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element).closest('.twisty, .box, .more')) return;
-		toggle(row.folder.id);
-	}
-
 	function toggle(id: string) {
 		if (expanded.has(id)) expanded.delete(id);
 		else expanded.add(id);
@@ -214,8 +232,7 @@
 			data-drop-id={row.folder.id}
 			style:--depth={row.depth - 1}
 			onkeydown={(e) => onkeydown(e, row, i)}
-			onclick={(e) => onRowClick(e, row.folder.id)}
-			ondblclick={(e) => onRowDoubleClick(e, row)}
+			onclick={(e) => onRowClick(e, row)}
 			onmousedown={(e) => {
 				// A Shift+click or a double-click would select the row's text.
 				if (e.shiftKey || e.detail > 1) e.preventDefault();
@@ -223,19 +240,6 @@
 			{@attach menuTrigger((at, keyboard, el) => onmenu(row.folder.id, at, el, keyboard))}
 			{@attach drag.source(() => payload(row.folder))}
 		>
-			{#if row.hasChildren}
-				<!-- Clicking the arrow opens or closes the folder; keyboard users use Right and Left. -->
-				<span
-					class="twisty"
-					aria-hidden="true"
-					onclick={(e) => {
-						e.stopPropagation();
-						toggle(row.folder.id);
-					}}><ChevronRight /></span
-				>
-			{:else}
-				<span class="twisty" aria-hidden="true"></span>
-			{/if}
 			{#if picking}
 				<!-- The box is a pointer target for choosing; the folder's aria-checked carries the state. -->
 				<span
@@ -281,14 +285,31 @@
 		padding: 0;
 	}
 	li {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
 		min-height: var(--target);
-		padding: 0 var(--space-3) 0 calc(var(--space-1) + var(--depth) * var(--icon));
+		padding: 0 var(--space-3) 0 calc(var(--space-2) + var(--depth) * var(--icon));
 		border-radius: var(--radius);
 		cursor: pointer;
 		outline-offset: -2px;
+	}
+	/* A faint line down from each folder around this one, from the middle of its icon, over the 1px between rows. */
+	li::before {
+		content: '';
+		position: absolute;
+		top: -1px;
+		bottom: 0;
+		left: calc(var(--space-2) + var(--icon) / 2);
+		width: calc(var(--depth) * var(--icon));
+		background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--icon));
+		pointer-events: none;
+	}
+	/* Inside the focus ring, not across it. */
+	li:focus-visible::before {
+		top: 2px;
+		bottom: 2px;
 	}
 	/* Touch screens keep :hover after a tap, so only a pointer that can hover shades the row. */
 	@media (hover: hover) {
@@ -329,23 +350,6 @@
 		.picking li:has(.grip) .more {
 			display: none;
 		}
-	}
-	.twisty {
-		display: inline-grid;
-		place-items: center;
-		width: var(--icon);
-		height: var(--target);
-		margin-right: calc(-1 * var(--space-1));
-		flex: none;
-		color: var(--text-2);
-	}
-	.twisty :global(svg) {
-		width: 1rem;
-		height: 1rem;
-		transition: transform 120ms var(--ease-out);
-	}
-	li[aria-expanded='true'] > .twisty :global(svg) {
-		transform: rotate(90deg);
 	}
 	li :global(.icon) {
 		color: var(--text-2);

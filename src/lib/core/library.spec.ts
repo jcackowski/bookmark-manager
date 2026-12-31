@@ -9,6 +9,7 @@ import {
 	treeFolders,
 	liftFromUnsorted,
 	fillFromPages,
+	moveBack,
 	moveBookmarks,
 	moveFolders,
 	restoreBookmarks,
@@ -62,6 +63,7 @@ import {
 	renameTag,
 	tagBookmarks,
 	recentTags,
+	mergeTagGroups,
 	tagChooserGroups,
 	tagsMatching,
 	tagCounts,
@@ -612,6 +614,35 @@ describe('batches', () => {
 		expect(ids(childFolders(moved, null))).toEqual(['unsorted', 'work', 'home', 'clients']);
 		expect(() => moveFolders(lib, ['work', 'home'], 'clients', T3)).toThrow(/inside itself/);
 	});
+
+	it('undoes a move of bookmarks, each back to its own folder and order, keeping later edits', () => {
+		const lib = more();
+		const places = (l: Library) => ['a', 'b', 'c'].map((id) => [l.bookmarks.get(id)!.folderId, l.bookmarks.get(id)!.order]);
+		let after = applyChange(lib, moveBookmarks(lib, ['a', 'b', 'c'], 'home', T3));
+		after = applyChange(after, editBookmark(after, 'a', { title: 'Renamed since' }, T3));
+		const undone = applyChange(after, moveBack(after, lib, ['a', 'b', 'c'], 'home', T3));
+		expect(places(undone)).toEqual(places(lib));
+		expect(undone.bookmarks.get('a')!.title).toBe('Renamed since');
+	});
+
+	it('undoes a move of folders, back to their place among their siblings', () => {
+		const lib = more();
+		const after = applyChange(lib, moveFolders(lib, ['clients', 'home'], null, T3));
+		const undone = applyChange(after, moveBack(after, lib, ['clients', 'home'], null, T3));
+		expect(ids(childFolders(undone, null))).toEqual(ids(childFolders(lib, null)));
+		expect(ids(childFolders(undone, 'work'))).toEqual(ids(childFolders(lib, 'work')));
+	});
+
+	it('leaves what moved on since a move, and refuses to undo into a folder that went', () => {
+		const lib = more();
+		const from = lib.bookmarks.get('a')!.folderId;
+		const after = applyChange(lib, moveBookmarks(lib, ['a'], 'home', T3));
+		const onward = applyChange(after, moveBookmarks(after, ['a'], 'unsorted', T3));
+		expect(moveBack(onward, lib, ['a'], 'home', T3).bookmarks).toEqual([]);
+		const trashed = applyChange(after, trashFolder(after, from, T3));
+		expect(liveFolder(trashed, 'home')).toBeDefined();
+		expect(() => moveBack(trashed, lib, ['a'], 'home', T3)).toThrow(/no longer exists/);
+	});
 });
 
 describe('tags', () => {
@@ -683,6 +714,18 @@ describe('tags', () => {
 			['Recent tags', ['Tag 9', 'Tag 8', 'Tag 7', 'Tag 6', 'Tag 5']],
 			['All tags', ['Tag 1', 'Tag 2', 'Tag 3', 'Tag 4']]
 		]);
+	});
+
+	it('groups the tags one can merge into by last use, without itself', () => {
+		const tagged = (count: number) =>
+			withEdits(base(), ...Array.from({ length: count }, (_, i) => (l: Library) => tagBookmarks(l, ['a'], `Tag ${i + 1}`, `2026-12-18T12:00:0${i}.000Z`)));
+		const shown = (lib: Library, name: string) => mergeTagGroups(lib, findTag(lib, name)!.id).map((g) => [g.heading, g.tags.map((t) => t.name)]);
+		expect(shown(tagged(3), 'Tag 2')).toEqual([['Recent tags', ['Tag 3', 'Tag 1']]]);
+		expect(shown(tagged(10), 'Tag 10')).toEqual([
+			['Recent tags', ['Tag 9', 'Tag 8', 'Tag 7', 'Tag 6', 'Tag 5']],
+			['All tags', ['Tag 1', 'Tag 2', 'Tag 3', 'Tag 4']]
+		]);
+		expect(shown(tagged(1), 'Tag 1')).toEqual([]);
 	});
 
 	it('finds tags whose name contains the text, ignoring case', () => {

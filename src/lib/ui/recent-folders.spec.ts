@@ -36,6 +36,11 @@ describe('recent folders', () => {
 		expect(recentFolders(applyChange(lib, trashFolder(lib, 'd', T)))).toEqual(['c', 'b', 'a']);
 	});
 
+	it('leaves out folders that don\'t fit, and lists older ones in their place', () => {
+		for (const id of ['a', 'b', 'c', 'd']) rememberFolder(id);
+		expect(recentFolders(withFolders('a', 'b', 'c', 'd'), (id) => id !== 'c')).toEqual(['d', 'b', 'a']);
+	});
+
 	it('is empty when nothing readable is kept', () => {
 		const lib = withFolders('a');
 		expect(recentFolders(lib)).toEqual([]);

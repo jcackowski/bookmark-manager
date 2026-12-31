@@ -32,6 +32,7 @@
 		folderOptions,
 		folderPath,
 		liveFolder,
+		moveBack,
 		moveBookmarks,
 		NO_CHANGE,
 		parentFolder,
@@ -157,6 +158,8 @@
 	const imagesOffer = $derived(imagesAllowed === false && !platform.beside && !imagesOfferDismissed);
 	const sidebar = new PaneWidthState('sidebar-width', SIDEBAR);
 	const editPane = new PaneWidthState('edit-pane-width', EDIT_PANE);
+	/** The edit pane's width as laid out. */
+	let editPaneShown = $state(0);
 	const selection = new SelectionState();
 
 	type Pane = 'list' | 'edit';
@@ -753,7 +756,8 @@
 			if (!(await attempt((l, now) => trashFolder(l, id, now)))) return;
 			toasts.show({ kind: 'trash', label: 'Moved to Trash', item: name }, { label: 'Undo', run: () => void attempt((l, now) => restoreFolder(l, id, now)) });
 			refocus('tree');
-		}
+		},
+		toggle: (id) => void (expanded.delete(id) || expanded.add(id))
 	};
 
 	async function trashBookmarkAndTell(id: string) {
@@ -812,7 +816,7 @@
 		if (!f) return;
 		if (selection.has('folder', id) && tickedFolders > 1) {
 			menu.open({ label: `Actions for ${tickedFolders} folders`, items: batchActions(tickedFolders, 'folder', folderBatch), at, trigger, keyboard });
-		} else menu.open({ label: `Actions for ${f.name}`, items: folderActions(f, folderPlace(id), folderHandlers), at, trigger, keyboard });
+		} else menu.open({ label: `Actions for ${f.name}`, items: folderActions(f, folderPlace(id), treeFolders(lib.library, id).length ? expanded.has(id) : null, folderHandlers), at, trigger, keyboard });
 	}
 
 	function bookmarkMenu(id: string, at: Anchor, trigger: HTMLElement, keyboard: boolean) {
@@ -1039,10 +1043,20 @@
 		return where ? { ...at, where } : null;
 	}
 
-	/** After bookmarks were dragged into another folder: lets go of them and says where they went. */
-	function tellDropped(p: DragPayload, folder: string) {
+	/** After bookmarks were dragged into another folder: lets go of them and says where they went, with Undo. */
+	function tellDropped(p: DragPayload, folder: string, before: Library) {
 		if (selection.kind === 'bookmark') selection.clear();
-		toasts.show({ kind: 'moved', label: `Moved to ${folderPath(lib.library, folder)}`, item: p.label });
+		toasts.show({ kind: 'moved', label: `Moved to ${folderPath(lib.library, folder)}`, item: p.label }, { label: 'Undo', run: () => void undoMove('bookmark', p.ids, folder, before) });
+	}
+
+	/** Puts back what was moved into `into`, says so to screen readers, and focuses it if focus went with the toast. */
+	async function undoMove(what: SelectionKind, ids: readonly string[], into: string | null, before: Library, goBack?: () => void) {
+		if (!(await attempt((l, now) => moveBack(l, before, ids, into, now)))) return;
+		goBack?.();
+		if (what === 'folder') ids.forEach(reveal);
+		announcement = 'Moved back.';
+		await tick();
+		if (!document.activeElement || document.activeElement === document.body) await focusMoved(what, ids);
 	}
 
 	async function dropped(p: DragPayload, t: DropTarget) {
@@ -1051,18 +1065,19 @@
 			if (at) offerManual(at.folder);
 			return;
 		}
+		const before = lib.library;
 		const moving = new Set(p.ids);
 		if (p.kind === 'bookmark' && t.kind === 'bookmark') {
 			const folder = placeOf(t.id)?.folder;
 			if (!folder) return;
 			const index = bookmarksIn(lib.library, folder).filter((b) => !moving.has(b.id)).findIndex((b) => b.id === t.id) + (t.where === 'after' ? 1 : 0);
 			const elsewhere = !allIn(p.ids, folder);
-			if ((await attempt((l, now) => placeBookmarks(l, p.ids, folder, index, now))) && elsewhere) tellDropped(p, folder);
+			if ((await attempt((l, now) => placeBookmarks(l, p.ids, folder, index, now))) && elsewhere) tellDropped(p, folder, before);
 			return;
 		}
 		if (p.kind === 'bookmark') {
 			if (!(await attempt((l, now) => moveBookmarks(l, p.ids, t.id, now)))) return;
-			tellDropped(p, t.id);
+			tellDropped(p, t.id, before);
 			return;
 		}
 		// A folder dropped just below an open folder with folders in it goes in first, where the line shows it.
@@ -1158,14 +1173,23 @@
 	/**
 	 * After a move from the Move to… dialog: open the folder things went into (moved to the top level, folders stay where
 	 * the view is), show them in the tree, say where they went, and once the dialog has closed, focus the first of them.
-	 * The side panel stays where it is.
+	 * The side panel stays where it is. Undo puts them back as they were in `before`, and goes back to the view they were
+	 * moved from unless another has been opened since.
 	 */
-	function moved(what: SelectionKind, ids: string[], into: string | null) {
+	function moved(what: SelectionKind, ids: string[], into: string | null, before: Library) {
 		if (selection.kind === what) selection.clear();
 		const where = into ? folderPath(lib.library, into) : 'the top level';
 		const b = what === 'bookmark' ? lib.library.bookmarks.get(ids[0]!) : undefined;
 		const one = what === 'folder' ? liveFolder(lib.library, ids[0]!)?.name : b && shownTitle(b);
-		toasts.show({ kind: 'moved', label: `Moved to ${where}`, item: ids.length > 1 || !one ? `${ids.length} ${what === 'folder' ? 'folders' : 'bookmarks'}` : one });
+		const from = { view, chosenFolder, chosenTag, query };
+		const goBack = () => {
+			if (!into || inSidePanel || view !== 'folder' || chosenFolder !== into || query) return;
+			({ view, chosenFolder, chosenTag, query } = from);
+		};
+		toasts.show(
+			{ kind: 'moved', label: `Moved to ${where}`, item: ids.length > 1 || !one ? `${ids.length} ${what === 'folder' ? 'folders' : 'bookmarks'}` : one },
+			{ label: 'Undo', run: () => void undoMove(what, ids, into, before, goBack) }
+		);
 		if (into && !inSidePanel) {
 			chooseFolder(into);
 			reveal(into);
@@ -1173,17 +1197,22 @@
 		if (what === 'folder') {
 			if (into) expanded.add(into);
 			ids.forEach(reveal);
-			afterMove = () => document.querySelector<HTMLElement>(`[role="tree"] [role="treeitem"][data-id="${ids[0]}"]`)?.focus();
-		} else {
-			const moving = new Set(ids);
-			afterMove = async () => {
-				list?.show(ids);
-				await tick();
-				const row = [...document.querySelectorAll<HTMLElement>('li[data-drop-kind="bookmark"]')].find((li) => moving.has(li.dataset.dropId ?? ''));
-				if (row) row.querySelector<HTMLElement>('[data-bookmark]')?.focus();
-				else void refocus('list', Math.max(moveIndex, 0));
-			};
 		}
+		afterMove = () => focusMoved(what, ids);
+	}
+
+	/** Focuses the first of the folders (in the tree) or bookmarks (in the list) that moved. */
+	async function focusMoved(what: SelectionKind, ids: readonly string[]) {
+		if (what === 'folder') {
+			document.querySelector<HTMLElement>(`[role="tree"] [role="treeitem"][data-id="${ids[0]}"]`)?.focus();
+			return;
+		}
+		const moving = new Set(ids);
+		list?.show([...ids]);
+		await tick();
+		const row = [...document.querySelectorAll<HTMLElement>('li[data-drop-kind="bookmark"]')].find((li) => moving.has(li.dataset.dropId ?? ''));
+		if (row) row.querySelector<HTMLElement>('[data-bookmark]')?.focus();
+		else void refocus('list', Math.max(moveIndex, 0));
 	}
 </script>
 
@@ -1534,7 +1563,8 @@
 {/snippet}
 
 {#snippet editPaneView(bookmark: BookmarkRecord, close: () => void)}
-	<div class="pane edit-pane" id="edit-panel">
+	<!-- The choosers opened from it take its width, so they cover it. -->
+	<div class="pane edit-pane" id="edit-panel" bind:offsetWidth={editPaneShown} style:--panel-width={editPaneShown ? `${editPaneShown}px` : undefined}>
 		<EditPanel bind:this={editPanel} {bookmark} onclose={close} ontrash={() => trashBookmarkAndTell(bookmark.id)} oncreated={created} />
 	</div>
 {/snippet}
@@ -1628,6 +1658,8 @@
 		library={lib.library}
 		selected={shown === 'folder' ? folderId : ''}
 		{expanded}
+		drawer={narrow}
+		searching={query.trim() !== ''}
 		{selection}
 		{drag}
 		menuFor={menuFolder}
@@ -1761,7 +1793,7 @@
 	<MoveDialog
 		kind={moving.what}
 		ids={moving.ids}
-		ondone={(into) => moved(moving.what, moving.ids, into)}
+		ondone={(into, before) => moved(moving.what, moving.ids, into, before)}
 		onclose={async () => {
 			dialog = null;
 			await tick();
