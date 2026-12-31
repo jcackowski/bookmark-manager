@@ -79,9 +79,8 @@
 		border-top: 1px solid var(--line);
 	}
 	h3 {
-		font-family: var(--font-read);
 		font-size: var(--step-1);
-		font-weight: 600;
+		font-weight: 700;
 		margin: 0 0 var(--space-3);
 	}
 	.hint {

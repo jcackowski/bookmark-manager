@@ -1,6 +1,4 @@
 <script lang="ts">
-	import '@fontsource-variable/atkinson-hyperlegible-next';
-	import '@fontsource-variable/aleo';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -16,6 +14,7 @@
 	import LibraryIcon from '@lucide/svelte/icons/library';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import TagIcon from '@lucide/svelte/icons/tag';
+	import '#lib/styles/font.css';
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/global.css';
 	import { onMount, tick } from 'svelte';
@@ -1993,9 +1992,8 @@
 	}
 	.list-heading {
 		min-width: 0;
-		font-family: var(--font-read);
 		font-size: var(--step-2);
-		font-weight: 600;
+		font-weight: 700;
 		/* Tall enough for the descenders, which overflow: hidden would otherwise clip. */
 		line-height: 1.4;
 		margin: 0;
@@ -2018,9 +2016,8 @@
 		background: none;
 		padding: 0;
 		color: var(--text-2);
-		font-family: var(--font-read);
 		font-size: var(--step-2);
-		font-weight: 600;
+		font-weight: 700;
 		line-height: var(--target);
 		white-space: nowrap;
 	}
@@ -2039,7 +2036,6 @@
 		background: currentColor;
 	}
 	.place-tab .count {
-		font-family: var(--font);
 		font-weight: 400;
 	}
 	.count {

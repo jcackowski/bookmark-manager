@@ -47,9 +47,7 @@
 	--folder-pink: light-dark(#c84c8b, #ffafd1);
 	--folder-rose: light-dark(#c10152, #f14477);
 
-	--font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-	/* Bookmark titles and the folder heading. */
-	--font-read: 'Aleo Variable', Georgia, serif;
+	--font: 'Nunito Sans Variable', system-ui, sans-serif;
 	--radius: 6px;
 	/* Menus and other floating panels. */
 	--radius-float: 8px;

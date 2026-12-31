@@ -3,15 +3,10 @@
  * scripts. The app's styles are bundled under changing names, so the colours repeat tokens.css.
  */
 @font-face {
-	font-family: 'Aleo Variable';
-	src: url('aleo.woff2') format('woff2');
-	font-weight: 100 900;
-	font-display: swap;
-}
-@font-face {
-	font-family: 'Atkinson Hyperlegible Next Variable';
-	src: url('atkinson.woff2') format('woff2');
-	font-weight: 200 800;
+	font-family: 'Nunito Sans Variable';
+	src: url('nunito-sans.woff2') format('woff2');
+	font-weight: 200 1000;
+	descent-override: 24%;
 	font-display: swap;
 }
 
@@ -24,8 +19,7 @@
 	--text-2: light-dark(#4a5663, #abafb4);
 	--accent: light-dark(#1d5c8f, #93b4d1);
 	--accent-text: light-dark(#ffffff, #10171c);
-	--font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-	--font-read: 'Aleo Variable', Georgia, serif;
+	--font: 'Nunito Sans Variable', system-ui, sans-serif;
 }
 /* A theme chosen in the app's Settings, which theme-init.js puts on the page. */
 :root[data-theme='light'] {
@@ -55,8 +49,7 @@ a:focus-visible {
 }
 h1,
 h2 {
-	font-family: var(--font-read);
-	font-weight: 600;
+	font-weight: 700;
 	line-height: 1.2;
 	text-wrap: balance;
 }

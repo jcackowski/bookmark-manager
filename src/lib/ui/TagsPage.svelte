@@ -140,9 +140,8 @@
 	.name {
 		flex: 1;
 		min-width: 0;
-		font-family: var(--font-read);
 		font-size: var(--step-1);
-		font-weight: 500;
+		font-weight: 600;
 		line-height: 1.35;
 		overflow-wrap: anywhere;
 	}

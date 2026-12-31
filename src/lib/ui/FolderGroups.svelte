@@ -60,9 +60,8 @@
 		align-items: center;
 		gap: var(--space-2);
 		max-width: 100%;
-		font-family: var(--font-read);
 		font-size: var(--step-1);
-		font-weight: 600;
+		font-weight: 700;
 	}
 	.open :global(.icon) {
 		flex: none;

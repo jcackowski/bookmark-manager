@@ -162,7 +162,6 @@
 	}
 	.ask {
 		display: block;
-		font-family: var(--font);
 		font-size: var(--step--1);
 		font-weight: 400;
 		color: var(--text-2);
@@ -174,9 +173,8 @@
 		line-clamp: 2;
 		overflow: hidden;
 		overflow-wrap: anywhere;
-		font-family: var(--font-read);
 		font-size: var(--step-2);
-		font-weight: 600;
+		font-weight: 700;
 	}
 	/* Stays in view while the folders scroll under it. */
 	.filter {

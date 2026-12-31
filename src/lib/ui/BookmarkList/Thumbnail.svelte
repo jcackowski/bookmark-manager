@@ -79,9 +79,8 @@
 		border-radius: var(--radius);
 		background: var(--surface-2);
 		color: var(--text-2);
-		font-family: var(--font-read);
 		font-size: var(--step-1);
-		font-weight: 600;
+		font-weight: 700;
 	}
 	img {
 		width: 100%;

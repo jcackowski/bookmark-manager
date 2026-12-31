@@ -1,7 +1,7 @@
 /*
  * The loader that shows while the app starts: linked from each page's HTML, so it paints before any script runs,
  * and taken away by ManagerShell once the bookmarks are open. Nothing else is loaded yet, so the colours repeat
- * tokens.css (--bg, --text) and the type falls back to Georgia until Aleo arrives with the app's styles.
+ * tokens.css (--bg, --text) and the type falls back to the system font until Nunito Sans arrives with the app's styles.
  */
 :root {
 	color-scheme: light dark;
@@ -29,7 +29,7 @@ body {
 	gap: 1.5rem;
 	padding: 1.5rem;
 	color: light-dark(#17202b, #e6e9eb);
-	font-family: 'Aleo Variable', Georgia, serif;
+	font-family: 'Nunito Sans Variable', system-ui, sans-serif;
 	font-size: clamp(1.5rem, 1.1rem + 2vw, 2.25rem);
 	line-height: 1.25;
 	text-align: center;

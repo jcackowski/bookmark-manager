@@ -297,9 +297,8 @@
 	}
 	.heading {
 		margin: 0;
-		font-family: var(--font-read);
 		font-size: var(--step-2);
-		font-weight: 600;
+		font-weight: 700;
 	}
 	.back {
 		display: none;

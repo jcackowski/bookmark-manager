@@ -238,9 +238,8 @@
 		opacity: var(--backdrop-opacity, 1);
 	}
 	h2 {
-		font-family: var(--font-read);
 		font-size: var(--step-2);
-		font-weight: 600;
+		font-weight: 700;
 		margin: 0 0 var(--space-4);
 	}
 	/* The title with the close × at the end; the button reaches into the padding so its icon lines up with the edge. */
