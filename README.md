@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="static/icon.svg" width="72" alt="">
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="static/icon.svg"><img src=".github/readme/logo.svg" width="96" alt=""></picture>
 
 # Velella
 
