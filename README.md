@@ -7,7 +7,7 @@
 **Folders, tags and notes for the pages you save, on your desktop and your phone.**<br>
 There's no account to create. Your bookmarks live in your browser and your own Google Drive, Git repository or server.
 
-[Open the app](https://bookmarks.jaycackowski.com) · [Quickstart](#quickstart) · [What you can do](#what-you-can-do) · [Privacy](#privacy)
+[Open the app](https://velella.app) · [Quickstart](#quickstart) · [What you can do](#what-you-can-do) · [Privacy](#privacy)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-dark.png">
@@ -20,7 +20,7 @@ I built this for anyone who likes tidy folders but would rather not sign up for 
 
 ## Quickstart
 
-1. **Open** https://bookmarks.jaycackowski.com in Chrome, Edge, Samsung Internet or Opera.
+1. **Open** https://velella.app in Chrome, Edge, Samsung Internet or Opera.
 2. **Install it.** On a phone, choose **Add to home screen** or **Install** from the browser menu. On a desktop, use the install icon in the address bar.
 3. **Add bookmarks.** Click **Add** to save your first page, or bring in your browser's bookmarks from **Settings → Import**.
 4. **Sync, if you want to.** On each device, open **Settings → Sync** and connect Google Drive, a private [Git repository](#syncing-with-a-git-repository), or a folder on your own [WebDAV server](#syncing-with-your-own-server).
@@ -133,8 +133,8 @@ It isn't in the Chrome Web Store yet, so for now you build it yourself. You need
 
 1. **Build it:**
    ```sh
-   git clone https://github.com/jcackowski/bookmark-manager.git
-   cd bookmark-manager
+   git clone https://github.com/jcackowski/velella.git
+   cd velella
    npm install
    npm run build:ext
    ```
@@ -184,8 +184,8 @@ In **Settings → Sync**, connect **WebDAV** with the address of a folder that a
 ## Planned
 
 - The extension in the Chrome Web Store
-- An extension for Firefox ([#5](https://github.com/jcackowski/bookmark-manager/issues/5))
-- Saving from the share sheet on iPhone ([#2](https://github.com/jcackowski/bookmark-manager/issues/2))
+- An extension for Firefox ([#5](https://github.com/jcackowski/velella/issues/5))
+- Saving from the share sheet on iPhone ([#2](https://github.com/jcackowski/velella/issues/2))
 
 No dates: I build this in my spare time. If one matters to you, say so on its issue.
 
