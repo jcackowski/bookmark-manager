@@ -1,3 +1,4 @@
+// The app, at app.velella.app. The home page and privacy policy at velella.app are another Worker, in site/.
 // Cloudflare Workers serves the built app from build/ as static assets, and worker/index.ts serves /api/google-token
 // and 404s for missing files. Workers Builds runs `npm test && npm run build` (with GOOGLE_CLIENT_ID as a build
 // variable), then `npx wrangler deploy` on main and `npx wrangler preview` on other branches. Headers are in
@@ -18,8 +19,7 @@
 		"not_found_handling": "single-page-application"
 	},
 	"routes": [
-		{ "pattern": "app.velella.app", "custom_domain": true },
-		{ "pattern": "velella.app", "custom_domain": true }
+		{ "pattern": "app.velella.app", "custom_domain": true }
 	],
 	// Branch previews live at <branch>-bookmark-manager.jaycackowski.workers.dev, which Cloudflare marks noindex.
 	// Google sign-in works only at the addresses the Google client allows, so previews run without cloud sync.

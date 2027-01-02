@@ -7,7 +7,7 @@
 **Folders, tags and notes for the pages you save, on your desktop and your phone.**<br>
 There's no account to create. Your bookmarks live in your browser and your own Google Drive, Git repository or server.
 
-[Open the app](https://velella.app) · [Quickstart](#quickstart) · [What you can do](#what-you-can-do) · [Privacy](#privacy)
+[Open the app](https://app.velella.app) · [Quickstart](#quickstart) · [What you can do](#what-you-can-do) · [Privacy](#privacy)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-dark.png">
@@ -20,7 +20,7 @@ I built this for anyone who likes tidy folders but would rather not sign up for 
 
 ## Quickstart
 
-1. **Open** https://velella.app in Chrome, Edge, Samsung Internet or Opera.
+1. **Open** https://app.velella.app in Chrome, Edge, Samsung Internet or Opera.
 2. **Install it.** On a phone, choose **Add to home screen** or **Install** from the browser menu. On a desktop, use the install icon in the address bar.
 3. **Add bookmarks.** Click **Add** to save your first page, or bring in your browser's bookmarks from **Settings → Import**.
 4. **Sync, if you want to.** On each device, open **Settings → Sync** and connect Google Drive, a private [Git repository](#syncing-with-a-git-repository), or a folder on your own [WebDAV server](#syncing-with-your-own-server).

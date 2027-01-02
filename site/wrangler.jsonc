@@ -9,6 +9,7 @@
 		// An unknown address gets 404.html with a 404.
 		"not_found_handling": "404-page"
 	},
+	"routes": [{ "pattern": "velella.app", "custom_domain": true }],
 	"workers_dev": true,
 	"preview_urls": true,
 	// `wrangler preview` refuses to run without this, even empty.
