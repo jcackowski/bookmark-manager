@@ -24,5 +24,7 @@
 	// Branch previews live at <branch>-bookmark-manager.jaycackowski.workers.dev, which Cloudflare marks noindex.
 	// Google sign-in works only at the addresses the Google client allows, so previews run without cloud sync.
 	"workers_dev": true,
-	"preview_urls": true
+	"preview_urls": true,
+	// `wrangler preview` refuses to run without this, even empty.
+	"previews": {}
 }
