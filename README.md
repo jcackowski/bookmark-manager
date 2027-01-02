@@ -2,7 +2,7 @@
 
 <picture><source media="(prefers-reduced-motion: reduce)" srcset="static/icon.svg"><img src=".github/readme/logo.svg" width="96" alt=""></picture>
 
-# Velella
+# Velella Bookmarks
 
 **Folders, tags and notes for the pages you save, on your desktop and your phone.**<br>
 There's no account to create. Your bookmarks live in your browser and your own Google Drive, Git repository or server.

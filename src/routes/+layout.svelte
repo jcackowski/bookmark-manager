@@ -9,7 +9,7 @@
 </script>
 
 <svelte:head>
-	<title>Velella</title>
+	<title>Velella Bookmarks</title>
 </svelte:head>
 
 {@render children()}
