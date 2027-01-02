@@ -2,7 +2,7 @@
 
 <img src="static/icon.svg" width="72" alt="">
 
-# Bookmark Manager
+# Velella
 
 **Folders, tags and notes for the pages you save, on your desktop and your phone.**<br>
 There's no account to create. Your bookmarks live in your browser and your own Google Drive, Git repository or server.
@@ -114,8 +114,8 @@ Install the web app and it's the same library, laid out for a small screen. [Syn
 
 | Where you are | How to save |
 |---|---|
-| **Desktop, with the [extension](#installing-the-extension)** (Chrome, Edge) | Use the side panel, right-click and pick **Save page to Bookmarks**, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> opens your library in the side panel. |
-| **Android, with the app installed** | Share a page from any app and pick **Bookmarks**. It lands in Unsorted. |
+| **Desktop, with the [extension](#installing-the-extension)** (Chrome, Edge) | Use the side panel, right-click and pick **Save page to Velella**, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> opens your library in the side panel. |
+| **Android, with the app installed** | Share a page from any app and pick **Velella**. It lands in Unsorted. |
 | **Anywhere else** | Open the app and click **Add** |
 
 On Android, install from Chrome, Samsung Internet, Edge or Opera to get the share option. Firefox doesn't support it yet, but it can stay your default browser.
@@ -151,7 +151,7 @@ The extension and the web app keep separate copies of your bookmarks, even in th
 </div>
 
 - **Each device keeps its own full copy** and merges changes one bookmark at a time. The newest edit wins, and a deleted bookmark doesn't come back.
-- **You can see the file.** It's in a "Bookmark Manager" folder in your Drive, or in the repository or server folder you chose. Delete it if you ever stop using the app.
+- **You can see the file.** It's in a "Velella" folder in your Drive, or in the repository or server folder you chose. Delete it if you ever stop using the app.
 
 ### Syncing with a Git repository
 
@@ -191,4 +191,4 @@ No dates: I build this in my spare time. If one matters to you, say so on its is
 
 ## License
 
-Bookmark Manager is licensed under [AGPL-3.0](LICENSE). © Jay Cackowski. The fonts and icons keep their own licenses.
+Velella is licensed under [AGPL-3.0](LICENSE). © Jay Cackowski. The fonts and icons keep their own licenses.

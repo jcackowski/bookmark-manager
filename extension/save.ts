@@ -59,7 +59,7 @@ export async function showResult(tabId: number | undefined, result: SaveResult |
 	await browser.action.setTitle({ title: f.title, tabId });
 	setTimeout(() => {
 		void browser.action.setBadgeText({ text: '', tabId });
-		void browser.action.setTitle({ title: 'Open Bookmarks', tabId });
+		void browser.action.setTitle({ title: 'Open Velella', tabId });
 	}, 4000);
 }
 

@@ -24,7 +24,7 @@ export interface GitDeps {
 	release?(url: string): Promise<void>;
 }
 
-const NEW_TOKEN = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: 'Bookmark Manager', description: 'Syncs bookmarks to one repository', expires_in: '366', contents: 'write' })}`;
+const NEW_TOKEN = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: 'Velella', description: 'Syncs bookmarks to one repository', expires_in: '366', contents: 'write' })}`;
 const KEPT = "It's kept on this device, unencrypted, until you disconnect.";
 
 const SERVICE: Record<GitKind, string> = { github: 'GitHub', gitea: 'Gitea or Forgejo' };

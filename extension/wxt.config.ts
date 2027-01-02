@@ -31,7 +31,8 @@ export default defineConfig({
 	// and it reloads itself as files change while `npm run dev:ext` runs.
 	webExt: { disabled: true },
 	manifest: {
-		name: 'Bookmarks',
+		name: 'Velella Bookmarks',
+		short_name: 'Velella',
 		version: pkg.version,
 		description: 'Your bookmarks, in folders, kept on your own device.',
 		// A fixed public key keeps the extension's ID the same wherever it's loaded unpacked, and with it the
@@ -49,7 +50,7 @@ export default defineConfig({
 		// The web app's icon (static/icon.svg) as PNGs, since extension icons can't be SVG.
 		icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
 		action: {
-			default_title: 'Open Bookmarks',
+			default_title: 'Open Velella',
 			default_icon: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' }
 		},
 		commands: {

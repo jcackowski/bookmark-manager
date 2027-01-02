@@ -63,7 +63,7 @@
 	{/if}
 	<section aria-labelledby="{id}-source">
 		<h3 id="{id}-source">Source code</h3>
-		<p class="hint">Bookmark Manager is open source, under the AGPL-3.0 license. <a href="https://github.com/jcackowski/bookmark-manager" target="_blank" rel="noopener noreferrer">View the code on GitHub</a></p>
+		<p class="hint">Velella is open source, under the AGPL-3.0 license. <a href="https://github.com/jcackowski/bookmark-manager" target="_blank" rel="noopener noreferrer">View the code on GitHub</a></p>
 	</section>
 </div>
 

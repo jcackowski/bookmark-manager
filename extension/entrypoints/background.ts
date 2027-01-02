@@ -21,8 +21,8 @@ export default defineBackground(() => {
 	openSidePanelOnToolbarClick().catch((e) => console.error('Could not set the side panel to open from the toolbar.', e));
 
 	browser.runtime.onInstalled.addListener(() => {
-		browser.contextMenus.create({ id: 'save-page', title: 'Save page to Bookmarks', contexts: ['page'] });
-		browser.contextMenus.create({ id: 'save-link', title: 'Save link to Bookmarks', contexts: ['link'] });
+		browser.contextMenus.create({ id: 'save-page', title: 'Save page to Velella', contexts: ['page'] });
+		browser.contextMenus.create({ id: 'save-link', title: 'Save link to Velella', contexts: ['link'] });
 	});
 
 	/**

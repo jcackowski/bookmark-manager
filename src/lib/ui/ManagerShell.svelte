@@ -381,7 +381,7 @@
 
 	// Offers a newer version of the app once one is out. It never reloads by itself.
 	$effect(() => {
-		if (platform.update?.ready) toasts.stay({ kind: 'update', label: 'Bookmarks was updated', text: 'Refresh to use the new version.' }, { label: 'Refresh', run: () => void refresh() });
+		if (platform.update?.ready) toasts.stay({ kind: 'update', label: 'Velella was updated', text: 'Refresh to use the new version.' }, { label: 'Refresh', run: () => void refresh() });
 	});
 
 	/** Reloads into the new version once the open bookmark's edits are saved; with an address that can't be, stays on it. */
@@ -1323,7 +1323,7 @@
 
 <!-- While the drawer is open, the rest of the app is inert: focus and screen readers stay in the drawer. -->
 <div class={['app', columns >= 2 && 'side-by-side', toasts.staying && 'toasting']} bind:clientWidth={width} inert={drawerShown}>
-	<h1 class="visually-hidden">Bookmarks</h1>
+	<h1 class="visually-hidden">Velella</h1>
 
 	{#if lib.phase === 'failed'}
 		<div class="message" role="alert">

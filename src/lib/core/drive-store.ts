@@ -3,11 +3,11 @@ import type { BackupInfo, BackupStore } from '#lib/core/backup.ts';
 import type { RemoteStore } from '#lib/core/sync.ts';
 
 /**
- * The sync file in Google Drive: bookmarks.json inside a "Bookmark Manager" folder, made on the first sync. Both are
+ * The sync file in Google Drive: bookmarks.json inside a "Velella" folder, made on the first sync. Both are
  * found by a private property rather than by name or place, so the person can move or rename them.
  */
 
-export const SYNC_FOLDER_NAME = 'Bookmark Manager';
+export const SYNC_FOLDER_NAME = 'Velella';
 export const SYNC_FILE_NAME = 'bookmarks.json';
 export const BACKUP_FOLDER_NAME = 'Backups';
 

@@ -23,7 +23,7 @@ async function deviceWith(url: string, id: string) {
 }
 
 describe('driveStore with a fake Drive', () => {
-	it('makes the Bookmark Manager folder and bookmarks.json on the first write, then updates it in place', async () => {
+	it('makes the Velella folder and bookmarks.json on the first write, then updates it in place', async () => {
 		const drive = fakeDrive();
 		const store = driveStore(drive.fetch, token);
 		expect(await store.read()).toEqual([]);
