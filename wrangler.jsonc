@@ -18,8 +18,8 @@
 		"not_found_handling": "single-page-application"
 	},
 	"routes": [
-		{ "pattern": "velella.app", "custom_domain": true },
-		{ "pattern": "bookmarks.jaycackowski.com", "custom_domain": true }
+		{ "pattern": "app.velella.app", "custom_domain": true },
+		{ "pattern": "velella.app", "custom_domain": true }
 	],
 	// Branch previews live at <branch>-bookmark-manager.jaycackowski.workers.dev, which Cloudflare marks noindex.
 	// Google sign-in works only at the addresses the Google client allows, so previews run without cloud sync.

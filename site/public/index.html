@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'self'; form-action 'none'" />
+		<title>Velella</title>
+		<meta name="description" content="A free bookmark manager with folders, tags and notes, kept in your browser and your own Google Drive, Git repository or server." />
+		<meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#14171a" media="(prefers-color-scheme: dark)" />
+		<link rel="canonical" href="https://velella.app/" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="stylesheet" href="/pages/pages.css" />
+	</head>
+	<body>
+		<header class="bar">
+			<a class="home" href="/" aria-current="page"><img src="/icon.svg" alt="" width="28" height="28" />Velella</a>
+			<a href="/privacy">Privacy policy</a>
+			<a href="https://app.velella.app/">Open the app</a>
+		</header>
+		<main>
+			<div class="intro">
+				<h1>Your bookmarks, in folders you can find again</h1>
+				<p>Velella saves web pages into folders, with your own titles, tags and notes. It's free, and there's no account to create. Your bookmarks stay in your browser and, if you want them on every device, in your own Google Drive, Git repository or server.</p>
+				<a class="open" href="https://app.velella.app/">Open the app</a>
+			</div>
+			<picture>
+				<source media="(max-width: 40rem) and (prefers-color-scheme: dark)" srcset="/pages/phone-dark.webp" width="780" height="1520" />
+				<source media="(max-width: 40rem)" srcset="/pages/phone-light.webp" width="780" height="1520" />
+				<source media="(prefers-color-scheme: dark)" srcset="/pages/desktop-dark.webp" />
+				<img class="shot" src="/pages/desktop-light.webp" width="1920" height="1080" alt="The app: folders, and the saved bookmarks with their pictures, sites, dates and tags." />
+			</picture>
+			<div class="topics">
+				<section>
+					<h2>Keeping things tidy</h2>
+					<div>
+						<p>Nest folders as deep as you like, and give each one a color or a picture. Add tags to find one bookmark from several angles. Search looks through titles, addresses, notes and tags in every folder at once.</p>
+						<p>Pages you haven't filed yet wait in Unsorted. Deleted ones stay in Trash for 30 days.</p>
+					</div>
+				</section>
+				<section>
+					<h2>Saving a page</h2>
+					<div>
+						<p>On a computer, the extension for Chrome and Edge saves the page you're on from its side panel, the right-click menu or a keyboard shortcut. It isn't in the Chrome Web Store yet.</p>
+						<p>On Android, install the app from your browser's menu, then share pages to it. Anywhere else, open the app and choose Add.</p>
+					</div>
+				</section>
+				<section>
+					<h2>Why it asks for Google Drive</h2>
+					<div>
+						<p>Sync is optional. If you connect Google Drive, the app keeps your bookmarks and their daily backups in a "Velella" folder there, and each device reads and updates that copy.</p>
+						<p>It asks only for access to files it creates or that you open with it. It can't see the rest of your Drive.</p>
+						<p>If you'd rather not use Google, sync with a private repository on GitHub, Gitea or Forgejo, or with a folder on a WebDAV server such as Nextcloud. Many self-hosted servers don't let web apps connect, so those work best from the extension.</p>
+					</div>
+				</section>
+				<section>
+					<h2>Planned</h2>
+					<div>
+						<ul>
+							<li>The extension in the Chrome Web Store</li>
+							<li><a href="https://github.com/jcackowski/velella/issues/5">An extension for Firefox</a></li>
+							<li><a href="https://github.com/jcackowski/velella/issues/2">Saving from the share sheet on iPhone</a></li>
+						</ul>
+						<p>No dates: this is built in spare time. If one matters to you, say so on its GitHub page, linked above.</p>
+					</div>
+				</section>
+				<section>
+					<h2>Leaving is easy</h2>
+					<div>
+						<p>Export everything at any time, as a readable file or as one any browser can import. There are no ads and no tracking. The <a href="/privacy">privacy policy</a> says exactly what the app does with your information.</p>
+					</div>
+				</section>
+			</div>
+		</main>
+		<footer>
+			<p>Made by the owner of <a href="https://jaycackowski.com">jaycackowski.com</a>, where you can get in touch.</p>
+			<p>Open source under the AGPL-3.0 license: <a href="https://github.com/jcackowski/velella">view the code on GitHub</a>.</p>
+		</footer>
+	</body>
+</html>

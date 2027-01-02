@@ -1,0 +1,16 @@
+// The home page and privacy policy, for velella.app: plain files with no build step, on their own Cloudflare Worker.
+// The app is a separate Worker (../wrangler.jsonc) at app.velella.app. Try it locally with `npm run dev:site`.
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "velella-home",
+	"compatibility_date": "2026-12-21",
+	"assets": {
+		"directory": "./public",
+		// An unknown address gets 404.html with a 404.
+		"not_found_handling": "404-page"
+	},
+	"workers_dev": true,
+	"preview_urls": true,
+	// `wrangler preview` refuses to run without this, even empty.
+	"previews": {}
+}

@@ -6,7 +6,7 @@ node_modules/
 /static/folder-icons/
 /extension/public/folder-icons/
 /.netlify/
-/.wrangler/
+.wrangler/
 .dev.vars*
 /.playwright-cli/
 /.scratch/

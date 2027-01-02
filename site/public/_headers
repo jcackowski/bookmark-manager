@@ -1,0 +1,9 @@
+# Response headers for Cloudflare Workers static assets. Each page's <meta> tag holds its full Content Security
+# Policy; this adds what a <meta> policy can't: no other site may show the pages in a frame.
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+
+# Browsers must always see the current version of this one (see the file).
+/service-worker.js
+  Cache-Control: no-cache
